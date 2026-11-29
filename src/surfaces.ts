@@ -28,6 +28,51 @@ function net(context: CanvasRenderingContext2D, x: number, y: number, depth: num
 }
 
 export function drawBasketball(context: CanvasRenderingContext2D) {
+  context.fillStyle = '#242334'
+  context.fillRect(-7, -13, 64, 66)
+  context.fillStyle = '#121727'
+  context.fillRect(-7, -13, 64, 4)
+  const seats = ['#653745', '#4b4058', '#31545a', '#8e584f', '#56443e', '#734052']
+  for (let row = 0; row < 4; row++) {
+    const y = -10.9 + row * 1.55
+    context.fillStyle = row % 2 ? '#222b3f' : '#363449'
+    context.fillRect(-5, y, 60, 1.38)
+    for (let seat = 0; seat < 47; seat++) {
+      const x = -4.55 + seat * 1.26 + (row % 2) * .48
+      if ((seat + row * 3) % 11 === 0 || Math.abs(x - 25) < 5.5) continue
+      const color = (seat * 13 + row * 17) % seats.length
+      context.fillStyle = seats[color]
+      context.fillRect(x, y + .52, .91, .61)
+      context.fillStyle = ['#dfaa80', '#a9765b', '#71564c'][color % 3]
+      context.fillRect(x + .24, y + .2, .39, .4)
+    }
+  }
+  context.fillStyle = '#142a3a'
+  context.fillRect(20, -10.3, 10, 5.8)
+  context.fillStyle = '#b9946c'
+  context.fillRect(20, -4.64, 10, .18)
+  context.textAlign = 'center'
+  context.font = 'bold 1.18px monospace'
+  context.fillText('COMETS', 25, -8.12)
+  context.fillStyle = '#f5cc7b'
+  context.font = '.83px monospace'
+  context.fillText('FIELDHOUSE', 25, -6.7)
+  for (const left of [1.5, 32.5]) {
+    context.fillStyle = '#503d48'
+    context.fillRect(left, -3.12, 16, 1.66)
+    context.fillStyle = '#91706e'
+    context.fillRect(left + .2, -2.9, 15.6, .36)
+    for (let stool = 0; stool < 7; stool++) {
+      context.fillStyle = stool % 2 ? '#323a55' : '#24525d'
+      context.fillRect(left + .65 + stool * 2.2, -2.3, 1.62, .95)
+    }
+  }
+  context.fillStyle = '#dec18e'
+  context.fillRect(-2.55, -.9, 55.1, 49.66)
+  context.fillStyle = '#843f3d'
+  context.fillRect(-2.27, -.65, 54.54, 49.12)
+  context.fillStyle = '#163844'
+  context.fillRect(-1.6, -.32, 53.2, 48.3)
   floor(context, COURT.width, COURT.length, ['#f4c277', '#e5a65f', '#b7763d'])
   for (let row = 0; row < 45; row++) {
     const y = row * 1.05
@@ -46,7 +91,7 @@ export function drawBasketball(context: CanvasRenderingContext2D) {
   context.lineWidth = 0.19
   context.strokeStyle = '#294745'
   context.strokeRect(1, 1.55, COURT.width - 2, COURT.length - 1.8)
-  context.fillStyle = '#217d726a'
+  context.fillStyle = '#507d7275'
   context.fillRect(17, 0, 16, 19)
   context.strokeRect(17, 0, 16, 19)
   context.beginPath()
@@ -67,14 +112,45 @@ export function drawBasketball(context: CanvasRenderingContext2D) {
   context.moveTo(22, 4)
   context.lineTo(28, 4)
   context.stroke()
-  context.strokeStyle = '#fff1cb'
-  context.lineWidth = 0.26
-  context.strokeRect(23, 2.7, 4, 1.3)
-  context.strokeStyle = '#9f3527'
-  context.lineWidth = 0.3
+  context.fillStyle = '#276879'
+  context.fillRect(24.49, -.88, 1.02, 5.5)
+  context.fillStyle = '#2d415d44'
+  context.fillRect(22, 4.05, 6, .88)
+  context.fillStyle = '#dce2cc'
+  context.fillRect(21.8, 2.95, 6.4, .5)
+  context.fillStyle = '#fff4d2'
+  context.fillRect(22.9, 3.4, 4.2, .3)
+  context.lineWidth = .15
+  context.strokeStyle = '#fcecdb'
+  for (let strand = 0; strand < 5; strand++) {
+    context.beginPath()
+    context.moveTo(24 + strand * .5, 4.8)
+    context.lineTo(24.5 + strand * .25, 6.5)
+    context.stroke()
+  }
+  context.strokeStyle = '#ea6c37'
+  context.lineWidth = .35
   context.beginPath()
-  context.arc(hoop.x, hoop.y, 0.85, 0, Math.PI * 2)
+  context.ellipse(hoop.x, hoop.y, 1.04, .62, 0, 0, Math.PI * 2)
   context.stroke()
+  context.save()
+  context.translate(43.5, 42.7)
+  context.fillStyle = '#24666d'
+  context.strokeStyle = '#184c59'
+  context.lineWidth = .28
+  context.beginPath()
+  context.moveTo(-3.7, .3)
+  context.lineTo(.4, -2)
+  context.lineTo(3, -.7)
+  context.lineTo(.9, .25)
+  context.lineTo(1.7, 1.6)
+  context.lineTo(-.4, 1)
+  context.closePath()
+  context.fill()
+  context.stroke()
+  context.fillStyle = '#f7dfa7'
+  context.fillRect(.55, -.98, 1.12, .64)
+  context.restore()
 }
 
 export function drawSoccer(context: CanvasRenderingContext2D) {

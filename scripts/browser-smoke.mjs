@@ -12,7 +12,8 @@ try {
   playback.on('pageerror', error => playbackErrors.push(error.message))
   await playback.goto(game)
   const skip = playback.getByRole('button', { name: 'Skip playback' })
-  await playback.getByRole('button', { name: 'Shoot', exact: false }).first().click()
+  await playback.getByRole('button', { name: 'Shoot plays' }).click()
+  await playback.locator('#actions [data-kind="shoot"]').click()
   await playback.getByRole('button', { name: 'Commit turn' }).click()
   await skip.waitFor()
   assert.match(await playback.locator('#summary').innerText(), /Comets:.*Forge:/)
@@ -50,7 +51,7 @@ try {
   await page.getByRole('button', { name: 'Base assignments' }).click()
   await page.getByRole('button', { name: /Reed, 100 stamina/ }).click()
   assert.equal(await page.locator('.marker').count(), 10)
-  await page.getByRole('button', { name: /^Drive −14 STA$/ }).focus()
+  await page.locator('#actions [data-kind="drive"][data-target=""]').focus()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: /Okafor, 100 stamina/ }).click()
   await page.getByRole('button', { name: 'Set screen' }).click()
@@ -65,7 +66,8 @@ try {
   assert.match(firstTurn, /Reed drives/)
   assert.match(firstTurn, /Forge:/)
   await page.getByRole('button', { name: /Reed, 86 stamina/ }).click()
-  await page.getByRole('button', { name: 'Shoot' }).click()
+  await page.getByRole('button', { name: 'Shoot plays' }).click()
+  await page.locator('#actions [data-kind="shoot"]').click()
   for (let remaining = 0; remaining < 11; remaining += 1) {
     await page.getByRole('button', { name: 'Commit turn' }).click()
   }
@@ -157,7 +159,7 @@ try {
       assert.ok(Number(reed.match(/(\d+) stamina/)[1]) < 100)
     }
     for (let turn = 1; turn <= limit; turn += 1) {
-      if (fixture === 0 && turn === 1) await page.getByRole('button', { name: /^Drive −14 STA$/ }).click()
+      if (fixture === 0 && turn === 1) await page.locator('#actions [data-kind="drive"][data-target=""]').click()
       await page.getByRole('button', { name: 'Commit turn' }).click()
       if (fixture === 0 && turn === 1) {
         const first = await page.locator('.timeline').first().innerText()
@@ -435,7 +437,7 @@ try {
   })
   await mobile.goto(game)
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 390)
-  await mobile.getByRole('button', { name: /^Drive −14 STA$/ }).tap()
+  await mobile.locator('#actions [data-kind="drive"][data-target=""]').tap()
   assert.match(await mobile.locator('#budget').innerText(), /1 \/ 3/)
   await mobile.getByRole('button', { name: 'Commit turn' }).tap()
   assert.match(await mobile.locator('.turn-clock').innerText(), /Turn 2/i)

@@ -5,14 +5,15 @@ import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Poin
 
 import {
   COMMAND_LIMIT, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
-  type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type ResolvedMove, type Team,
+  type AthleteSnapshot, type DriveResult, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type ResolvedMove, type Team,
 } from './match.ts'
 
 export { COMMAND_LIMIT, otherTeam, TEAMS } from './match.ts'
 export type { Team, TurnEvent } from './match.ts'
 
 export const COURT = { width: 50, length: 47, hoop: { x: 25, y: 5 }, arc: 23.75 }
-export const RULES_VERSION = 2
+export const PREVIOUS_RULES_VERSION = 2
+export const RULES_VERSION = 3
 export const TURN_LIMIT = 12
 export const LANDMARKS = [
   { name: 'Left wing', x: 7, y: 17 },
@@ -34,8 +35,12 @@ export interface Match extends MatchSnapshot {
   athletes: Athlete[]
 }
 
+export const DRIVE_LANES = ['left', 'middle', 'right'] as const
+type DriveLane = typeof DRIVE_LANES[number]
+
 export type Command =
-  | { athlete: string; kind: 'drive' | 'finish' | 'shoot' | 'catch-shoot' | 'screen' | 'roll-screen' | 'protect' | 'switch' | 'help' | 'stay' }
+  | { athlete: string; kind: 'drive'; target?: DriveLane }
+  | { athlete: string; kind: 'finish' | 'shoot' | 'catch-shoot' | 'screen' | 'roll-screen' | 'protect' | 'switch' | 'help' | 'stay' }
   | { athlete: string; kind: 'pass'; target: string }
   | { athlete: string; kind: 'relay'; target: string }
   | { athlete: string; kind: 'kickout'; target: string }
@@ -144,7 +149,12 @@ export function legalCommands(match: Match, id: string): Command[] {
   const commands: Command[] = []
   if (athlete.id === holder.id) {
     const range = distance(athlete.position, COURT.hoop)
-    if (range > 6) commands.push({ athlete: id, kind: 'drive' })
+    if (range > 6) {
+      commands.push({ athlete: id, kind: 'drive' })
+      if (match.rulesVersion === RULES_VERSION) {
+        commands.push(...DRIVE_LANES.map(target => ({ athlete: id, kind: 'drive' as const, target })))
+      }
+    }
     if (range > 6 && range <= 27) commands.push({ athlete: id, kind: 'finish' })
     if (range <= 34) commands.push({ athlete: id, kind: 'shoot' })
     for (const teammate of teammates) {
@@ -184,6 +194,7 @@ export function legalCommands(match: Match, id: string): Command[] {
 
 export function commandLabel(match: Match, command: Command): string {
   const label = ACTIONS[command.kind].label
+  if (command.kind === 'drive') return command.target ? `Drive ${command.target}` : label
   if (command.kind === 'kickout') return `${label} ${athleteById(match, command.target).name}`
   if (command.kind === 'cut' || command.kind === 'cut-and-finish') return `${label} to ${LANDMARKS[command.target].name}`
   if ('target' in command) return `${label}: ${athleteById(match, command.target).name}`
@@ -253,10 +264,64 @@ function driveTarget(match: Match, athlete: Athlete): Point {
   }).sort((a, b) => b.value - a.value)[0].point
 }
 
+function driveRoute(match: Match, athlete: Athlete, lane?: DriveLane) {
+  const start = athlete.position
+  const maximum = reach(athlete, true)
+  const horizontal = lane === 'left' ? [-1] : lane === 'right' ? [1] : lane === 'middle' ? [0] : [0, -1, 1]
+  const end = stepToward(COURT.hoop, start, 3)
+  const bound = (point: Point) => ({ x: clamp(point.x, 2, COURT.width - 2), y: clamp(point.y, 2, COURT.length - 2) })
+  const candidates = horizontal.flatMap(side => {
+    if (side === 0) return [[end]]
+    const bend = bound({ x: start.x + side * Math.min(maximum * .68, 6), y: start.y - .5 })
+    const ahead = bound({ x: bend.x, y: start.y - maximum })
+    return [[bend, ahead], [bound({ x: start.x + side * 5, y: start.y + 2 }), ahead]]
+  })
+  return candidates.map(waypoints => {
+    const path = [start]
+    const intended = [start]
+    let current = start
+    let desired = start
+    let remaining = maximum
+    for (const goal of waypoints) {
+      desired = stepToward(desired, goal, remaining)
+      remaining -= distance(intended.at(-1)!, desired)
+      intended.push(desired)
+    }
+    let traveled = 0
+    let blocker: Athlete | undefined
+    for (const target of intended.slice(1)) {
+      const legs = Math.ceil(distance(current, target) / .45)
+      const origin = current
+      for (let index = 1; index <= legs; index++) {
+        const progress = index / legs
+        const point = { x: origin.x + (target.x - origin.x) * progress, y: origin.y + (target.y - origin.y) * progress }
+        blocker = match.athletes.find(other => other.id !== athlete.id
+          && distance(other.position, point) < 2.1
+          && distance(other.position, point) <= distance(other.position, current))
+        if (blocker) break
+        traveled += distance(current, point)
+        current = point
+      }
+      if (distance(current, path.at(-1)!) > 0) path.push(current)
+      if (blocker) break
+    }
+    const gain = distance(start, COURT.hoop) - distance(current, COURT.hoop)
+    const value = gain + traveled * .35 - (blocker ? 1.5 : 0)
+    return { intended, path, distance: traveled, blocker, value }
+  }).sort((left, right) => right.value - left.value)[0]
+}
+
+export function previewDrive(match: Match, order: Command, friendly: readonly Command[] = []) {
+  if (match.rulesVersion !== RULES_VERSION || order.kind !== 'drive') return
+  const other = friendly.filter(command => command.athlete !== order.athlete).slice(0, COMMAND_LIMIT - 1)
+  return resolveTurn(match, [[...other, order], []]).events.find(event => event.drive)?.drive
+}
+
 function assignment(match: Match, athlete: Athlete, command: Command | undefined): Point {
   const holder = athleteById(match, match.holder)
   switch (command?.kind) {
-    case 'drive':
+    case 'drive': return match.rulesVersion === PREVIOUS_RULES_VERSION ? driveTarget(match, athlete)
+      : driveRoute(match, athlete, command.target).path.at(-1)!
     case 'finish':
     case 'kickout': return driveTarget(match, athlete)
     case 'stay': return stepToward(matchedAthlete(match, athlete).position, COURT.hoop, 2.3)
@@ -317,7 +382,7 @@ export function baseAssignment(match: Match, id: string) {
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
-  if (match.rulesVersion !== RULES_VERSION) throw new Error('Unsupported rules version.')
+  if (match.rulesVersion !== RULES_VERSION && match.rulesVersion !== PREVIOUS_RULES_VERSION) throw new Error('Unsupported rules version.')
   if (finished(match)) throw new Error('This match is over.')
   validatePlans(match, plans, COMMAND_LIMIT, legalCommands)
 
@@ -379,6 +444,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   // Freeze movement intentions after screens. Movement priority decides only path conflicts.
   const ballCommand = commands.get(holder.id)
   const driving = drives(ballCommand)
+  const plannedDrive = match.rulesVersion === RULES_VERSION && ballCommand?.kind === 'drive' ? ballCommand : undefined
+  let result: DriveResult | undefined
   const destinations = new Map(ordered.map(athlete => {
     const chosen = commands.get(athlete.id)
     const order = chosen?.kind === 'help' && !driving ? { ...chosen, kind: 'stay' as const } : chosen
@@ -387,6 +454,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const movementStart = events.length
   const moves: ResolvedMove[] = []
   for (const athlete of ordered) {
+    if (athlete.id === plannedDrive?.athlete) continue
     const command = commands.get(athlete.id)
     const adjustment = screened.has(athlete.id) ? 0 : switches.has(athlete.id) ? 0.7 : command ? 1 : 0.65
     const from = athlete.position
@@ -410,6 +478,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   if (moves.length) events.splice(movementStart, 0, {
     kind: 'movement', text: 'Athletes run their orders and base assignments.', cue: { type: 'move', moves },
   })
+
+  if (plannedDrive) {
+    const route = driveRoute(next, holder, plannedDrive.target)
+    holder.position = route.path.at(-1)!
+    const stamina = route.distance < 1.5 ? 6 : route.distance < reach(holder, true) * .55 ? 10 : ACTIONS.drive.stamina
+    result = { athlete: holder.id, intended: route.intended, path: route.path,
+      distance: route.distance, stamina, pressure: 0, risk: 0,
+      ...(route.blocker ? { blocker: route.blocker.id } : {}),
+      cause: route.blocker ? route.blocker.team === defense ? 'defender' : 'traffic' : route.distance < 1.5 ? 'boundary' : 'clear',
+    }
+  }
 
   function changePossession(reason: string) {
     const before = next.athletes.map(athlete => athlete.position)
@@ -516,6 +595,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const pressure = driving ? defendersNear(next, holder, 4).filter(athlete => !screened.has(athlete.id)) : []
   const strength = pressure.reduce((total, defender) => total + contactBonus(defender), 0) - contactBonus(holder)
   const stripChance = clamp(8 + pressure.length * 10 + fatiguePenalty(holder, 100, 0.15) + strength * 2, 8, 55)
+  if (result) {
+    result.pressure = pressure.length
+    result.risk = pressure.length ? Math.round(stripChance) : 0
+    const impediment = result.blocker ? athleteById(next, result.blocker).name : ''
+    const action = result.cause === 'defender' ? `Drive stopped by ${impediment}`
+      : result.cause === 'traffic' ? `Drive blocked by teammate ${impediment}`
+        : result.cause === 'boundary' ? 'Drive ran out of room' : `${holder.name} drives`
+    const instruction = result.cause === 'clear' ? '' : ' Try a screen, a pass, or a different lane.'
+    events.push({ kind: 'movement', text: `${action} · ${Math.round(result.distance)} ft traveled · −${result.stamina} STA.${instruction}`,
+      cue: { type: 'drive', result }, drive: result })
+  }
   const stopped = pressure.length > 0 && random.next() * 100 < stripChance
   if (stopped) {
     const defender = pressure[0]
@@ -538,7 +628,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   for (const athlete of next.athletes) {
     const command = commands.get(athlete.id)
     const recovery = (athlete.technique === 'second-wind' ? 10 : 6) + recoveryBonus(athlete)
-    athlete.stamina = clamp(athlete.stamina + (command ? -ACTIONS[command.kind].stamina : athlete.id === reacted ? -LANE_REACTION_COST : recovery), 0, 100)
+    athlete.stamina = clamp(athlete.stamina + (command ? -(result?.athlete === athlete.id ? result.stamina : ACTIONS[command.kind].stamina) : athlete.id === reacted ? -LANE_REACTION_COST : recovery), 0, 100)
   }
   next.randomState = random.state
   next.turn += 1

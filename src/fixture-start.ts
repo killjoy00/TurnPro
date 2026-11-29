@@ -1,6 +1,6 @@
 import { isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
-import { RULES_VERSION as BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
+import { RULES_VERSION as BASKETBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
@@ -111,7 +111,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
   switch (sport) {
-    case 'basketball': return rules === BASKETBALL_RULES && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
+    case 'basketball': return (rules === BASKETBALL_RULES || rules === PREVIOUS_BASKETBALL_RULES) && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
     case 'soccer': return (rules === SOCCER_RULES || rules === PREVIOUS_SOCCER_RULES)
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)

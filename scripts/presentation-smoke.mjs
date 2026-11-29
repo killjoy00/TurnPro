@@ -57,7 +57,12 @@ try {
     await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), fixture)
     await page.reload()
     await page.getByRole('button', { name: 'Continue saved fixture' }).click()
-    await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
+    if (sport.sport === 'basketball') {
+      await page.getByRole('button', { name: 'Shoot plays' }).click()
+      await page.locator('#actions [data-kind="shoot"]').click()
+    } else {
+      await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
+    }
     await page.getByRole('button', { name: /^Commit (turn|snap)/ }).click()
     await page.waitForFunction(() => globalThis.ballTrails > 0)
     const impact = page.locator('#match-impact strong')
@@ -76,7 +81,8 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
-  await page.getByRole('button', { name: /^Shoot/ }).first().click()
+  await page.getByRole('button', { name: 'Shoot plays' }).click()
+  await page.locator('#actions [data-kind="shoot"]').click()
   await page.getByRole('button', { name: /^Commit turn/ }).click()
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
   assert.match(await page.locator('#match-impact strong').innerText(), /Bucket/i)

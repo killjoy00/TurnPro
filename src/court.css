@@ -544,3 +544,68 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .full-calendar summary { margin-block: .55rem; cursor: pointer; }
 .priority-error:not(:empty) { color: var(--away); }
 .priority-error:empty { display: none; }
+
+/* Basketball arena uses sprite feet as the position represented by the resolver. */
+.basketball .court { aspect-ratio: 1.43; background: #251e30; border: 1px solid #605368; }
+.basketball .marker {
+  width: clamp(29px, 4.15vw, 51px); height: clamp(38px, 5.6vw, 67px);
+  transform: translate(-50%, -86%); background: none; border: 0; border-radius: 0; box-shadow: none;
+  overflow: visible; outline: 0; touch-action: manipulation;
+}
+.basketball .marker::before {
+  content: ''; position: absolute; width: 78%; height: 14%; left: 11%; top: 79%; border-radius: 50%;
+  background: #211d33a0; border: 1px solid #a48767; z-index: -1;
+}
+.basketball .marker[aria-pressed="true"]::before, .basketball .marker:focus-visible::before {
+  border: 3px solid #fff5bb; box-shadow: 0 0 0 2px #253148; background: #488b83;
+}
+.basketball .marker.queued::before, .basketball .marker.revealed::before { border: 2px solid #ffdb66; }
+.basketball .marker .hooper {
+  position: absolute; width: 100%; height: 100%; inset: 0; image-rendering: pixelated;
+  object-fit: contain; transform-origin: 50% 85%; pointer-events: none;
+}
+.basketball .marker[data-facing="left"] .hooper { scale: -1 1; }
+.basketball .marker .jersey-tag {
+  color: #fff5dc; background: #133d49; border: 1px solid #c4d9c0; border-radius: 3px;
+  font: 800 .66rem/1.15 ui-monospace, monospace; padding: 0 3px;
+  position: absolute; left: 50%; top: 90%; translate: -50%; pointer-events: none;
+}
+.basketball .marker.away .jersey-tag { background: #5b2435; border-color: #ffc3ad; }
+.basketball .marker .ball { right: -2px; top: 49%; background: #ec782e; border-color: #4e2c33; }
+.basketball .resolved-ball { background: #ee8131; border: 2px solid #723632; }
+.basketball .marker.running .hooper { animation: hoops-run 155ms steps(2, jump-none) infinite alternate; }
+.basketball .marker.dribbling .hooper { animation: hoops-run 160ms steps(2, jump-none) infinite alternate; }
+.basketball .marker.screening .hooper, .basketball .marker.bracing .hooper { transform: scale(1.13, .92); }
+.basketball .marker.throwing .hooper { animation: hoops-throw 265ms ease-out; }
+.basketball .marker.shooting .hooper { animation: hoops-shot 340ms ease-out; }
+@keyframes hoops-run { from { translate: 0 0; rotate: -7deg; } to { translate: 0 -6%; rotate: 7deg; } }
+@keyframes hoops-throw { 35% { rotate: 13deg; } }
+@keyframes hoops-shot { 45% { translate: 0 -12%; transform: scale(.94, 1.06); } }
+.hooper-portrait { width: 37px; height: 37px; image-rendering: pixelated; background: #1c303a; border: 1px solid #587376; border-radius: 5px; }
+.basketball .action-groups { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0; }
+.basketball .action-groups button { padding: 4px 7px; min-height: 32px; font-size: .77rem; }
+.basketball .action-groups button[aria-pressed="true"] { background: #294e57; border-color: #e9ca80; color: #fff5ce; }
+.basketball .plan { position: sticky; top: 6px; }
+.basketball .options { max-height: 230px; overflow: auto; padding: 3px; margin-inline: -3px; }
+.basketball .court-choice {
+  min-width: 31px; min-height: 29px; position: absolute; z-index: 9; translate: -50% -50%;
+  color: #f8efd6; background: #123d47; border: 2px solid #e5d891; border-radius: 5px;
+  font: 800 .76rem/1 ui-monospace, monospace; touch-action: manipulation;
+}
+.basketball .court-choice.blocked { background: #673142; }
+.basketball .court-choice:focus-visible, .basketball .court-choice:hover { background: #f2dd92; color: #183641; outline: 2px solid #122f35; }
+.basketball .markers.playing .court-choice { visibility: hidden; }
+.basketball .drive-contact {
+  position: absolute; translate: -50% -72px; z-index: 12; padding: 4px 6px; white-space: nowrap;
+  color: #fff0d6; background: #562738; border: 1px solid #ffba99; border-radius: 3px;
+  font-size: .76rem; font-weight: 800; pointer-events: none;
+}
+.playback-speed { font: inherit; font-size: .8rem; color: inherit; background: #1b303a; border: 1px solid #4c6368; border-radius: 5px; min-height: 30px; }
+.basketball .summary { min-height: 2.65rem; }
+@media (max-width: 740px) {
+  .basketball .plan { position: relative; top: auto; }
+  .basketball .court-choice { min-width: 28px; min-height: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .basketball .marker .hooper { animation: none !important; }
+}

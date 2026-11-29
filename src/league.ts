@@ -115,6 +115,7 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
     let match = basketball.createMatch(seed, openingTeam)
+    if (options?.rulesVersion === basketball.PREVIOUS_RULES_VERSION) match.rulesVersion = basketball.PREVIOUS_RULES_VERSION
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
         basketballAI(match, 0, home.basketball), basketballAI(match, 1, away.basketball),

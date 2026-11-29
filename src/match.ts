@@ -75,7 +75,20 @@ export interface ResolvedMove {
   to: Point
 }
 
+export interface DriveResult {
+  athlete: string
+  intended: readonly Point[]
+  path: readonly Point[]
+  distance: number
+  stamina: number
+  pressure: number
+  risk: number
+  blocker?: string
+  cause: 'clear' | 'defender' | 'traffic' | 'boundary'
+}
+
 export type PlayCue =
+  | { type: 'drive'; result: DriveResult }
   | { type: 'plan'; team: Team; commands: readonly PlanCommand[] }
   | { type: 'move'; moves: readonly ResolvedMove[] }
   | { type: 'contact'; athlete: string; opponent: string }
@@ -83,7 +96,7 @@ export type PlayCue =
       from: Point; to: Point; holder?: string; via?: Point }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string }
 
-export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement } & (
+export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement; drive?: DriveResult } & (
   | { kind: EventKind; text: string }
   | { kind: 'rebound'; text: string; offensive: boolean }
 )

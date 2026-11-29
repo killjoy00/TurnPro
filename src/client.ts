@@ -19,11 +19,12 @@ import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
+import { distance, distanceToSegment } from './math.ts'
 
 const basketballView: SportView<basketball.Match, basketball.Command> = {
   id: 'basketball',
   surfaceName: 'Half court',
-  intro: 'Select a Comets athlete on the court or in the lineup to plan the first turn.',
+  intro: 'Choose a drive lane, pass or shot. Queue up to three orders, then commit to play the turn.',
   width: basketball.COURT.width,
   height: basketball.COURT.length,
   turnLimit: basketball.TURN_LIMIT,
@@ -50,7 +51,27 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   legalCommands: basketball.legalCommands,
   label: basketball.commandLabel,
   stamina: command => basketball.ACTIONS[command.kind].stamina,
-  preview(match, command) {
+  category(command) {
+    if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
+    if (command.kind === 'pass' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
+    if (command.kind === 'shoot' || command.kind === 'catch-shoot' || command.kind === 'cut-and-finish') return 'Shoot'
+    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay'].includes(command.kind) ? 'Defend' : 'Support'
+  },
+  preview(match, command, plan) {
+    if (command.kind === 'drive') {
+      const route = basketball.previewDrive(match, command, plan)
+      if (!route) return ''
+      return route.distance < 1.5 ? 'Blocked on the current read · '
+        : `~${Math.round(route.distance)} ft · ${route.risk ? `~${route.risk}% strip risk` : 'open lane'} · `
+    }
+    if (command.kind === 'pass') {
+      const passer = basketball.athleteById(match, command.athlete)
+      const receiver = basketball.athleteById(match, command.target)
+      const lane = match.athletes.filter(player => player.team !== passer.team
+        && distanceToSegment(player.position, passer.position, receiver.position) <= 3)
+      const chance = basketball.passCompletion(passer, distance(passer.position, receiver.position), lane)
+      return `~${Math.round(chance)}% completion now · `
+    }
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
@@ -59,10 +80,20 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     return `${shot.points} pt · ~${shot.chance}% now · `
   },
   noOrders: () => 'Recover stamina on base assignments this turn.',
-  previewTarget(match, command) {
+  previewRoute(match, command, plan) {
+    const route = basketball.previewDrive(match, command, plan)
+    return route && { intended: route.intended, path: route.path, blocked: route.distance < 1.5, stamina: route.stamina }
+  },
+  previewTarget(match, command, plan) {
+    if (command.kind === 'drive') return basketball.previewDrive(match, command, plan)?.intended.at(-1)
+    if (command.kind === 'screen') {
+      const holder = basketball.athleteById(match, match.holder)
+      return match.athletes.filter(player => player.team !== holder.team && distance(player.position, holder.position) <= 8)
+        .sort((a, b) => distance(a.position, holder.position) - distance(b.position, holder.position))[0]?.position
+    }
     if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete))
     if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.LANDMARKS[command.target]
-    return 'target' in command ? basketball.athleteById(match, command.target).position : undefined
+    return 'target' in command && typeof command.target === 'string' ? basketball.athleteById(match, command.target).position : undefined
   },
   opponent: basketballAI,
   resolveTurn: basketball.resolveTurn,

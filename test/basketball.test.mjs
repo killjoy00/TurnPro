@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  athleteById, createMatch, finished, legalCommands, possessionTeam, resolveTurn, TURN_LIMIT,
+  athleteById, createMatch, finished, legalCommands, possessionTeam, PREVIOUS_RULES_VERSION, previewDrive, resolveTurn, TURN_LIMIT,
 } from '../src/basketball.ts'
 import { distance } from '../src/math.ts'
 import { planTurn } from '../src/opponent.ts'
@@ -27,7 +27,9 @@ test('both full lineups act within the same three-command rules', () => {
 
 test('an off-ball screen enables a drive and both plans turn into one event log', () => {
   const match = createMatch(2026)
-  const drive = command(match, '0-0', 'drive')
+  athleteById(match, '1-0').position = { x: 22, y: 26 }
+  athleteById(match, '0-4').position = { x: 18, y: 29 }
+  const drive = command(match, '0-0', 'drive', 'middle')
   const screen = command(match, '0-4', 'screen')
   const defense = [command(match, '1-0', 'mark', '0-0')]
   const { match: next, events } = resolveTurn(match, [[drive, screen], defense])
@@ -39,9 +41,13 @@ test('an off-ball screen enables a drive and both plans turn into one event log'
   assert.deepEqual(events[contact].cue, { type: 'contact', athlete: '0-4', opponent: '1-0' })
   const initialPosition = athleteById(match, '0-0').position
   const withScreen = distance(initialPosition, athleteById(next, '0-0').position)
-  const withoutScreen = resolveTurn(match, [[drive], defense]).match
+  const withoutScreen = resolveTurn(match, [[drive], defense])
+  const blocked = withoutScreen.events.find(event => event.drive).drive
   assert.ok(withScreen > 5)
-  assert.ok(withScreen > distance(initialPosition, athleteById(withoutScreen, '0-0').position))
+  assert.deepEqual(athleteById(withoutScreen.match, '0-0').position, initialPosition)
+  assert.equal(blocked.blocker, '1-0')
+  assert.equal(blocked.stamina, 6)
+  assert.ok(previewDrive(match, drive, [screen]).distance > previewDrive(match, drive).distance)
   assert.equal(athleteById(next, '0-0').stamina, 86)
   assert.equal(athleteById(next, '0-4').stamina, 92)
   assert.equal(athleteById(match, '0-0').stamina, 100)
@@ -103,6 +109,11 @@ test('serialized seeded matches replay identically through the final turn', () =
             positions.set(athlete, to)
           }
         }
+        if (cue?.type === 'drive') {
+          assert.deepEqual(cue.result.path[0], positions.get(cue.result.athlete))
+          assert.equal(holder, cue.result.athlete)
+          positions.set(cue.result.athlete, cue.result.path.at(-1))
+        }
         if (cue?.type === 'reset') holder = cue.holder
         if (cue?.type === 'ball' && cue.holder) {
           holder = cue.holder
@@ -152,7 +163,7 @@ test('a drive can finish, or kick out when a shooter’s defender helps', () => 
 })
 
 test('the AI leaves its catch-and-shoot receiver free of another order', () => {
-  let match = createMatch(36)
+  let match = { ...createMatch(36), rulesVersion: PREVIOUS_RULES_VERSION }
   while (match.turn < TURN_LIMIT) {
     match = resolveTurn(match, [planTurn(match, 0), planTurn(match, 1, 'pressure')]).match
   }
@@ -160,4 +171,63 @@ test('the AI leaves its catch-and-shoot receiver free of another order', () => {
   assert.ok(attack.some(command => command.kind === 'kickout' && command.target === '0-1'))
   assert.deepEqual(attack.filter(command => command.athlete === '0-1'), [{ athlete: '0-1', kind: 'catch-shoot' }])
   assert.doesNotThrow(() => resolveTurn(match, [attack, planTurn(match, 1, 'pressure')]))
+})
+
+
+test('the original three-drive stall remains reproducible for saved v2 fixtures and clears in new matches', () => {
+  for (const seed of [2, 2026]) {
+    let old = { ...createMatch(seed), rulesVersion: PREVIOUS_RULES_VERSION }
+    let current = createMatch(seed)
+    for (let turn = 1; turn <= 3; turn++) {
+      const run = { athlete: '0-0', kind: 'drive' }
+      const before = athleteById(current, '0-0').position
+      const oldResult = resolveTurn(old, [[run], planTurn(old, 1)])
+      const newResult = resolveTurn(current, [[run], planTurn(current, 1)])
+      const outcome = newResult.events.find(event => event.drive).drive
+      assert.equal(oldResult.match.holder, '0-0')
+      assert.equal(newResult.match.holder, '0-0')
+      assert.deepEqual(athleteById(oldResult.match, '0-0').position, { x: 25, y: 33 })
+      assert.match(oldResult.events.find(event => event.kind === 'movement' && /crowded/.test(event.text)).text, /Reed/)
+      assert.deepEqual(outcome.path[0], before)
+      assert.notDeepEqual(outcome.path.at(-1), before)
+      assert.ok(outcome.distance > 5)
+      assert.equal(athleteById(oldResult.match, '0-0').stamina, 100 - 14 * turn)
+      assert.equal(athleteById(newResult.match, '0-0').stamina, athleteById(current, '0-0').stamina - outcome.stamina)
+      assert.deepEqual(oldResult.events[0].cue.commands, [run])
+      assert.deepEqual(newResult.events[1].cue.commands, planTurn(current, 1))
+      old = oldResult.match
+      current = newResult.match
+    }
+  }
+})
+
+test('three explicit lanes respect space, fatigue and the hidden defender', () => {
+  const m = createMatch(2026)
+  const run = lane => command(m, '0-0', 'drive', lane)
+  const defense = planTurn(m, 1)
+  const blocked = resolveTurn(m, [[run('middle')], defense])
+  assert.equal(blocked.match.holder, '0-0')
+  assert.deepEqual(blocked.events.find(event => event.drive).drive.path, [{ x: 25, y: 33 }])
+  assert.match(blocked.events.find(event => event.drive).text, /Drive stopped by Quinn · 0 ft traveled · −6 STA/)
+  assert.equal(athleteById(blocked.match, '0-0').stamina, 94)
+  const [left, right] = ['left', 'right'].map(lane => resolveTurn(m, [[run(lane)], defense]).events.find(event => event.drive).drive)
+  assert.ok(left.path.at(-1).x < 25 && right.path.at(-1).x > 25)
+  assert.ok(left.path.length > 2 && right.path.length > 2)
+  assert.equal(left.risk, 0)
+  const fatigue = structuredClone(m)
+  athleteById(fatigue, '0-0').stamina = 22
+  assert.ok(previewDrive(fatigue, run('left')).distance < previewDrive(m, run('left')).distance)
+  athleteById(fatigue, '0-0').stamina = 13
+  assert.equal(legalCommands(fatigue, '0-0').some(order => order.kind === 'drive'), false)
+  let stripped = false
+  for (let seed = 1; seed < 100 && !stripped; seed++) {
+    const start = createMatch(seed)
+    const result = resolveTurn(start, [[run('middle')], planTurn(start, 1)])
+    if (!result.events.some(event => event.cue?.action === 'strip')) continue
+    assert.equal(result.match.holder, '1-0')
+    assert.ok(result.events.findIndex(event => event.drive) < result.events.findIndex(event => event.kind === 'turnover'))
+    stripped = true
+  }
+  assert.ok(stripped)
+  assert.deepEqual(previewDrive(m, run('middle')), previewDrive({ ...m, randomState: 101 }, run('middle')))
 })

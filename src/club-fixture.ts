@@ -43,6 +43,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   const scouted = legacy ? undefined : rivalSignature(fixture)
   if (sport === 'basketball') {
     const match = basketball.createMatch(seed)
+    if (rules === basketball.PREVIOUS_RULES_VERSION) match.rulesVersion = rules
     applyLineup(lineup, sport, match, rival)
     if (scouted) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V2, defense: fixture.basketball }
