@@ -299,40 +299,57 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const to = route?.path.at(-1) ?? sport.previewTarget(match, command, plan)
       if (!to) continue
       context.save()
+      const broadcast = fullCourt()
+      const color = route?.blocked ? '#842f49' : '#225d83'
       if (route) {
-        context.strokeStyle = '#fff3ce'
         context.lineWidth = .22
         context.beginPath()
         context.moveTo(from.x, from.y)
         for (const point of route.intended.slice(1)) context.lineTo(point.x, point.y)
+        if (broadcast) {
+          context.strokeStyle = '#fff5db'
+          context.lineWidth = .54
+          context.stroke()
+          context.strokeStyle = color
+          context.lineWidth = .25
+        } else {
+          context.strokeStyle = '#fff3ce'
+        }
         context.stroke()
-        context.strokeStyle = route.blocked ? '#a13333' : '#004e55'
         context.setLineDash([])
-        context.lineWidth = .39
+      }
+      const paintRoute = () => {
+        if (broadcast) {
+          context.strokeStyle = '#fff5db'
+          context.lineWidth = .68
+          context.stroke()
+          context.strokeStyle = color
+          context.lineWidth = .34
+        } else if (route) {
+          context.strokeStyle = route.blocked ? '#a13333' : '#004e55'
+          context.lineWidth = .39
+        }
+        context.stroke()
       }
       context.beginPath()
       context.moveTo(from.x, from.y)
       for (const point of route?.path.slice(1) ?? [to]) context.lineTo(point.x, point.y)
-      context.stroke()
+      paintRoute()
+      context.setLineDash([])
       if (route) {
         context.beginPath()
         context.arc(to.x, to.y, .8, 0, Math.PI * 2)
-        context.stroke()
+        paintRoute()
       }
-      context.restore()
-      const bearing = Math.atan2(to.y - from.y, to.x - from.x)
-      const size = sport.id === 'basketball' ? 1 : 1.8
-      context.save()
-      context.setLineDash([])
-      context.beginPath()
-      if (from.x === to.x && from.y === to.y) {
-        context.restore()
-        continue
+      if (from.x !== to.x || from.y !== to.y) {
+        const bearing = Math.atan2(to.y - from.y, to.x - from.x)
+        const size = broadcast ? 1.65 : sport.id === 'basketball' ? 1 : 1.8
+        context.beginPath()
+        context.moveTo(to.x - Math.cos(bearing - .48) * size, to.y - Math.sin(bearing - .48) * size)
+        context.lineTo(to.x, to.y)
+        context.lineTo(to.x - Math.cos(bearing + .48) * size, to.y - Math.sin(bearing + .48) * size)
+        paintRoute()
       }
-      context.moveTo(to.x - Math.cos(bearing - .48) * size, to.y - Math.sin(bearing - .48) * size)
-      context.lineTo(to.x, to.y)
-      context.lineTo(to.x - Math.cos(bearing + .48) * size, to.y - Math.sin(bearing + .48) * size)
-      context.stroke()
       context.restore()
     }
     context.setLineDash([])
