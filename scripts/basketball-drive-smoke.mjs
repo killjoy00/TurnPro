@@ -23,7 +23,8 @@ try {
   assert.equal(await page.locator('.hooper').first().evaluate(canvas =>
     canvas.getContext('2d').getImageData(46, 48, 1, 1).data[3]), 255)
   assert.equal(await page.locator('.hooper-portrait').count(), 1)
-  assert.ok((await page.getByRole('button', { name: 'Resolve turn' }).boundingBox()).y < viewport.height - 48)
+  const resolve = await page.getByRole('button', { name: 'Resolve turn' }).boundingBox()
+  assert.ok(resolve && resolve.y >= 0 && resolve.y + resolve.height <= viewport.height)
   assert.ok((await page.locator('.court').boundingBox()).y + (await page.locator('.court').boundingBox()).height < viewport.height)
   assert.ok((await page.locator('.court').boundingBox()).width > 700)
   const middle = page.getByRole('button', { name: /Queue Drive middle on court/ })

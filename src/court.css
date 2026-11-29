@@ -691,3 +691,14 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   .basketball.full-court .practice-tools:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; }
   .basketball.full-court .practice-tools button { margin: 0; font-size: .73rem; }
 }
+
+@media (min-width: 760px) and (min-height: 640px) {
+  .basketball.full-court .plan {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 180px);
+  }
+  .basketball.full-court:has(#quick-start:not([hidden])) .plan { max-height: calc(100dvh - 270px); }
+  .basketball.full-court .plan > :not(.actions) { flex-shrink: 0; }
+  .basketball.full-court .actions { min-height: 0; overflow-y: auto; }
+}
