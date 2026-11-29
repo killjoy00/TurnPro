@@ -16,6 +16,9 @@ export interface BaseAssignment {
 
 export interface AthleteBuild {
   name: string
+  clubId?: string
+  stride?: number
+  power?: number
   stamina: number
   awareness: number
   passing: number
@@ -35,6 +38,7 @@ export interface Appearance {
 
 export interface AthleteSnapshot {
   id: string
+  clubId?: string
   team: Team
   number: string
   name: string
@@ -79,11 +83,28 @@ export type PlayCue =
   | { type: 'plan'; team: Team; commands: readonly PlanCommand[] }
   | { type: 'move'; moves: readonly ResolvedMove[] }
   | { type: 'contact'; athlete: string; opponent: string }
+  | { type: 'snap'; from: Point; fakeTo?: Point; assignments: readonly (ResolvedMove & { order: string })[] }
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
       from: Point; to: Point; holder?: string; via?: Point }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string }
 
-export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement } & (
+export interface MatchActor {
+  id: string
+  team: Team
+  clubId?: string
+}
+
+export type PlayOutcome =
+  | { type: 'delivery'; actor: MatchActor; receiver: MatchActor; action: string; chance: number; completed: boolean;
+    progression: number; defender?: MatchActor; reaction?: { actor: MatchActor; withoutReaction: number; decisive: boolean } }
+  | { type: 'shot'; actor: MatchActor; source: string; chance: number; points: number; scored: boolean; defender?: MatchActor }
+  | { type: 'stop'; actor: MatchActor }
+
+export function matchActor(player: AthleteSnapshot): MatchActor {
+  return { id: player.id, team: player.team, ...(player.clubId ? { clubId: player.clubId } : {}) }
+}
+
+export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement; outcome?: PlayOutcome } & (
   | { kind: EventKind; text: string }
   | { kind: 'rebound'; text: string; offensive: boolean }
 )

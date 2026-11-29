@@ -1,5 +1,5 @@
 import {
-  athleteById, COURT, LANDMARKS, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
+  athleteById, COURT, CUT_FINISH_RANGE, cutFinishEstimate, LANDMARKS, legalCommands, passCompletion, possessionTeam, projectAssignment, rollTarget, shotEstimate, PREVIOUS_RULES_VERSION, TURN_LIMIT,
   type Athlete, type Command, type Match, type Team,
 } from './basketball.ts'
 import { distance, distanceToSegment, type Point } from './math.ts'
@@ -122,8 +122,8 @@ function attackWithSignatures(match: Match, holder: Athlete, squad: Athlete[], d
     const feed = passes.find(command => command.target === runner.id)
     for (const cut of legalCommands(match, runner.id).filter(command => command.kind === 'cut-and-finish')) {
       const position = projectAssignment(match, runner, cut)
-      const shot = shotEstimate(projections, { ...runner, position })
-      if (shot.range > 34) continue
+      const shot = cutFinishEstimate(projections, { ...runner, position })
+      if (shot.range > (match.rulesVersion === PREVIOUS_RULES_VERSION ? 34 : CUT_FINISH_RANGE)) continue
       const value = shot.chance * shot.points
       const direct = feed && safeDelivery(holder, position)
       if (feed && direct && direct >= 0.60 && value * direct > bestValue) {
@@ -163,7 +163,7 @@ function attackWithSignatures(match: Match, holder: Athlete, squad: Athlete[], d
   return baseline
 }
 
-export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
+export function planTurnV2(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
   const baseline = planTurnV1(match, team, style)
   if (match.turn > TURN_LIMIT || !match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')) return baseline
   const holder = athleteById(match, match.holder)
@@ -195,5 +195,65 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
     return (lane <= 3 ? 12 : 0) - lane - contest * 0.4
   })
   if (response) plan.push(response)
+  return plan
+}
+
+export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
+  const baseline = planTurnV2(match, team, style)
+  if (match.turn > TURN_LIMIT || possessionTeam(match) !== team) return baseline
+  const holder = athleteById(match, match.holder)
+  const defense = match.athletes.filter(player => player.team !== team)
+  const projectedDefense = defense.map(player => ({ ...player, position: projectAssignment(match, player) }))
+  const readers = laneReaders(projectedDefense, player => player.position)
+  const projections = { ...match, athletes: [...match.athletes.filter(player => player.team === team), ...projectedDefense] }
+  const squad = match.athletes.filter(player => player.team === team && player.id !== holder.id)
+  const afterPass = (from: Athlete, position: Point) => threatensLane(readers, from.position, position)
+    ? 0 : basketPass(from, position, defense)
+  const current = shotEstimate(match, holder)
+  const cut = baseline.find(order => order.kind === 'cut-and-finish')
+  const cutAssessment = cut && athleteById(match, cut.athlete)
+  const destination = cutAssessment && projectAssignment(match, cutAssessment, cut)
+  const relayDelivery = baseline.find(order => order.kind === 'relay')
+  const distributor = relayDelivery && athleteById(match, relayDelivery.athlete)
+  const delivery = distributor ? afterPass(holder, distributor.position) : 1
+  const cutShot = cutAssessment && destination && cutFinishEstimate(projections, { ...cutAssessment, position: destination })
+  let value = baseline[0]?.kind === 'shoot' ? current.chance * current.points + 8
+    : destination && cutShot ? Math.max(78, delivery * afterPass(distributor ?? holder, destination) * cutShot.chance * cutShot.points - 14)
+      : 78
+  let plan = baseline
+  for (const athlete of squad) {
+    const first = { athlete: holder.id, kind: 'pass', target: athlete.id } as const
+    if (!legalCommands(match, holder.id).some(order => order.kind === 'pass' && order.target === athlete.id)) continue
+    for (const tactic of legalCommands(match, athlete.id)) {
+      if (tactic.kind === 'catch-shoot') {
+        const shot = shotEstimate(projections, athlete)
+        const expected = afterPass(holder, athlete.position) * shot.chance * shot.points - 16
+        if (expected > value) {
+          value = expected
+          plan = [first, tactic]
+        }
+      } else if (tactic.kind === 'roll-screen') {
+        const mark = defense.find(player => distance(player.position, holder.position) <= 7
+          && distance(player.position, athlete.position) <= 10)
+        const position = rollTarget(athlete)
+        const shot = shotEstimate(match, { ...athlete, position }, new Set(mark ? [mark.id] : []))
+        const covers = style === 'switch' || style === 'help' ? 15 : 0
+        const expected = mark ? afterPass(holder, position) * shot.chance * shot.points - covers - 16 : 0
+        if (expected > value) {
+          value = expected
+          plan = [first, tactic]
+        }
+      } else if (tactic.kind === 'relay') {
+        const receiver = athleteById(match, tactic.target)
+        const shoot = legalCommands(match, receiver.id).find(order => order.kind === 'catch-shoot')
+        const shot = shotEstimate(match, receiver)
+        const expected = afterPass(holder, athlete.position) * afterPass(athlete, receiver.position) * shot.chance * shot.points - 13
+        if (shoot && expected > value) {
+          value = expected
+          plan = [first, tactic, shoot]
+        }
+      }
+    }
+  }
   return plan
 }

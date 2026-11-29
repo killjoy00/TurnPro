@@ -15,7 +15,7 @@ export const SIGNATURES = {
     sports: ['basketball', 'soccer'],
     specialty: 'Finisher',
     slot: 'Active',
-    detail: 'Queue an off-ball cut. If a teammate completes a pass to this athlete in shooting range, they shoot immediately.',
+    detail: 'Queue an off-ball cut. With a completed pass and room to shoot, the athlete finishes first time. In basketball, tight coverage can force them to hold the ball.',
   },
   'jump-lane': {
     label: 'Jump the lane',
@@ -30,6 +30,22 @@ export const SIGNATURES = {
     specialty: 'Playmaker',
     slot: 'Active',
     detail: 'Move laterally near the offensive blue line and shoot from the new lane. Costs more stamina than a wrist shot.',
+  },
+  'crash-crease': {
+    label: 'Drive the crease', sports: ['hockey'], specialty: 'Finisher', slot: 'Active',
+    detail: 'Attack the crease with the puck and shoot if you reach range. Guard the slot to contest the resulting shot.',
+  },
+  'seal-boards': {
+    label: 'Seal the boards', sports: ['hockey'], specialty: 'Defender', slot: 'Active',
+    detail: 'Move to the near boards to intercept a bank pass. Gives up pressure in the middle.',
+  },
+  'alert-pass': {
+    label: 'Hot read', sports: ['football'], specialty: 'Playmaker', slot: 'Active',
+    detail: 'Get a short throw away before the rush. Short coverage can sit on the route.',
+  },
+  'cutback-run': {
+    label: 'Cutback run', sports: ['football'], specialty: 'Finisher', slot: 'Active',
+    detail: 'The halfback cuts to the weak side against inside run fits. A defender filling that lane can stop it.',
   },
   'chip-release': {
     label: 'Chip and release',

@@ -41,17 +41,19 @@ test('mastery picks unlock a distinct portable passive and keep the single passi
   let club = createClub('all')
   const reed = clubAthlete(club, 'reed')
   assert.throws(() => chooseMasteryBranch(club, 'reed', 'thread-pass'), /unavailable/)
-  reed.mastery.Playmaker = 6
+  reed.mastery.Playmaker = 10
   assert.throws(() => chooseMasteryBranch(club, 'reed', 'clean-look'), /unavailable/)
   const distributor = chooseMasteryBranch(club, 'reed', 'thread-pass')
-  const conditioner = chooseMasteryBranch(club, 'reed', 'second-wind')
-  assert.throws(() => chooseMasteryBranch(distributor, 'reed', 'second-wind'), /unavailable/)
-  assert.throws(() => equip(conditioner, 'reed', 'soccer', 'thread-pass'), /locked/)
-  club = reload(equip(specialize(distributor, 'reed', 'Defender'), 'reed', 'soccer', 'thread-pass'))
+  const reader = chooseMasteryBranch(club, 'reed', 'read-play')
+  assert.throws(() => chooseMasteryBranch(distributor, 'reed', 'read-play'), /unavailable/)
+  assert.throws(() => equip(reader, 'reed', 'soccer', 'thread-pass'), /locked/)
+  assert.throws(() => equip(distributor, 'reed', 'soccer', 'thread-pass'), /locked/)
+  const trained = train(distributor, 'reed', 'soccer')
+  club = reload(equip(specialize(trained, 'reed', 'Defender'), 'reed', 'soccer', 'thread-pass'))
   assert.equal(ratings(clubAthlete(club, 'reed'), 'soccer').technique, 'thread-pass')
-  assert.equal(clubAthlete(club, 'reed').xp.soccer, 0)
+  assert.equal(clubAthlete(club, 'reed').xp.soccer, 3)
   assert.equal(clubAthlete(club, 'reed').technical.soccer.passing, 0)
-  assert.equal(campSessions(club).length, 0)
+  assert.equal(campSessions(club).length, 1)
 })
 
 test('prioritized athletes rest from intervening lineups and return for the cup', () => {
@@ -105,7 +107,7 @@ test('earlier all-sport saves preserve their schedule, current plans, and one sp
   const { camp: ignored, priority: unplanned, ...saved } = committed
   const previous = { ...saved, version: 7, trainedWeek: 1, roster: saved.roster.map(({ branches, ...player }) => player) }
   const migrated = reload(previous)
-  assert.equal(migrated.version, 8)
+  assert.equal(migrated.version, 9)
   assert.equal(seasonCalendar(migrated).length, 12)
   assert.deepEqual(campSessions(migrated), [{ kind: 'legacy' }])
   assert.deepEqual(openClubFixture(migrated).match, turn.match)

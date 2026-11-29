@@ -1,12 +1,12 @@
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
-import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
-import { clamp } from './math.ts'
+import { fixtureAthleteName, OPPONENT_POLICY_V3, validFixtureStart, type FixtureStart } from './fixture-start.ts'
+import { clamp, seededRandom } from './math.ts'
 import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
-import type { Appearance, AthleteBuild, PlanCommand, Technique } from './match.ts'
+import type { Appearance, AthleteBuild, PlanCommand, Technique, TurnEvent } from './match.ts'
 import { PREVIOUS_RULES_VERSION as ORIGINAL_SOCCER_RULES } from './soccer.ts'
 import { isFormation, type Formation } from './football.ts'
 import {
-  canChooseBranch, emptyProgression, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
+  canChooseBranch, emptyProgression, MAX_MASTERY, MAX_TECHNICAL_RANK, PORTABLE_MASTERY, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type Mastery, type MasteryBranches, type Specialty, type TechnicalSkill, type TechnicalTraining,
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
@@ -41,6 +41,7 @@ interface Profile {
   soccer: number
   specialty: Specialty
   naturalTrait: AthleticTrait
+  potential?: Sport
   keeper?: boolean
 }
 
@@ -94,7 +95,7 @@ type CampActivity =
   | { athlete: string; kind: 'lesson'; sport: Sport; signature: Signature }
 type CampEntry = CampActivity | { kind: 'legacy' }
 interface Camp { week: number; sessions: CampEntry[] }
-interface FixturePriority { athlete: string; fixture: number }
+interface FixturePriority { athlete: string; fixture: number; reserves?: Record<number, string> }
 const ROLE_THRESHOLD = 3
 const MAX_ROLE_STARTS = ROLE_THRESHOLD * 2
 type RoleRating = 'keeping' | 'passing' | 'defense' | 'finishing'
@@ -137,11 +138,14 @@ export interface ClubAthlete {
   signature: Record<Sport, Signature | null>
   mastery: Mastery
   branches: MasteryBranches
+  branchSeason?: Partial<Record<Specialty, number>>
+  replacePlaymakerBranch?: true
+  previousPassives?: Partial<Record<Sport, Technique>>
   technical: TechnicalTraining
 }
 
 export interface Club extends SeasonRecord {
-  version: 8
+  version: 9
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -160,8 +164,27 @@ export interface Club extends SeasonRecord {
   } | null
 }
 
+const MAX_ROSTER = 48
+const FIRST_NAMES = ['Ari', 'Jules', 'Noor', 'Sage', 'Ren', 'Sol', 'Kit', 'Teo']
+const FAMILY_NAMES = ['Valez', 'Park', 'Mensah', 'Silva', 'Rossi', 'Ng', 'Khan', 'Bauer', 'Reyes', 'Kato', 'Wells', 'Ives']
+
+function generatedProspect(id: string): Profile | undefined {
+  const match = /^intake1-(\d{1,4})-(\d{1,10})-([0-3])$/.exec(id)
+  if (!match) return
+  const [, cohort, seed, position] = match.map(Number)
+  if (cohort < 3 || seed > 0xffffffff) return
+  const rng = seededRandom((seed + cohort * 821 + position * 193) >>> 0)
+  const pick = <T,>(items: readonly T[]) => items[Math.floor(rng.next() * items.length)]
+  return {
+    id, name: `${pick(FIRST_NAMES)} ${pick(FAMILY_NAMES)}`, awareness: 5 + Math.floor(rng.next() * 4),
+    basketball: 1 + Math.floor(rng.next() * 3), soccer: 1 + Math.floor(rng.next() * 3),
+    specialty: position === 0 ? 'Defender' : pick(SPECIALTY_NAMES), naturalTrait: pick(Object.keys(ATHLETIC_TRAITS) as AthleticTrait[]),
+    potential: pick(SPORTS), ...(position === 0 ? { keeper: true } : {}),
+  }
+}
+
 export function profile(id: string): Profile {
-  const found = [...profiles, ...PROSPECTS].find(candidate => candidate.id === id)
+  const found = [...profiles, ...PROSPECTS].find(candidate => candidate.id === id) ?? generatedProspect(id)
   if (!found) throw new Error('Unknown club athlete.')
   return found
 }
@@ -180,7 +203,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 8, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: 9, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -218,7 +241,10 @@ function openWeek(club: Club): number {
 }
 
 export function availableProspects(club: Club): readonly Profile[] {
-  return club.recruitedSeason === club.season ? [] : PROSPECTS.filter(entry => !club.roster.some(player => player.id === entry.id))
+  if (club.recruitedSeason === club.season || club.roster.length >= MAX_ROSTER) return []
+  if (club.season < 3) return PROSPECTS.filter(entry => !club.roster.some(player => player.id === entry.id))
+  return Array.from({ length: 4 }, (_, index) => profile(`intake1-${club.season}-${club.league?.seedOffset ?? 0}-${index}`))
+    .filter(entry => !club.roster.some(player => player.id === entry.id))
 }
 
 export function recruit(club: Club, id: string): Club {
@@ -308,43 +334,86 @@ export function specialize(club: Club, id: string, specialty: Specialty): Club {
   return { ...club, roster: club.roster.map(entry => entry.id === id ? player : entry) }
 }
 
+export function masteryBranchAvailable(club: Club, player: ClubAthlete): boolean {
+  const role = player.specialty
+  if (player.mastery[role] < MAX_MASTERY && !(role === 'Playmaker' && player.replacePlaymakerBranch)) return false
+  if (!player.branches[role]) return true
+  return club.season > 1 && !club.results.length && player.branchSeason?.[role] !== club.season
+}
+
+export function branchRequirement(branch: Technique): string {
+  const trait = TECHNIQUES[branch].trait
+  return trait ? `Use in every sport at ${ATHLETIC_TRAITS[trait].name} rank 1.`
+    : 'Equip with 3 XP in the destination sport, even after changing specialty.'
+}
+
 export function chooseMasteryBranch(club: Club, id: string, branch: Technique): Club {
   openWeek(club)
   const player = clubAthlete(club, id)
   const role = player.specialty
-  if (player.mastery[role] < MAX_MASTERY || player.branches[role] || !canChooseBranch(role, branch)) {
+  if (!masteryBranchAvailable(club, player) || !canChooseBranch(role, branch) || player.branches[role] === branch) {
     throw new Error('This mastery branch is unavailable.')
   }
-  const advanced = { ...player, branches: { ...player.branches, [role]: branch } }
+  const advanced = {
+    ...player, branches: { ...player.branches, [role]: branch },
+    branchSeason: { ...player.branchSeason, [role]: club.season }, equipped: { ...player.equipped },
+  }
+  if (role === 'Playmaker') delete advanced.replacePlaymakerBranch
+  for (const sport of SPORTS) if (!unlocked(advanced, sport, advanced.equipped[sport])) advanced.equipped[sport] = null
   return { ...club, roster: club.roster.map(entry => entry.id === id ? advanced : entry) }
 }
 
-function replacement(club: Club, sport: Sport, slot: number): ClubAthlete | undefined {
+export function priorityReserves(club: Club, sport: Sport, slot: number): ClubAthlete[] {
   const ids = club.lineups[sport]
   return club.roster.filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || profile(player.id).keeper))
-    .sort((a, b) => a.fatigue - b.fatigue || (baseSkill(profile(b.id), sport) + development(b, sport)) - (baseSkill(profile(a.id), sport) + development(a, sport)))[0]
+    .sort((a, b) => a.fatigue - b.fatigue
+      || (baseSkill(profile(b.id), sport) + development(b, sport)) - (baseSkill(profile(a.id), sport) + development(a, sport)))
 }
 
-export function fixtureLineup(club: Club, fixture: Fixture): { starters: string[]; rotation?: { out: string; in: string } } {
+export function fixtureLineup(club: Club, fixture: Fixture, index = club.results.length): {
+  starters: string[]; rotation?: { out: string; in: string; slot: number; candidates: ClubAthlete[] }
+} {
   const starters = [...club.lineups[fixture.sport]]
   const priority = club.priority
-  if (priority && priority.fixture > club.results.length) {
-    const slot = starters.indexOf(priority.athlete)
-    const reserve = slot >= 0 ? replacement(club, fixture.sport, slot) : undefined
+  const slot = priority && priority.fixture > index ? starters.indexOf(priority.athlete) : -1
+  if (priority && slot >= 0) {
+    const candidates = priorityReserves(club, fixture.sport, slot)
+    const reserve = candidates.find(player => player.id === priority.reserves?.[index]) ?? candidates[0]
     if (reserve) {
       starters[slot] = reserve.id
-      return { starters, rotation: { out: priority.athlete, in: reserve.id } }
+      return { starters, rotation: { out: priority.athlete, in: reserve.id, slot, candidates } }
     }
   }
   return { starters }
 }
 
+export function setPriorityReserve(club: Club, index: number, id?: string): Club {
+  openWeek(club)
+  const priority = club.priority
+  const fixture = seasonSchedule(club, club.season)[index]
+  if (!priority || !fixture || index < club.results.length || index >= priority.fixture) throw new Error('Choose an affected fixture.')
+  const rotation = fixtureLineup(club, fixture, index).rotation
+  if (!rotation || (id && !rotation.candidates.some(player => player.id === id))) throw new Error('Choose an eligible reserve.')
+  const reserves = { ...priority.reserves }
+  if (id) reserves[index] = id
+  else delete reserves[index]
+  return { ...club, priority: { ...priority, reserves } }
+}
+
 function priorityLineupError(club: Club, priority: FixturePriority, fixtures: readonly Fixture[]) {
   const target = fixtures[priority.fixture]
   if (!club.lineups[target.sport].includes(priority.athlete)) return 'Put this athlete in the target fixture’s lineup first.'
-  for (const game of fixtures.slice(club.results.length, priority.fixture)) {
+  for (let index = club.results.length; index < priority.fixture; index++) {
+    const game = fixtures[index]
     const slot = club.lineups[game.sport].indexOf(priority.athlete)
-    if (slot >= 0 && !replacement(club, game.sport, slot)) return 'A lineup has no eligible reserve to cover this athlete.'
+    const override = priority.reserves?.[index]
+    if (slot < 0) {
+      if (override) return 'Remove the reserve override before changing this lineup.'
+      continue
+    }
+    const reserves = priorityReserves(club, game.sport, slot)
+    if (override && !reserves.some(player => player.id === override)) return 'The selected reserve can no longer cover this place.'
+    if (!reserves.length) return 'A lineup has no eligible reserve to cover this athlete.'
   }
 }
 
@@ -393,10 +462,12 @@ export function unlocked(player: ClubAthlete, sport: Sport, technique: Technique
   if (technique === null) return true
   const ability = TECHNIQUES[technique]
   if (!ability) return false
-  if (Object.values(player.branches).includes(technique)) return true
-  if (ability.trait) return physicalProfile(player)[ability.trait] >= 1 && player.xp[sport] >= 3
+  if (player.previousPassives?.[sport] === technique) return true
+  const branch = Object.values(player.branches).includes(technique)
+  if (ability.trait) return physicalProfile(player)[ability.trait] >= 1 && (branch || player.xp[sport] >= 3)
+  if (branch && player.xp[sport] >= 3) return true
   return ability.specialty ? player.xp[sport] >= 6
-    && (player.specialty === ability.specialty || player.mastery[ability.specialty] >= MAX_MASTERY)
+    && (player.specialty === ability.specialty || player.mastery[ability.specialty] >= PORTABLE_MASTERY)
     : SPORTS.reduce((total, played) => total + player.xp[played], 0) >= 5
 }
 
@@ -440,12 +511,28 @@ export function equipSignature(club: Club, id: string, sport: Sport, signature: 
 }
 
 export function development(player: ClubAthlete, sport: Sport): number {
-  return Math.min(3, Math.floor(player.xp[sport] / 3))
+  return Math.min(3, Math.floor((player.xp[sport] + (profile(player.id).potential === sport ? 1 : 0)) / 3))
 }
 
 export function baseSkill(entry: Profile, sport: Sport): number {
   return sport === 'hockey' ? (entry.keeper || entry.soccer === 3 ? 3 : 2)
     : sport === 'football' ? (entry.basketball === 3 || entry.specialty === 'Defender' ? 3 : 2) : entry[sport]
+}
+
+const ORIGINAL_PHYSICAL_RATINGS: Record<string, { stride: number; power: number }> = {
+  reed: { stride: 9, power: 5 },
+  vale: { stride: 8, power: 5 },
+  blake: { stride: 7, power: 7 },
+  diaz: { stride: 6, power: 8 },
+  okafor: { stride: 5, power: 10 },
+}
+
+export function physicalRatings(id: string) {
+  const { naturalTrait } = profile(id)
+  return ORIGINAL_PHYSICAL_RATINGS[id] ?? {
+    stride: { speed: 9, strength: 6, endurance: 7, composure: 8 }[naturalTrait],
+    power: { speed: 5, strength: 9, endurance: 7, composure: 6 }[naturalTrait],
+  }
 }
 
 export function physicalProfile(player: ClubAthlete): Athletics {
@@ -482,8 +569,28 @@ export function startFixture(club: Club, rules: number): Club {
   return { ...club, pending: { rules, turns: [] } }
 }
 
+function creditedAthletes(events: readonly TurnEvent[], sport: Sport) {
+  const entries: Record<Specialty, Set<string>> = { Defender: new Set(), Finisher: new Set(), Playmaker: new Set() }
+  for (const { outcome } of events) {
+    if (!outcome) continue
+    const { actor } = outcome
+    if (outcome.type === 'delivery') {
+      const advance = sport === 'basketball' ? 6 : sport === 'football' ? 8 : 9
+      if (actor.clubId && outcome.completed && (outcome.progression >= advance || outcome.action === 'relay')) {
+        entries.Playmaker.add(actor.clubId)
+      }
+      if (outcome.defender?.clubId) entries.Defender.add(outcome.defender.clubId)
+      if (outcome.reaction?.decisive && outcome.reaction.actor.clubId) entries.Defender.add(outcome.reaction.actor.clubId)
+    } else if (outcome.type === 'shot') {
+      if (outcome.scored && actor.clubId) entries.Finisher.add(actor.clubId)
+      if (outcome.defender?.clubId) entries.Defender.add(outcome.defender.clubId)
+    } else if (outcome.type === 'stop' && actor.clubId) entries.Defender.add(actor.clubId)
+  }
+  return entries
+}
+
 export function settleFixture(club: Club, score: Score, players: readonly { team: number; stamina: number }[],
-  appearances?: readonly Appearance[]): Club {
+  appearances?: readonly Appearance[], events: readonly TurnEvent[] = []): Club {
   const fixture = nextFixture(club)
   const pending = club.pending
   if (!fixture || !pending) throw new Error('There is no current fixture.')
@@ -491,6 +598,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
   const focus = pending.focus
   const skill = focus ? MATCH_FOCUSES[focus.id].skill : undefined
   const starters = pending.start?.starters ?? fixtureLineup(club, fixture).starters
+  const contributions = pending.start?.opponentPolicy === OPPONENT_POLICY_V3 ? creditedAthletes(events, sport) : undefined
   const onField = players.filter(player => player.team === 0)
   const played = appearances ?? onField.map(({ stamina }, slot) => ({
     slot, stamina, orders: pending.turns.filter(turn => turn.some(order => order.athlete === `0-${slot}`)).length,
@@ -501,9 +609,10 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     const exertion = Math.max(0, 100 - player.fatigue - appearance.stamina)
     const role = roleName(fixture.sport, appearance.slot)
     const starts = player.roleStarts[fixture.sport]
-    const experience = appearance.orders >= 3 ? 2 : 1
+    const experience = 1 + Number(contributions ? contributions[player.specialty].has(player.id) : appearance.orders >= 3)
     const savedName = pending.start && fixtureAthleteName(pending.start, appearance.slot)
-    const rewarded = focus?.athlete === (savedName ?? profile(player.id).name)
+    const rewarded = focus?.athleteId ? focus.athleteId === player.id
+      : focus?.athlete === (savedName ?? profile(player.id).name)
     const technical = rewarded && skill ? { ...player.technical,
       [sport]: { ...player.technical[sport], [skill]: Math.min(MAX_TECHNICAL_RANK, player.technical[sport][skill] + 1) },
     } : player.technical
@@ -516,7 +625,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     }
   })
   const league = club.league && fixture.stage === 'regular'
-    ? { ...club.league, otherResults: [...club.league.otherResults, simulateRivals(fixture, { rulesVersion: pending.rules })] } : club.league
+    ? { ...club.league, otherResults: [...club.league.otherResults, simulateRivals(fixture, { rulesVersion: pending.rules, previousPolicy: pending.start?.opponentPolicy !== OPPONENT_POLICY_V3 })] } : club.league
   const next = { ...club, roster, league, results: [...club.results, score], pending: null }
   const newWeek = nextFixture(next)?.week !== fixture.week
   const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0
@@ -572,7 +681,7 @@ function migrateLeague(data: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(previous.history)) return data
   const league: LeagueProgress | null = data.results.length === regular.length ? null
     : { seedOffset: 0, otherResults: regular.slice(0, data.results.length).map(fixture =>
-      simulateRivals(fixture, { rulesVersion: ORIGINAL_SOCCER_RULES })) }
+      simulateRivals(fixture, { rulesVersion: ORIGINAL_SOCCER_RULES, previousPolicy: true })) }
   return { ...previous, version: 3, league, history: previous.history.map(entry => ({ ...entry, league: null })) }
 }
 
@@ -625,7 +734,7 @@ function migrateProgression(data: Record<string, unknown>): Record<string, unkno
   }) }
 }
 
-function migrateClub(data: Record<string, unknown>): unknown {
+function migrateCamp(data: Record<string, unknown>): unknown {
   if (data.version === 8) return data
   const previous = migrateProgression(data)
   if (previous.version !== 7 || !Array.isArray(previous.roster)) return previous
@@ -634,6 +743,26 @@ function migrateClub(data: Record<string, unknown>): unknown {
     camp: { week: trainedWeek, sessions: typeof trainedWeek === 'number' && trainedWeek > 0 ? [{ kind: 'legacy' }] : [] },
     roster: previous.roster.map(player => record(player) ? { ...player, branches: {} } : player),
   }
+}
+
+function migrateClub(data: Record<string, unknown>): unknown {
+  if (data.version === 9) return data
+  const previous = migrateCamp(data)
+  if (!record(previous) || previous.version !== 8 || !Array.isArray(previous.roster)) return previous
+  return { ...previous, version: 9, roster: previous.roster.map(player => {
+    if (!record(player) || !record(player.branches) || !record(player.equipped)) return player
+    const branches = { ...player.branches }
+    const replace = branches.Playmaker === 'second-wind'
+    if (replace) delete branches.Playmaker
+    const updated = { ...player, branches, ...(replace ? { replacePlaymakerBranch: true } : {}) } as unknown as ClubAthlete
+    if (!record(updated.xp) || !record(updated.mastery) || !record(updated.athletics) || typeof updated.id !== 'string') return updated
+    const legacy = Object.fromEntries(SPORTS.flatMap(sport => {
+      const passive = updated.equipped[sport]
+      return passive && Object.values(player.branches as MasteryBranches).includes(passive) && !unlocked(updated, sport, passive)
+        ? [[sport, passive]] : []
+    }))
+    return Object.keys(legacy).length ? { ...updated, previousPassives: legacy } : updated
+  }) }
 }
 
 function validCampEntry(input: unknown, ids: readonly string[], sports: readonly Sport[]): input is CampEntry {
@@ -658,24 +787,31 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 128_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 8 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== 9 || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')
   }
-  if (!Array.isArray(club.roster) || club.roster.length < profiles.length || club.roster.length > profiles.length + PROSPECTS.length
+  if (!Array.isArray(club.roster) || club.roster.length < profiles.length || club.roster.length > MAX_ROSTER
     || club.roster.some(player => !record(player) || typeof player.id !== 'string'
       || typeof player.specialty !== 'string' || !Object.hasOwn(SPECIALTIES, player.specialty) || !integer(player.fatigue, 0, 65)
       || !integer(player.film, 0, MAX_FILM_BONUS) || !record(player.xp) || !record(player.equipped)
       || !record(player.athletics) || !Object.keys(ATHLETIC_TRAITS).every(trait => integer(player.athletics[trait as AthleticTrait], 0, MAX_TRAIT))
       || !record(player.mastery) || SPECIALTY_NAMES.some(role => !integer(player.mastery[role], 0, MAX_MASTERY))
       || !record(player.branches) || Object.entries(player.branches).some(([role, branch]) =>
-        !SPECIALTY_NAMES.includes(role as Specialty) || player.mastery[role as Specialty] !== MAX_MASTERY
+        !SPECIALTY_NAMES.includes(role as Specialty) || player.mastery[role as Specialty] < PORTABLE_MASTERY
         || !canChooseBranch(role as Specialty, branch as Technique))
+      || (player.replacePlaymakerBranch !== undefined && (player.replacePlaymakerBranch !== true
+        || player.mastery.Playmaker < PORTABLE_MASTERY || player.branches.Playmaker !== undefined))
+      || (player.branchSeason !== undefined && (!record(player.branchSeason) || Object.entries(player.branchSeason).some(([role, season]) =>
+        !SPECIALTY_NAMES.includes(role as Specialty) || !player.branches[role as Specialty] || !integer(season, 1, club.season))))
+      || (player.previousPassives !== undefined && (!record(player.previousPassives)
+        || Object.entries(player.previousPassives).some(([sport, passive]) =>
+          !SPORTS.includes(sport as Sport) || typeof passive !== 'string' || !Object.hasOwn(TECHNIQUES, passive))))
       || !record(player.technical) || !record(player.roleStarts) || !record(player.learned) || !record(player.signature)
       || SPORTS.some(sport => {
         const roles = player.roleStarts[sport]
@@ -700,6 +836,9 @@ export function readClub(raw: string): Club {
     throw new Error('The club roster in this save is invalid.')
   }
   const ids = club.roster.map(player => profile(player.id).id)
+  if (ids.some(id => id.startsWith('intake1-') && Number(id.split('-')[1]) > club.season)) {
+    throw new Error('The prospect class in this save is invalid.')
+  }
   if (new Set(ids).size !== ids.length || profiles.some(player => !ids.includes(player.id))
     || !record(club.lineups) || SPORTS.some(sport =>
       !Array.isArray(club.lineups[sport]) || club.lineups[sport].length !== ROLES[sport].length
@@ -722,7 +861,10 @@ export function readClub(raw: string): Club {
   const priority = club.priority
   if (priority !== null && (!record(priority) || !ids.includes(priority.athlete)
     || !integer(priority.fixture, club.results.length, fixtures.length - 1) || !current
-    || fixtures[priority.fixture].week !== current.week || priorityLineupError(club, priority, fixtures))) {
+    || fixtures[priority.fixture].week !== current.week
+    || (priority.reserves !== undefined && (!record(priority.reserves) || Object.entries(priority.reserves).some(([index, id]) =>
+      !/^\d+$/.test(index) || !integer(Number(index), 0, priority.fixture - 1) || typeof id !== 'string' || !ids.includes(id))))
+    || priorityLineupError(club, priority, fixtures))) {
     throw new Error('The fixture priority in this save is invalid.')
   }
   if (club.pending !== null) {
@@ -744,6 +886,8 @@ export function readClub(raw: string): Club {
         || !club.pending.opponentPlans || club.pending.opponentPlans.some(plan => plan === null)))
       || (club.pending.focus !== undefined && (!record(club.pending.focus)
         || !isFocusForSport(club.pending.focus.id, upcoming.sport)
+        || (club.pending.focus.athleteId !== undefined && (typeof club.pending.focus.athleteId !== 'string'
+          || !starting?.starters.includes(club.pending.focus.athleteId)))
         || (club.pending.focus.athlete !== undefined && !(starting?.starters ?? fixtureLineup(club, upcoming).starters)
           .some((id, slot) => (starting ? fixtureAthleteName(starting, slot) : profile(id).name) === club.pending!.focus!.athlete))))
       || club.pending.turns.some(plan => !validPlan(plan))) {

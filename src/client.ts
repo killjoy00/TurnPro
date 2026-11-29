@@ -10,7 +10,7 @@ import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
-import { chooseMasteryBranch, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
+import { chooseMasteryBranch, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setPriorityReserve, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
@@ -52,7 +52,14 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   stamina: command => basketball.ACTIONS[command.kind].stamina,
   preview(match, command) {
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
-    if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
+    if (command.kind === 'cut-and-finish') {
+      if (match.rulesVersion === basketball.PREVIOUS_RULES_VERSION) return 'Pass from a teammate to trigger the shot · '
+      const runner = basketball.athleteById(match, command.athlete)
+      const position = basketball.projectAssignment(match, runner, command)
+      const shot = basketball.cutFinishEstimate(match, { ...runner, position })
+      return shot.range > basketball.CUT_FINISH_RANGE ? 'Projected outside finishing range · '
+        : `Clean catch inside ${basketball.CUT_FINISH_RANGE} ft · ~${shot.chance}% shot · `
+    }
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind !== 'shoot') return ''
     const shot = basketball.shotEstimate(match, basketball.athleteById(match, command.athlete))
@@ -180,13 +187,14 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     stamina: order => hockey.ACTIONS[order.kind].stamina,
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
+      if (order.kind === 'seal-boards') return 'Cover the near board lane · '
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
       if (order.kind === 'wall-outlet') return `Board route · ~${Math.round(hockey.previewOutlet(match, order, plan))}% · `
       if (order.kind === 'pass') {
         const receiver = hockey.athleteById(match, order.target)
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
       }
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point') {
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'crash-crease') {
         const shot = hockey.previewShot(match, order, plan)
         if (order.kind === 'one-timer' && !shot.receivingPass) return 'Needs a pass · '
         return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${order.kind === 'one-timer' ? ' if received' : ' now'} · `
@@ -251,7 +259,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
           : `${order.kind === 'play-action' ? 'Targets run fits · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd · `
       }
-      if (order.kind === 'inside' || order.kind === 'sweep-left' || order.kind === 'sweep-right') {
+      if (order.kind === 'inside' || order.kind === 'cutback-run' || order.kind === 'sweep-left' || order.kind === 'sweep-right') {
         return `~${football.playEstimate(match, order, plan).yards} yd base · `
       }
       if (order.kind === 'slant') return 'Supports a quick pass · '
@@ -415,7 +423,7 @@ function enterFixture(focus?: FocusId) {
     const milestones = next.roster.flatMap((athlete, index) => {
       const before = previous.roster[index]
       const startingSlot = starting?.starters.indexOf(athlete.id) ?? -1
-      if (starting && startingSlot !== -1 && earned && earned.athlete === fixtureAthleteName(starting, startingSlot)) {
+      if (starting && startingSlot !== -1 && earned && (earned.athleteId ? earned.athleteId === athlete.id : earned.athlete === fixtureAthleteName(starting, startingSlot))) {
         const { skill } = MATCH_FOCUSES[earned.id]
         const trained = athlete.technical[session.sport][skill] > before.technical[session.sport][skill]
         reward = `${earned.athlete} gained ${FOCUS_XP} XP${trained ? ` and +1 ${DRILLS[session.sport][skill].toLowerCase()}` : ''}.`
@@ -445,6 +453,7 @@ function showClub() {
     start: enterFixture,
     recruit: id => updateClub(recruit(club!, id)),
     chooseBranch: (id, branch) => updateClub(chooseMasteryBranch(club!, id, branch)),
+    chooseReserve: (index, id) => updateClub(setPriorityReserve(club!, index, id)),
     prioritize: (id, number) => updateClub(setFixturePriority(club!, id, number)),
     train: (id, focus) => updateClub(train(club!, id, focus)),
     trainTechnical: (id, sport, skill) => updateClub(trainTechnical(club!, id, sport, skill)),

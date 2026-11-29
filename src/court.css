@@ -544,3 +544,16 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .full-calendar summary { margin-block: .55rem; cursor: pointer; }
 .priority-error:not(:empty) { color: var(--away); }
 .priority-error:empty { display: none; }
+
+.snap-route {
+  height: 2px; box-shadow: none;
+  background: repeating-linear-gradient(90deg, #ecfcccbb 0 6px, transparent 6px 10px);
+}
+
+.reserve-preview { border-top: 1px solid var(--line); margin-block: .55rem; padding-block: .55rem; font-size: .82rem; }
+
+.character-heading { display: flex; gap: .65em; align-items: center; }
+.athlete-portrait { width: 3rem; height: 3rem; border: 1px solid var(--line); border-radius: .25em; image-rendering: pixelated; }
+.marker .athlete-initial { display: none; }
+.marker[aria-pressed="true"] .athlete-initial, .marker:hover .athlete-initial { display: block; position: absolute; bottom: -13px;
+  border-radius: 3px; padding: 0 .28em; background: #132e30; color: #f2fffa; font-size: .7rem; line-height: 1.1; }

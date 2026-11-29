@@ -298,6 +298,10 @@ try {
   await career.getByLabel('Save for').selectOption({ label: 'Sat · Soccer cup vs Breakers' })
   await career.getByRole('button', { name: 'Set fixture priority' }).click()
   assert.match(await career.locator('.fixture-priority').innerText(), /Vale is protected for Sat/)
+  await career.locator('[data-reserve="0"]').selectOption('mora')
+  assert.match(await career.locator('.fixture-priority').innerText(), /Mora replaces Vale/)
+  await career.getByLabel('Compare loadouts in Basketball').selectOption('vale')
+  assert.match(await career.locator('.character-heading + label + div').innerText(), /Reed.*Vale/s)
   await career.reload()
   await career.getByRole('button', { name: 'Club season' }).click()
   assert.match(await career.locator('.fixture-priority').innerText(), /Vale is protected for Sat/)
@@ -347,7 +351,7 @@ try {
   vale.mastery.Finisher = 3
   const reed = trainingClub.roster.find(player => player.id === 'reed')
   reed.xp.basketball = 6
-  reed.mastery.Playmaker = 5
+  reed.mastery.Playmaker = 9
   const blake = trainingClub.roster.find(player => player.id === 'blake')
   blake.specialty = 'Playmaker'
   blake.xp.basketball = 3
@@ -384,10 +388,10 @@ try {
   assert.equal(await builds.locator('.timeline').first().innerText(), builtTurn)
   for (let turn = 2; turn <= 12; turn++) await builds.getByRole('button', { name: 'Commit turn' }).click()
   await builds.getByText('Mastery milestones · 1', { exact: true }).click()
-  assert.match(await builds.locator('#actions').innerText(), /Reed · Playmaker · Mastered/)
+  assert.match(await builds.locator('#actions').innerText(), /Reed · Playmaker · Advanced/)
   await builds.getByRole('button', { name: 'Back to club' }).click()
-  await builds.getByRole('button', { name: 'Choose Second wind' }).click()
-  assert.match(await builds.locator('.mastery-branch').innerText(), /Second wind is available in every sport/)
+  await builds.getByRole('button', { name: 'Choose Read the play' }).click()
+  assert.match(await builds.locator('.mastery-branch').innerText(), /Read the play.*3 XP/)
   await builds.getByRole('combobox', { name: 'Specialty for Reed' }).selectOption('Defender')
   assert.equal(await builds.getByRole('combobox', { name: 'Basketball ability for Reed' }).inputValue(), 'thread-pass')
   await builds.locator('[data-drills="basketball"]').click()

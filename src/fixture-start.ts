@@ -1,6 +1,6 @@
 import { isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
-import { RULES_VERSION as BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
+import { RULES_VERSION as BASKETBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
@@ -13,6 +13,7 @@ import type { Fixture } from './league.ts'
 export const FIXTURE_START_V1 = 1
 export const OPPONENT_POLICY_V1 = 1
 export const OPPONENT_POLICY_V2 = 2
+export const OPPONENT_POLICY_V3 = 3
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -22,7 +23,7 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3
   starters: string[]
 }
 
@@ -64,8 +65,10 @@ function athlete(value: unknown, id: string, team: number): value is Record<stri
 
 function build(value: unknown): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
-    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics'].includes(key))
-    && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
+    ['name', 'clubId', 'stride', 'power', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics'].includes(key))
+    && safeLabel(value.name) && number(value.stamina)
+    && (value.stride === undefined || number(value.stride, 0, 15)) && (value.power === undefined || number(value.power, 0, 15))
+    && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
       .every(key => number(value[key], 0, 30)) && loadout(value)
 }
 
@@ -82,14 +85,19 @@ function clubLineup(value: unknown, hockey: boolean): boolean {
 export function validFixtureStart(value: unknown, fixture: Fixture, rules: number, roster: readonly string[]): value is FixtureStart {
   if (!record(value) || value.version !== FIXTURE_START_V1
     || value.sport !== fixture.sport || !record(value.match) || !Array.isArray(value.starters)) return false
-  const { match } = value
+  const { match, starters } = value
   const sport = fixture.sport
-  if (value.opponentPolicy !== OPPONENT_POLICY_V1
+  if (value.opponentPolicy !== OPPONENT_POLICY_V1 && value.opponentPolicy !== OPPONENT_POLICY_V3
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
   const rosterSize = sport === 'hockey' ? 11 : size
   if (value.starters.length !== rosterSize || new Set(value.starters).size !== rosterSize
     || value.starters.some(id => typeof id !== 'string' || !roster.includes(id))) return false
+  const validClubId = (entry: Record<string, unknown>, team: number, slot: number) =>
+    entry.clubId === undefined ? value.opponentPolicy !== OPPONENT_POLICY_V3 || team === 1
+      : team === 0 && entry.clubId === starters[slot]
+  const validLineup = (entry: unknown) => record(entry) && Array.isArray(entry.lineup)
+    && entry.lineup.every((player, slot) => record(player) && validClubId(player, 0, slot))
   if (match.turn !== 1 || match.seed !== fixture.seed || match.randomState !== match.seed || match.rulesVersion !== rules
     || !values(match.score, 2, score => score === 0) || !Array.isArray(match.teams)
     || match.teams.length !== 2 || match.teams[0] !== 'Comets' || match.teams[1] !== fixture.rival
@@ -99,6 +107,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       const slot = index % size
       const id = sport === 'football' ? `${team}-${team === 0 ? 'o' : 'd'}-${slot}` : `${team}-${slot}`
       if (!athlete(player, id, team) || (sport !== 'basketball' && player.slot !== slot)) return false
+      if (!validClubId(player, team, sport === 'hockey' && slot === 5 ? 10 : slot)) return false
       switch (sport) {
         case 'basketball': return point(player.home) && number(player.speed, 0, 30) && number(player.strength, 0, 30)
           && number(player.passing, 0, 30) && number(player.shooting, 0, 30)
@@ -111,17 +120,19 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
   switch (sport) {
-    case 'basketball': return rules === BASKETBALL_RULES && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
+    case 'basketball': return (rules === BASKETBALL_RULES || rules === PREVIOUS_BASKETBALL_RULES) && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
     case 'soccer': return (rules === SOCCER_RULES || rules === PREVIOUS_SOCCER_RULES)
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
-    case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
-      && clubLineup(match.club, true) && values(match.lines, 2, line => line === 0)
+    case 'hockey': return (match.rivalSignature === undefined || ['walk-point', 'crash-crease', 'seal-boards'].includes(match.rivalSignature as string))
+      && rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
+      && clubLineup(match.club, true) && validLineup(match.club) && values(match.lines, 2, line => line === 0)
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
-    case 'football': return (rules === FOOTBALL_RULES || rules === PREVIOUS_FOOTBALL_RULES)
+    case 'football': return (match.rivalSignature === undefined || ['chip-release', 'alert-pass', 'cutback-run'].includes(match.rivalSignature as string))
+      && (rules === FOOTBALL_RULES || rules === PREVIOUS_FOOTBALL_RULES)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)
       && match.offense === 0 && match.down === 1 && number(match.yard, 1, 99)
       && number(match.sticks, match.yard, 100) && (match.formation === undefined || isFormation(match.formation))
-      && clubLineup(match.club, false) && values(match.energy, 2, team => record(team)
+      && clubLineup(match.club, false) && validLineup(match.club) && values(match.energy, 2, team => record(team)
         && values(team.o, 11, stamina => number(stamina)) && values(team.d, 11, stamina => number(stamina)))
   }
 }

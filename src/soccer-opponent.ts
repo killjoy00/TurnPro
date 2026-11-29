@@ -152,7 +152,7 @@ function attackWithSignatures(match: Match, holder: Footballer, squad: Footballe
   return baseline
 }
 
-export function planTurn(match: Match, team: Team): Command[] {
+export function planTurnV2(match: Match, team: Team): Command[] {
   const baseline = planTurnV1(match, team)
   if (match.turn > TURN_LIMIT || match.rulesVersion === PREVIOUS_RULES_VERSION
     || !match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')) return baseline
@@ -182,6 +182,53 @@ export function planTurn(match: Match, team: Team): Command[] {
       if (index >= 0) plan[index] = hold
       else if (plan.length < match.commandLimit) plan.push(hold)
       else plan[plan.length - 1] = hold
+    }
+  }
+  return plan
+}
+
+export function planTurn(match: Match, team: Team): Command[] {
+  const baseline = planTurnV2(match, team)
+  if (match.turn > TURN_LIMIT || match.rulesVersion === PREVIOUS_RULES_VERSION
+    || baseline.some(order => order.kind === 'cut-and-finish')) return baseline
+  const holder = findAthlete(match.athletes, match.holder)
+  if (holder.team !== team || baseline[0]?.kind === 'shoot') return baseline
+  const squad = match.athletes.filter(player => player.team === team && player.id !== holder.id)
+  const readers = laneReaders(match.athletes.filter(player => player.team !== team), player => baseAssignment(match, player.id).target)
+  const forward = direction(match, team)
+  const initial = baseline[0]
+  const start = initial && isPass(initial) ? previewPass(match, initial, baseline) : undefined
+  let value = start ? start.chance / 100 * (8 + Math.max(0, forward * (start.destination.x - holder.position.x))) : 12
+  let plan = baseline
+  for (const pass of legalCommands(match, holder.id)) {
+    if (pass.kind === 'switch-field') {
+      const run = legalCommands(match, pass.target).find(order => order.kind === 'show-wide')
+      if (!run) continue
+      const projection = previewPass(match, pass, [run])
+      const advance = forward * (projection.destination.x - holder.position.x)
+      const width = Math.abs(projection.destination.y - holder.position.y)
+      const score = projection.chance / 100 * (advance + width * .29 + 6) - 3
+      if (!projection.offside && projection.chance >= 67 && score > value) {
+        value = score
+        plan = [pass, run]
+      }
+    }
+    if (pass.kind !== 'pass') continue
+    const pivot = findAthlete(squad, pass.target)
+    if (pivot.signature !== 'relay') continue
+    const first = previewPass(match, pass, [])
+    if (first.offside || first.chance < 69 || threatensLane(readers, holder.position, pivot.position)) continue
+    for (const relay of legalCommands(match, pivot.id)) {
+      if (relay.kind !== 'relay') continue
+      const receiver = findAthlete(squad, relay.target)
+      if (startsOffside(match, pivot, receiver) || threatensLane(readers, pivot.position, receiver.position)) continue
+      const delivery = passEstimate(match, pivot, receiver.position, 'pass').chance
+      const advance = forward * (receiver.position.x - holder.position.x)
+      const score = first.chance * delivery / 10000 * (advance + 8) - 1
+      if (advance >= 12 && delivery >= 70 && score > value) {
+        value = score
+        plan = [pass, relay]
+      }
     }
   }
   return plan

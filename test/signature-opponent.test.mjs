@@ -11,7 +11,7 @@ const sports = [
   {
     engine: basketball, name: 'basketball', setup: () => basketball.createMatch(0), plan: basketballAI, earlier: basketballV1,
     relay: '0-2', cutter: '0-1',
-    relayPositions: { '0-0': [20, 41], '0-1': [10, 22], '0-2': [36, 25], '0-3': [40, 15], '1-2': [34.4, 15.9], '1-3': [35, 2] },
+    relayPositions: { '0-0': [20, 41], '0-1': [18.4, 16.7], '0-2': [42.5, 18.8], '0-3': [36.9, 6.3], '1-2': [33.7, 7.7], '1-3': [39.5, 2] },
     reserve: '1-4', reserveTarget: '0-1',
     reservePositions: { '0-0': [22, 28], '0-1': [9, 20], '0-2': [45, 22], '0-3': [36, 6], '1-2': [39.4, 28.9], '1-3': [36, 11.3] },
     counter: '1-4',
@@ -45,7 +45,8 @@ for (const data of sports) {
     const relay = engine.athleteById(match, data.relay)
     relay.signature = 'relay'
     relay.passing = 12
-    engine.athleteById(match, data.cutter).signature = 'cut-and-finish'
+    const cutter = engine.athleteById(match, data.cutter)
+    cutter.signature = 'cut-and-finish'
     const orders = plan(match, 0)
     assert.deepEqual(orders.map(order => order.kind), ['pass', 'relay', 'cut-and-finish'])
     assert.deepEqual(plan({ ...match, randomState: match.randomState + 1 }, 0), orders)
@@ -87,7 +88,7 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, 2)
+    assert.equal(active.pending.start.opponentPolicy, 3)
     const earlierSave = openClubFixture(readClub(JSON.stringify(old)))
     assert.deepEqual(earlierSave.opponent(earlierSave.match, 0), earlier(earlierSave.match, 0, earlierSave.defense))
     const modern = openClubFixture(readClub(JSON.stringify(active)))

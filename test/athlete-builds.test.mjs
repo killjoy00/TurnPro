@@ -240,7 +240,10 @@ test('appearance experience follows the current specialty across sports and even
     const pending = beginClubFixture(club)
     const fixture = openClubFixture(pending)
     assert.equal(fixture.sport, sport)
-    club = settleFixture(pending, [1, 0], fixture.match.athletes, [{ slot, stamina: 80, orders }])
+    const events = orders === 3 ? [{ kind: 'ball', text: 'A completed pass advances the play.',
+      outcome: { type: 'delivery', actor: { id: `0-${slot}`, clubId: 'reed', team: 0 },
+        receiver: { id: '0-1', team: 0 }, action: 'pass', completed: true, chance: 90, progression: 12 } }] : []
+    club = settleFixture(pending, [1, 0], fixture.match.athletes, [{ slot, stamina: 80, orders }], events)
   }
   assert.deepEqual(clubAthlete(club, 'reed').mastery, { Playmaker: 6, Defender: 0, Finisher: 0 })
   assert.deepEqual(clubAthlete(club, 'rowan').mastery, { Playmaker: 0, Defender: 0, Finisher: 0 })

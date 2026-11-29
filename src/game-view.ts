@@ -275,7 +275,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       return `<button type="button" class="marker ${athlete.team ? 'away' : 'home'} ${queued ? 'queued' : ''}"
         style="left:${position.x * 100}%;top:${position.y * 100}%"
         aria-label="${description}" title="${description}" aria-pressed="${selected === athlete.id}" data-athlete="${athlete.id}">
-        ${athlete.number}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
+        <span>${athlete.number}</span><span class="athlete-initial" aria-hidden="true">${athlete.name[0]}</span>${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
       </button>`
     }).join('')
     lineup.innerHTML = match.athletes.filter(athlete => athlete.team === 0).map(athlete =>

@@ -1,13 +1,13 @@
 import { distance } from './math.ts'
 import { COMMAND_LIMIT, type Team } from './match.ts'
 import {
-  athleteById, finished, legalCommands, passChance, reserveStamina, shotEstimate, type Command, type Match,
+  ACTIONS, athleteById, direction, finished, legalCommands, passChance, previewOutlet, previewShot, reserveStamina, shotEstimate, type Command, type Match,
 } from './hockey.ts'
 
 export const HOCKEY_STYLES = { balanced: 'Balanced', pressure: 'Aggressive forecheck', slot: 'Protects the slot' } as const
 export type HockeyStyle = keyof typeof HOCKEY_STYLES
 
-export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
+export function planTurnV1(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
   if (finished(match)) return []
   const puck = athleteById(match, match.holder)
   const squad = match.athletes.filter(player => player.team === team)
@@ -50,4 +50,57 @@ export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balance
     if (support) plan.push(support)
   }
   return plan
+}
+
+export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
+  const baseline = planTurnV1(match, team, style)
+  if (finished(match)) return baseline
+  const puck = athleteById(match, match.holder)
+  const options = match.athletes.filter(player => player.team === team).flatMap(player => legalCommands(match, player.id))
+  if (puck.team !== team) {
+    const seal = options.find(order => order.kind === 'seal-boards')
+    if (!seal || !legalCommands(match, puck.id).some(order => order.kind === 'wall-outlet')) return baseline
+    const cover = baseline.filter(order => order.athlete !== seal.athlete)
+    return [seal, ...cover].slice(0, COMMAND_LIMIT)
+  }
+  const momentum = (player: typeof puck) => distance(puck.position, player.position) * .18
+  const onPressure = match.athletes.some(player => player.team !== team && player.slot < 5 && distance(player.position, puck.position) <= 7)
+  function value(plan: Command[]): number {
+    const order = plan[0]
+    if (!order) return 0
+    const effort = plan.reduce((sum, command) => sum + ACTIONS[command.kind].stamina * .15, 0)
+    if (order.kind === 'shoot' || order.kind === 'walk-point' || order.kind === 'crash-crease') return previewShot(match, order, plan).goal - effort
+    if (order.kind === 'pass' || order.kind === 'wall-outlet') {
+      const target = athleteById(match, order.target)
+      const chance = order.kind === 'wall-outlet' ? previewOutlet(match, order, plan) : passChance(match, puck, target)
+      const timer = plan.find(command => command.kind === 'one-timer' && command.athlete === target.id)
+      const benefit = timer ? previewShot(match, timer, plan).goal : 10 + momentum(target) + (order.kind === 'wall-outlet' ? 3 : 0)
+      return chance / 100 * benefit - effort - (100 - chance) * .07
+    }
+    return 23 - effort
+  }
+  const candidates = [baseline]
+  for (const order of legalCommands(match, puck.id)) {
+    if (order.kind === 'walk-point' || order.kind === 'crash-crease') {
+      const screen = options.find(support => support.kind === 'screen' && support.athlete !== puck.id)
+      const shot = screen ? [order, screen] : [order]
+      const regular = previewShot(match, { athlete: puck.id, kind: 'shoot' }, shot)
+      const special = previewShot(match, order, shot)
+      if (special.goal >= Math.max(27, regular.goal + 4)) candidates.push(shot)
+    }
+    if (order.kind === 'wall-outlet') {
+      const outlet = options.find(support => support.athlete === order.target && support.kind === 'show-outlet')
+      if (outlet) {
+        const target = athleteById(match, order.target)
+        const safe = previewOutlet(match, order, [outlet])
+        const direct = passChance(match, puck, target)
+        const gainsIce = direction(match, team) * (target.position.x - puck.position.x) >= 10
+        if (safe >= 78 && (safe >= direct + 6 || onPressure && gainsIce && safe >= direct - 1)) candidates.push([order, outlet])
+      }
+    }
+  }
+  const best = candidates.slice(1).sort((a, b) => value(b) - value(a))[0]
+  if (!best) return baseline
+  if (best[0].kind === 'wall-outlet' && baseline[0]?.kind === 'carry') return best
+  return value(best) > value(baseline) + 1 ? best : baseline
 }

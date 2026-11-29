@@ -4,16 +4,18 @@ import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from 
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 
 import {
-  COMMAND_LIMIT, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
-  type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type ResolvedMove, type Team,
+  COMMAND_LIMIT, finalScore, findAthlete, matchActor, otherTeam, revealPlans, teamNames, validatePlans,
+  type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayOutcome, type PlayCue, type ResolvedMove, type Team,
 } from './match.ts'
 
 export { COMMAND_LIMIT, otherTeam, TEAMS } from './match.ts'
 export type { Team, TurnEvent } from './match.ts'
 
 export const COURT = { width: 50, length: 47, hoop: { x: 25, y: 5 }, arc: 23.75 }
-export const RULES_VERSION = 2
+export const PREVIOUS_RULES_VERSION = 2
+export const RULES_VERSION = 3
 export const TURN_LIMIT = 12
+export const CUT_FINISH_RANGE = 23
 export const LANDMARKS = [
   { name: 'Left wing', x: 7, y: 17 },
   { name: 'Top of the arc', x: 25, y: 32 },
@@ -167,7 +169,9 @@ export function legalCommands(match: Match, id: string): Command[] {
       if (distance(athlete.position, point) <= 3) return
       commands.push({ athlete: id, kind: 'cut', target })
       if (athlete.signature === 'cut-and-finish' && distance(point, COURT.hoop) <= 34) {
-        commands.push({ athlete: id, kind: 'cut-and-finish', target })
+        if (match.rulesVersion === PREVIOUS_RULES_VERSION || athlete.stamina >= 28) {
+          commands.push({ athlete: id, kind: 'cut-and-finish', target })
+        }
       }
     })
   } else {
@@ -208,6 +212,11 @@ export function shotEstimate(match: Match, athlete: Athlete, screened: ReadonlyS
   const cleanLook = athlete.technique === 'clean-look' && pressure === 0 ? 8 : 0
   const chance = clamp(87 - range * 1.55 + (athlete.shooting - 6) * 4 - pressure - fatigue + cleanLook, 7, 94)
   return { points, chance: Math.round(chance), pressure, range }
+}
+
+export function cutFinishEstimate(match: Match, athlete: Athlete, screened?: ReadonlySet<string>) {
+  const shot = shotEstimate(match, athlete, screened)
+  return match.rulesVersion === PREVIOUS_RULES_VERSION ? shot : { ...shot, chance: Math.max(7, shot.chance - 10) }
 }
 
 function moveAthlete(athlete: Athlete, target: Point, reach: number, athletes: readonly Athlete[]) {
@@ -317,7 +326,7 @@ export function baseAssignment(match: Match, id: string) {
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
-  if (match.rulesVersion !== RULES_VERSION) throw new Error('Unsupported rules version.')
+  if (match.rulesVersion !== RULES_VERSION && match.rulesVersion !== PREVIOUS_RULES_VERSION) throw new Error('Unsupported rules version.')
   if (finished(match)) throw new Error('This match is over.')
   validatePlans(match, plans, COMMAND_LIMIT, legalCommands)
 
@@ -423,6 +432,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   let reacted: string | undefined
   function passBall(passer: Athlete, target: string, kickout: boolean, allowRelay = true) {
     const receiver = athleteById(next, target)
+    const range = distance(passer.position, receiver.position)
+    const defenders = next.athletes.filter(athlete => athlete.team === defense && !screened.has(athlete.id))
+    const inLane = (athlete: Athlete) => distanceToSegment(athlete.position, passer.position, receiver.position) <= 3
+    const before = reacted === undefined ? passCompletion(passer, range, defenders.filter(inLane)) : undefined
     const reaction = reacted === undefined ? laneReaction(next.athletes.filter(athlete => athlete.team === defense
       && !commands.has(athlete.id) && !screened.has(athlete.id)), passer.position, receiver.position, reach) : undefined
     if (reaction) {
@@ -434,17 +447,27 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           { type: 'move', moves: [{ athlete: athlete.id, from, to: athlete.position }] })
       }
     }
-    const lane = next.athletes.filter(athlete => athlete.team === defense && !screened.has(athlete.id)
-      && distanceToSegment(athlete.position, passer.position, receiver.position) <= 3)
-    const range = distance(passer.position, receiver.position)
+    const lane = defenders.filter(inLane)
     const chance = passCompletion(passer, range, lane)
     const passDetail = `${Math.round(chance)}% completion, ${lane.length} ${lane.length === 1 ? 'defender' : 'defenders'} in the lane`
-    if (random.next() * 100 < chance) {
+    const roll = random.next() * 100
+    const completed = roll < chance
+    const outcome: PlayOutcome = {
+      type: 'delivery', actor: matchActor(passer), receiver: matchActor(receiver), chance, completed,
+      action: allowRelay ? kickout ? 'kickout' : 'pass' : 'relay',
+      progression: distance(passer.position, COURT.hoop) - distance(receiver.position, COURT.hoop),
+      ...(!completed && lane[0] ? { defender: matchActor(lane[0]) } : {}),
+      ...(reaction && reacted === reaction.athlete.id && before !== undefined ? {
+        reaction: { actor: matchActor(reaction.athlete), withoutReaction: before, decisive: !completed && roll < before },
+      } : {}),
+    }
+    if (completed) {
       next.holder = receiver.id
       const pressure = shotEstimate(next, receiver, screened).pressure
       const read = kickout ? (pressure > 0 ? ' with the shooter covered' : ' for an open look') : ''
       emit('ball', `${passer.name} ${kickout ? 'kicks out to' : 'finds'} ${receiver.name}${read} (${passDetail}).`,
         { type: 'ball', action: 'pass', from: passer.position, to: receiver.position, holder: receiver.id })
+      events.at(-1)!.outcome = outcome
       const nextOrder = commands.get(receiver.id)
       if (allowRelay && nextOrder?.kind === 'relay') {
         emit('ball', `${receiver.name} relays the ball to ${athleteById(next, nextOrder.target).name}.`)
@@ -454,13 +477,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const order = nextOrder?.kind
       if (rolls.has(receiver.id) && distance(receiver.position, COURT.hoop) <= 15) {
         emit('ball', `${receiver.name} catches on the roll and shoots.`)
-        takeShot(receiver, true)
-      } else if (order === 'cut-and-finish' && distance(receiver.position, COURT.hoop) > 34) {
+        takeShot(receiver, 'roll-screen')
+      } else if (order === 'cut-and-finish' && distance(receiver.position, COURT.hoop) > (match.rulesVersion === PREVIOUS_RULES_VERSION ? 34 : CUT_FINISH_RANGE)) {
         emit('ball', `${receiver.name} catches outside shooting range and holds the ball.`)
+      } else if (order === 'cut-and-finish' && match.rulesVersion !== PREVIOUS_RULES_VERSION
+        && defendersNear(next, receiver, 4.5).some(player => !screened.has(player.id)
+          && (commands.get(player.id)?.kind === 'deny' || distance(player.position, receiver.position) <= 3.2))) {
+        emit('ball', `${receiver.name} receives under denial pressure and holds the ball.`)
       } else if (order === 'catch-shoot' || order === 'cut-and-finish') {
         emit('ball', order === 'cut-and-finish'
           ? `${receiver.name} cuts, catches and shoots.` : `${receiver.name} catches and shoots.`)
-        takeShot(receiver)
+        takeShot(receiver, order)
       }
     } else {
       const interceptor = lane[0]
@@ -471,22 +498,27 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         type: 'ball', action: interceptor ? 'interception' : 'pass', from: passer.position,
         to: interceptor?.position ?? receiver.position, holder: interceptor?.id,
       })
+      events.at(-1)!.outcome = outcome
       changePossession('After the turnover,')
     }
   }
 
-  function takeShot(shooter: Athlete, onRoll = false) {
-    const shot = shotEstimate(next, shooter, screened)
+  function takeShot(shooter: Athlete, source = 'shoot') {
+    const shot = source === 'cut-and-finish' ? cutFinishEstimate(next, shooter, screened) : shotEstimate(next, shooter, screened)
     const detail = `${shot.chance}% chance, ${Math.round(shot.range)} ft, ${shot.pressure ? 'contested' : 'open'}`
     const flight: PlayCue = { type: 'ball', action: 'shot', from: shooter.position, to: COURT.hoop }
-    if (random.next() * 100 < shot.chance) {
+    const scored = random.next() * 100 < shot.chance
+    const outcome: PlayOutcome = { type: 'shot', actor: matchActor(shooter), chance: shot.chance, points: shot.points, scored, source }
+    if (scored) {
       next.score[offense] += shot.points
       emit('score', `${shooter.name} scores ${shot.points} (${detail}).`, flight,
-        onRoll ? focusAchievement('roll-basket', shooter) : undefined)
+        source === 'roll-screen' ? focusAchievement('roll-basket', shooter) : undefined)
+      events.at(-1)!.outcome = outcome
       changePossession('After the basket,')
       return
     }
     emit('ball', `${shooter.name} misses a ${shot.points}-point attempt (${detail}).`, flight)
+    events.at(-1)!.outcome = outcome
     const position = stepToward(COURT.hoop, shooter.position, 2 + random.next() * 6)
     const distances = next.athletes.map(athlete => distance(athlete.position, position))
     const nearest = Math.min(...distances)
@@ -502,6 +534,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const offensive = athlete.team === offense
       events.push({
         kind: 'rebound', offensive,
+        ...(!offensive ? { outcome: { type: 'stop' as const, actor: matchActor(athlete) } } : {}),
         ...(!offensive && commands.get(athlete.id)?.kind === 'protect'
           ? { achievement: focusAchievement('defensive-glass', athlete) } : {}),
         cue: { type: 'ball', action: 'rebound', from: COURT.hoop, to: athlete.position, holder: athlete.id },
@@ -521,6 +554,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const defender = pressure[0]
     emit('turnover', `${defender.name} strips ${holder.name} on the drive (${Math.round(stripChance)}% turnover risk).`,
       { type: 'ball', action: 'strip', from: holder.position, to: defender.position, holder: defender.id })
+    events.at(-1)!.outcome = { type: 'stop', actor: matchActor(defender) }
     changePossession('After the strip,')
   } else {
     if (pressure.length > 0) emit('ball', `${holder.name} keeps control under pressure (${Math.round(stripChance)}% turnover risk).`)

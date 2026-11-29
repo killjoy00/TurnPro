@@ -1,5 +1,7 @@
 # Vale build and counterplay audit
 
+These are the original two-build measurements. See the [issue 13 gameplay follow-up](ISSUE-13-REVIEW.md#build-balance-and-counterplay) for the current three-build ablations and structured counterplay measurements.
+
 Basketball and soccer now have a signature-aware AI policy. On offense it can feed a finisher directly, route a pass through a Playmaker relay, or choose a safer delivery against a lane reader. On defense it can leave its own lane reader free to react and use a spare defender to deny the pass or hold the defensive line. The planner uses public match state and estimates. New club fixtures scout the Breakers’ Cut and finish and the Rovers’ Jump the lane. Earlier saved fixtures keep their recorded opponent policy.
 
 ## Build investment

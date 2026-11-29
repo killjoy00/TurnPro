@@ -56,13 +56,13 @@ export async function playResolution(
     return animate(element, [location(from), location(to)], duration)
   }
 
-  async function trace(from: Point, to: Point, duration: number) {
+  async function trace(from: Point, to: Point, duration: number, assignment = false) {
     const a = project(from)
     const b = project(to)
     const dx = (b.x - a.x) * board.clientWidth
     const dy = (b.y - a.y) * board.clientHeight
     const streak = document.createElement('span')
-    streak.className = 'ball-trail'
+    streak.className = assignment ? 'ball-trail snap-route' : 'ball-trail'
     Object.assign(streak.style, location(from), {
       width: `${Math.hypot(dx, dy)}px`, rotate: `${Math.atan2(dy, dx)}rad`,
     })
@@ -111,6 +111,11 @@ export async function playResolution(
       if (event.kind === 'plan') continue
       if (cue && cue.type !== 'ball') status.textContent = event.text
       if (cue?.type === 'move') await movePlayers(cue.moves)
+      if (cue?.type === 'snap') {
+        const traces = cue.assignments.map(order => trace(order.from, order.to, 350, true))
+        if (cue.fakeTo) traces.push(trace(cue.from, cue.fakeTo, 350))
+        await Promise.all(traces)
+      }
       if (cue?.type === 'ball') {
         const hard = cue.action === 'shot' || cue.action === 'kick'
         const collision = cue.action === 'strip' || cue.action === 'carry'

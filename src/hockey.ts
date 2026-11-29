@@ -2,8 +2,8 @@ import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
-  COMMAND_LIMIT, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
-  type Appearance, type AthleteBuild, type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type Team, type TurnEvent,
+  COMMAND_LIMIT, finalScore, findAthlete, matchActor, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
+  type Appearance, type AthleteBuild, type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayOutcome, type PlayCue, type Team, type TurnEvent,
 } from './match.ts'
 
 export const RINK = { width: 100, height: 48 }
@@ -42,19 +42,22 @@ export interface Match extends MatchSnapshot {
   randomState: number
   openingTeam: Team
   athletes: Skater[]
+  rivalSignature?: 'walk-point' | 'crash-crease' | 'seal-boards'
   lines: [Line, Line]
   bench: [[number[], number[]], [number[], number[]]]
   club?: { lineup: readonly AthleteBuild[]; orders: number[]; played: boolean[] }
 }
 
 export type Command =
-  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'forecheck' | 'guard' | 'change' | 'show-outlet' }
+  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'forecheck' | 'guard' | 'change' | 'show-outlet' | 'crash-crease' | 'seal-boards' }
   | { athlete: string; kind: 'pass'; target: string }
   | { athlete: string; kind: 'wall-outlet'; target: string }
   | { athlete: string; kind: 'skate'; target: number }
   | { athlete: string; kind: 'walk-point'; target: 0 | 1 }
 
 export const ACTIONS = {
+  'crash-crease': { label: 'Drive the crease and shoot', stamina: 20 },
+  'seal-boards': { label: 'Seal the near boards', stamina: 12 },
   carry: { label: 'Skate with the puck', stamina: 15 },
   shoot: { label: 'Wrist shot', stamina: 11 },
   'walk-point': { label: 'Walk the point', stamina: 17 },
@@ -102,9 +105,10 @@ function makeSkater(match: Match, team: Team, slot: number, position: Point): Sk
   return {
     id: `${team}-${slot}`, team, slot, position, role: LINE[slot][0],
     name: NAMES[team][line][slot], number: String(10 + line * 20 + slot),
-    speed: slot < 3 ? 9 - line : 7 + line,
+    speed: (team === 0 ? match.club?.lineup[line * 5 + slot]?.stride : undefined) ?? (slot < 3 ? 9 - line : 7 + line),
     passing: slot === 0 ? 9 - line : 7, finishing: slot < 3 ? 8 - line : 6,
     ...(team === 0 ? match.club?.lineup[line * 5 + slot] : undefined),
+    ...(team === 1 && slot === 0 && match.rivalSignature ? { signature: match.rivalSignature } : {}),
     stamina: match.bench[team][line][slot],
   }
 }
@@ -198,6 +202,7 @@ export function legalCommands(match: Match, id: string): Command[] {
       if (depth(match, player.team, player.position) < 91) options.push({ athlete: id, kind: 'carry' })
       if (distance(player.position, attackGoal(match, player.team)) <= 35) options.push({ athlete: id, kind: 'shoot' })
       const zone = depth(match, player.team, player.position)
+      if (player.signature === 'crash-crease' && zone >= 67 && zone <= 88) options.push({ athlete: id, kind: 'crash-crease' })
       if (player.signature === 'walk-point' && zone >= 60 && zone <= 80) {
         for (const target of [0, 1] as const) {
           const arrival = pointShotPosition(match, player, target)
@@ -228,6 +233,8 @@ export function legalCommands(match: Match, id: string): Command[] {
   } else {
     if (distance(player.position, holder.position) <= 34) options.push({ athlete: id, kind: 'forecheck' })
     options.push({ athlete: id, kind: 'guard' })
+    if (player.signature === 'seal-boards' && depth(match, holder.team, holder.position) <= 40
+      && distance(player.position, holder.position) < 38) options.push({ athlete: id, kind: 'seal-boards' })
   }
   return options.filter(order => ACTIONS[order.kind].stamina <= player.stamina)
 }
@@ -268,6 +275,14 @@ export function commandTarget(match: Match, order: Command): Point | undefined {
       y: [7, MID, 41][order.target] })
     case 'forecheck': return stepToward(holder.position, athlete.position, 2)
     case 'guard': return stepToward(attackGoal(match, otherTeam(athlete.team)), holder.position, 11)
+    case 'crash-crease': return orient(match, athlete.team, { x: 91, y: MID })
+    case 'seal-boards': {
+      const winger = match.athletes.filter(player => player.team === holder.team && player.id !== holder.id
+        && player.slot < 3 && (player.position.y - MID) * (holder.position.y - MID) > 0)
+        .sort((a, b) => distance(athlete.position, a.position) - distance(athlete.position, b.position))[0]
+      return winger ? bankPoint(holder.position, winger.position)
+        : { x: holder.position.x, y: holder.position.y < MID ? 2 : RINK.height - 2 }
+    }
     case 'carry': return orient(match, athlete.team, { x: 93, y: (orient(match, athlete.team, athlete.position).y + MID) / 2 })
     case 'screen': return orient(match, athlete.team, { x: 87, y: MID })
     case 'shoot': return attackGoal(match, athlete.team)
@@ -319,9 +334,10 @@ function screensGoal(match: Match, shooter: Skater, position: Point) {
 
 export function previewShot(match: Match, command: Command, plan: readonly Command[]) {
   const player = athleteById(match, command.athlete)
-  const shooter = command.kind === 'walk-point' ? { ...player, position: pointShotPosition(match, player, command.target) } : player
+  const target = command.kind === 'walk-point' || command.kind === 'crash-crease' ? commandTarget(match, command) : undefined
+  const shooter = target ? { ...player, position: stepToward(player.position, target, movementRange(player, true)) } : player
   const oneTimer = command.kind === 'one-timer'
-  const receivingPass = plan.some(order => order.athlete === match.holder && order.kind === 'pass' && order.target === shooter.id)
+  const receivingPass = plan.some(order => order.athlete === match.holder && (order.kind === 'pass' || order.kind === 'wall-outlet') && order.target === shooter.id)
   const screened = plan.some(order => {
     if (order.kind !== 'screen') return false
     const player = athleteById(match, order.athlete)
@@ -371,8 +387,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
-  const emit = (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
-    events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
+  const emit = (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue, outcome?: PlayOutcome) =>
+    events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}), ...(outcome ? { outcome } : {}) })
   const orders = new Map(plans.flat().map(order => [order.athlete, order]))
   const original = athleteById(match, match.holder)
 
@@ -409,33 +425,34 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder })
   }
 
-  function shoot(shooter: Skater, oneTimer: boolean) {
+  function shoot(shooter: Skater, oneTimer: boolean, source = oneTimer ? 'one-timer' : 'shoot') {
     const goal = attackGoal(next, shooter.team)
     const screen = next.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
       && screensGoal(next, shooter, player.position))
     const shot = shotEstimate(next, shooter, Boolean(screen), oneTimer)
     const keeper = bySlot(next, otherTeam(shooter.team), 5)
     const detail = `${shot.goal}% goal chance${screen ? ` · ${screen.name} screens ${keeper.name}` : ''}`
+    const attempt = { type: 'shot', actor: matchActor(shooter), chance: shot.goal, points: 1, source } as const
     if (roll() < shot.onTarget) {
       if (roll() >= shot.save) {
         next.score[shooter.team] += 1
         emit('score', `${shooter.name} scores${oneTimer ? ' on the one-timer' : ''} (${detail}).`,
           oneTimer && screen ? focusAchievement('screened-goal', shooter) : undefined,
-          { type: 'ball', action: 'shot', from: shooter.position, to: goal })
+          { type: 'ball', action: 'shot', from: shooter.position, to: goal }, { ...attempt, scored: true })
         restartAt(keeper.team, `Centre-ice faceoff. ${teamNames(next)[keeper.team]} take the puck.`)
         return
       }
       if (roll() < 65) {
         next.holder = keeper.id
         emit('save', `${keeper.name} holds ${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} (${detail}).`, undefined,
-          { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
+          { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id }, { ...attempt, scored: false, defender: matchActor(keeper) })
         return
       }
       emit('save', `${keeper.name} stops the shot and leaves a rebound (${detail}).`, undefined,
-        { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position })
+        { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position }, { ...attempt, scored: false, defender: matchActor(keeper) })
     } else {
       emit('ball', `${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} goes wide (${detail}).`, undefined,
-        { type: 'ball', action: 'shot', from: shooter.position, to: { x: goal.x, y: MID + 4 } })
+        { type: 'ball', action: 'shot', from: shooter.position, to: { x: goal.x, y: MID + 4 } }, { ...attempt, scored: false })
     }
     const rebound = { x: goal.x - 8 * direction(next, shooter.team), y: MID + (roll() - 50) * 0.29 }
     const first = next.athletes.filter(player => player.slot < 5).sort((a, b) =>
@@ -447,26 +464,31 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
 
   const carrier = athleteById(next, original.id)
   const order = orders.get(carrier.id)
-  if (order?.kind === 'shoot' || order?.kind === 'walk-point') {
-    shoot(carrier, false)
+  if (order?.kind === 'shoot' || order?.kind === 'walk-point' || order?.kind === 'crash-crease') {
+    if (order.kind !== 'crash-crease' || distance(carrier.position, attackGoal(next, carrier.team)) <= 22) {
+      shoot(carrier, false, order.kind)
+    } else emit('ball', `${carrier.name} drives into traffic and holds the puck.`)
   } else if (order?.kind === 'pass' || order?.kind === 'wall-outlet') {
     const receiver = athleteById(next, order.target)
     const banked = order.kind === 'wall-outlet'
     const bank = banked ? bankPoint(carrier.position, receiver.position) : undefined
     const chance = passChance(next, carrier, receiver, banked)
-    if (roll() < chance) {
+    const completed = roll() < chance
+    const delivery = { type: 'delivery', actor: matchActor(carrier), receiver: matchActor(receiver), action: order.kind, chance, completed,
+      progression: direction(next, carrier.team) * (receiver.position.x - carrier.position.x) } as const
+    if (completed) {
       next.holder = receiver.id
       emit('ball', banked
         ? `${carrier.name} banks the puck along the boards to ${receiver.name} (${Math.round(chance)}% completion).`
         : `${carrier.name} finds ${receiver.name} (${Math.round(chance)}% completion).`,
       banked && orders.get(receiver.id)?.kind === 'show-outlet' ? focusAchievement('bank-breakout', carrier) : undefined,
-      { type: 'ball', action: 'pass', from: carrier.position, to: receiver.position, holder: receiver.id, via: bank })
+      { type: 'ball', action: 'pass', from: carrier.position, to: receiver.position, holder: receiver.id, via: bank }, delivery)
       if (orders.get(receiver.id)?.kind === 'one-timer') shoot(receiver, true)
     } else {
       const interceptor = passLane(next, carrier, receiver, bank)[0] ?? nearby(next, receiver, Infinity)[0]
       next.holder = interceptor.id
       emit('turnover', `${interceptor.name} takes the puck from ${carrier.name}’s ${banked ? 'bank outlet' : 'pass'} (${Math.round(chance)}% completion).`,
-        undefined, { type: 'ball', action: 'interception', from: carrier.position, to: interceptor.position, holder: interceptor.id })
+        undefined, { type: 'ball', action: 'interception', from: carrier.position, to: interceptor.position, holder: interceptor.id }, { ...delivery, defender: matchActor(interceptor) })
     }
   } else {
     const pressure = nearby(next, carrier, 4).find(player => orders.get(player.id)?.kind === 'forecheck')
@@ -474,7 +496,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (pressure && roll() < 37 + fatiguePenalty(carrier, 100, 0.25) + (pressure.defense ?? 0) * 3 + contact * 4) {
       next.holder = pressure.id
       emit('turnover', `${pressure.name} wins the puck on the forecheck.`, undefined,
-        { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
+        { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id }, { type: 'stop', actor: matchActor(pressure) })
     } else {
       emit('ball', `${carrier.name} ${pressure ? `holds the puck under pressure from ${pressure.name}` : 'keeps the puck'}.`)
     }
