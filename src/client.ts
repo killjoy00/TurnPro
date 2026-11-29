@@ -63,8 +63,9 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'drive') {
       const route = basketball.previewDrive(match, command, plan)
       if (!route) return ''
+      const traffic = route.cause !== 'clear' ? ' · traffic' : ''
       return route.distance < 1.5 ? 'Blocked on the current read · '
-        : `~${Math.round(route.distance)} ft · ${route.risk ? `~${route.risk}% strip risk` : 'open lane'} · `
+        : `~${Math.round(route.distance)} ft${traffic} · ${route.risk ? `~${route.risk}% strip risk` : 'low strip risk'} · `
     }
     if (command.kind === 'pass' || command.kind === 'lead') {
       const passer = basketball.athleteById(match, command.athlete)
@@ -86,7 +87,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   noOrders: () => 'Recover stamina on base assignments this turn.',
   previewRoute(match, command, plan) {
     const route = basketball.previewDrive(match, command, plan)
-    return route && { intended: route.intended, path: route.path, blocked: route.distance < 1.5, stamina: route.stamina }
+    return route && { intended: route.intended, path: route.path, blocked: route.cause !== 'clear', stamina: route.stamina }
   },
   previewTarget(match, command, plan) {
     if (command.kind === 'drive') return basketball.previewDrive(match, command, plan)?.intended.at(-1)

@@ -66,8 +66,12 @@ try {
     await waitTurn(touch, turn + 1)
     const reed = state.athletes.find(player => player.id === '0-0')
     const coordinates = (await courtPosition(touch)).match(/[\d.]+/g).map(Number)
-    assert.ok(Math.abs(coordinates[0] - (5.5 + reed.position.y / 94 * 89)) < .001)
-    assert.ok(Math.abs(coordinates[1] - (18.5 + reed.position.x / 50 * 66.5)) < .001)
+    const { width, height } = await touch.locator('.court').evaluate(court => ({ width: court.clientWidth, height: court.clientHeight }))
+    const breadth = Math.min(width * .895, height * .825 * (94 / 50))
+    const across = breadth / width
+    const down = breadth / (94 / 50) / height
+    assert.ok(Math.abs(coordinates[0] - ((1 - across) / 2 + reed.position.y / 94 * across) * 100) < .001)
+    assert.ok(Math.abs(coordinates[1] - ((1 - down) / 2 + reed.position.x / 50 * down) * 100) < .001)
     assert.notEqual(await courtPosition(touch), old)
     assert.match(await touch.locator('#possession').innerText(), /Reed/)
     assert.equal(await touch.locator('#skip-playback').isVisible(), false)

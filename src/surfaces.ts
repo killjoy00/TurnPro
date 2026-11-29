@@ -271,6 +271,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.save()
   context.translate(-4.2, center.y)
   context.rotate(Math.PI / 2)
+  context.scale(1, -1)
   context.textAlign = 'center'
   context.fillStyle = '#f0cf8b'
   context.font = 'bold 1.2px monospace'

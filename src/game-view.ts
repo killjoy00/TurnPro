@@ -205,8 +205,22 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     return holder.team === 0 ? holder.id : match.athletes.find(player => player.team === 0 && player.role !== 'GK')!.id
   }
 
+  function fullCourtFrame() {
+    const width = Math.max(1, arena.clientWidth)
+    const height = Math.max(1, arena.clientHeight)
+    const aspect = FULL_COURT.length / FULL_COURT.width
+    const breadth = Math.min(width * .895, height * .825 * aspect)
+    const across = breadth / width
+    const down = breadth / aspect / height
+    return { left: (1 - across) / 2, top: (1 - down) / 2, across, down }
+  }
+
   function project(point: Point): Point {
-    if (fullCourt()) return { x: .055 + point.y / FULL_COURT.length * .89, y: .185 + point.x / FULL_COURT.width * .665 }
+    if (fullCourt()) {
+      const frame = fullCourtFrame()
+      return { x: frame.left + point.y / FULL_COURT.length * frame.across,
+        y: frame.top + point.x / FULL_COURT.width * frame.down }
+    }
     return isPortrait() ? { x: point.y / sport.height, y: 1 - point.x / sport.width }
       : hoops ? { x: .085 + point.x / sport.width * .83, y: .193 + point.y / sport.height * .757 }
         : { x: point.x / sport.width, y: point.y / sport.height }
@@ -214,7 +228,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   function drawBoard() {
     if (fullCourt()) {
-      context.setTransform(0, canvas.height * .665 / FULL_COURT.width, canvas.width * .89 / FULL_COURT.length, 0, canvas.width * .055, canvas.height * .185)
+      const frame = fullCourtFrame()
+      context.setTransform(0, canvas.height * frame.down / FULL_COURT.width, canvas.width * frame.across / FULL_COURT.length,
+        0, canvas.width * frame.left, canvas.height * frame.top)
     } else if (isPortrait()) {
       context.setTransform(0, -canvas.height / sport.width, canvas.width / sport.height, 0, 0, canvas.height)
     } else if (hoops) {
@@ -722,6 +738,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (playback) playback.abort()
     else render()
   }, { signal })
+  if (hoops) {
+    const resize = new ResizeObserver(() => { if (fullCourt() && !playback) renderBoard() })
+    resize.observe(arena)
+    signal.addEventListener('abort', () => resize.disconnect(), { once: true })
+  }
 
   render()
 }
