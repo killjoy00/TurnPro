@@ -1,86 +1,170 @@
 import type { AthleteSnapshot } from './match.ts'
+import type { Point } from './math.ts'
 
-const complexions = ['#875336', '#b77b55', '#cb9369', '#e0ad86', '#70462e']
-const hairColors = ['#222329', '#382920', '#24202b', '#683f2b', '#1f2125']
-const cache = new Map<string, HTMLCanvasElement>()
+export type BasketballPose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch'
 
-function athleteArt(athlete: AthleteSnapshot, portrait: boolean) {
-  const key = [athlete.name, athlete.number, athlete.role, athlete.team, portrait].join('/')
-  const saved = cache.get(key)
+const skinTones = ['#996043', '#bd805a', '#d69e77', '#ecbb99', '#794c35']
+const hairTones = ['#222122', '#422c25', '#25232a', '#6a3f2e', '#201b1b']
+const uniforms = [
+  { fabric: ['#63c7d5', '#216a7a', '#123946'], trim: '#d8f5f2', number: '#f4fbfc', band: '#a6e8e4' },
+  { fabric: ['#fbecdf', '#cfbeb2', '#a0867e'], trim: '#922d2f', number: '#672524', band: '#bb4442' },
+]
+const frames = new Map<string, HTMLCanvasElement>()
+
+export function basketballDirection(from: Point, to: Point): number {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x)
+  return (Math.round(angle / (Math.PI / 4)) + 8) % 8
+}
+
+function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, pose: BasketballPose, phase: number) {
+  const key = [athlete.name, athlete.number, athlete.team, portrait, facing, pose, phase].join('/')
+  const saved = frames.get(key)
   if (saved) return saved
   const seed = [...athlete.name].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 7)
   const canvas = document.createElement('canvas')
-  canvas.width = portrait ? 96 : 92
-  canvas.height = portrait ? 96 : 130
-  const brush = canvas.getContext('2d')!
-  const skin = complexions[seed % complexions.length]
-  const hair = hairColors[(seed >>> 4) % hairColors.length]
-  const home = athlete.team === 0
-  const kit = home ? ['#286b75', '#123c4a', '#d7d6a7'] : ['#ab5043', '#692b30', '#ffddb7']
-  const build = athlete.role === 'C' ? 1.18 : athlete.role === 'PF' ? 1.1 : 1
-  const height = athlete.role === 'C' ? 1.02 : athlete.role === 'PG' ? .94 : .98
-  const fill = (color: string | CanvasGradient, shape: string, outline?: string, width = 1.5) => {
-    const path = new Path2D(shape)
-    brush.fillStyle = color
-    brush.fill(path)
-    if (!outline) return
-    brush.strokeStyle = outline
-    brush.lineWidth = width
-    brush.stroke(path)
+  canvas.width = portrait ? 100 : 120
+  canvas.height = portrait ? 100 : 170
+  const ctx = canvas.getContext('2d')!
+  const kit = uniforms[athlete.team]
+  const skin = skinTones[seed % skinTones.length]
+  const hair = hairTones[(seed >>> 4) % hairTones.length]
+  const stature = .94 + (seed % 11) / 100
+  const build = .88 + ((seed >>> 6) % 22) / 100
+  const heading = facing * Math.PI / 4
+  const angle = heading + Math.cos(heading) * .59
+  const forward = { x: Math.cos(angle), y: Math.sin(angle) }
+  const side = { x: -forward.y, y: forward.x }
+  const movement = pose === 'run' || pose === 'dribble'
+  const stride = movement ? (phase === 1 ? 13 : phase === 2 ? -13 : 0) : 0
+  const rise = pose === 'shoot' ? 5 : 0
+  const crouch = pose === 'brace' || pose === 'recoil' ? 10 : pose === 'guard' ? 7 : movement ? 5 : 3
+  const lean = pose === 'recoil' ? -8 : pose === 'brace' ? -3 : movement ? 6 : 1
+
+  // The rig has a fixed floor origin. Yaw and limb poses never alter the engine's position.
+  const joint = (lateral: number, depth: number, height: number) => ({
+    x: 60 + lateral * side.x + depth * forward.x,
+    y: 147 + (lateral * side.y + depth * forward.y) * .29 - height * stature,
+  })
+  const gradient = (x: number, y: number, span: number, colors: readonly string[]) => {
+    const fill = ctx.createLinearGradient(x - span, y - span * .4, x + span, y + span)
+    colors.forEach((color, index) => fill.addColorStop(index / (colors.length - 1), color))
+    return fill
+  }
+  const ellipse = (at: Point, w: number, h: number, color: string | CanvasGradient, turn = 0) => {
+    ctx.beginPath()
+    ctx.ellipse(at.x, at.y, w, h, turn, 0, 2 * Math.PI)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  const line = (points: readonly Point[], width: number, color: string | CanvasGradient) => {
+    ctx.beginPath()
+    points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y))
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.stroke()
   }
 
   if (portrait) {
-    brush.scale(2.15, 2.15)
-    brush.translate(-22, -4)
-  } else {
-    brush.translate(46, 112)
-    brush.scale(build, height)
-    brush.translate(-46, -112)
+    ctx.scale(2.25, 2.25)
+    ctx.translate(-38, -24)
   }
 
-  const shade = brush.createLinearGradient(29, 5, 61, 26)
-  shade.addColorStop(0, '#e2ac82')
-  shade.addColorStop(.35, skin)
-  shade.addColorStop(1, '#593729')
-  const jersey = brush.createLinearGradient(27, 32, 65, 85)
-  jersey.addColorStop(0, kit[0])
-  jersey.addColorStop(1, kit[1])
-  const outline = '#1b2932'
+  const limbs = [-1, 1].sort((a, b) => a * side.y - b * side.y)
+  const hip = joint(0, lean * .4, 67 - crouch + rise)
+  const torso = joint(0, lean * .65, 87 - crouch + rise)
+  const head = joint(0, lean + 1, 114 - crouch + rise)
+  const fabric = gradient(torso.x, torso.y, 15, kit.fabric)
+  const flesh = gradient(head.x, head.y, 18, ['#f1b693', skin, '#573a34'])
+  const darkFlesh = gradient(torso.x, torso.y, 19, [skin, '#64463b'])
+  const shoulderWidth = 13 * build
+  const nearSide = limbs[1]
 
-  fill(shade, 'M31 78 Q39 77 44 82 L39 99 32 111 24 109 28 95 Z', outline)
-  fill(shade, 'M49 79 Q57 74 62 78 L64 94 62 108 55 111 53 104 52 92 Z', outline)
-  fill('#e7e9e1', 'M25 101 L34 105 32 113 24 116 21 111 Z M54 103 L63 103 64 113 57 116 53 111 Z', outline)
-  fill(home ? '#243c46' : '#41333c', 'M23 107 Q28 112 32 109 Q36 114 32 117 L21 120 Q16 118 18 114 Z M56 109 L63 109 69 114 Q72 118 65 120 L56 120 Q51 117 54 114 Z', outline)
-  fill(jersey, 'M28 65 L63 65 Q65 76 64 83 L50 87 46 80 42 88 28 84 26 75 Z', outline)
-  fill(kit[2], 'M28 76 L30 82 41 86 41 88 28 84 Z M51 85 L63 81 63 84 51 88 Z')
-  fill(shade, 'M29 35 Q23 35 19 44 L17 53 14 63 Q15 68 20 66 L27 55 32 42 Z', outline)
-  fill(shade, 'M59 35 Q66 34 70 42 L73 53 77 61 Q78 67 72 67 L66 58 60 49 Z', outline)
-  fill(jersey, 'M33 33 Q39 32 41 28 L52 29 Q56 33 62 34 L65 47 62 62 63 70 Q44 78 27 69 L28 57 26 47 Z', outline, 2)
-  fill(kit[2], 'M28 42 L31 36 34 35 29 48 Z M57 34 L61 35 65 42 64 47 60 39 Z')
-  fill(kit[2], 'M38 31 Q45 38 55 32 L56 34 Q45 42 37 34 Z')
-  fill(shade, 'M42 23 L53 24 53 32 Q47 38 40 32 Z', outline)
-  fill(shade, 'M33 10 Q38 2 47 3 Q56 3 60 11 L61 19 57 24 Q53 31 45 30 Q36 28 33 21 Z', outline)
-  fill(hair, seed % 3 === 0
-    ? 'M32 15 Q29 7 37 4 Q40 -1 47 1 Q56 1 62 8 L60 14 Q51 8 43 10 L35 16 Z'
-    : seed % 3 === 1
-      ? 'M32 16 Q29 9 36 4 Q43 0 54 3 Q62 4 62 13 L58 16 55 8 Q47 13 37 11 Z'
-      : 'M33 15 Q29 9 34 6 Q42 0 51 2 Q60 2 62 9 L60 14 Q50 10 42 11 L36 16 Z')
-  fill('#24252a', 'M49 15 Q51 13 55 15 L54 17 50 17 Z M52 24 Q55 25 57 23 L56 26 Z')
-  if (seed % 5 === 0) fill(kit[2], 'M33 10 Q43 6 61 10 L61 13 Q46 9 33 14 Z')
-
-  if (!portrait) {
-    brush.fillStyle = '#fbf8e8'
-    brush.font = '900 15px system-ui, sans-serif'
-    brush.textAlign = 'center'
-    brush.fillText(athlete.number, 46, 57)
+  for (const limb of limbs) {
+    const step = movement ? stride * limb : 4 * limb
+    const highFoot = movement && step < -1 ? 8 : 0
+    const leg = joint(limb * (pose === 'brace' || pose === 'guard' ? 12 : 8) * build, step + limb * 1.7, highFoot + rise)
+    const knee = joint(limb * 7 * build, step * .67 + (movement ? 6 : 3), 29 - crouch * .28 + highFoot + rise)
+    const thigh = joint(limb * 6 * build, lean * .45, 63 - crouch + rise)
+    line([thigh, knee], 10.5 * build, fabric)
+    line([knee, leg], 6.4 * build, limb === nearSide ? flesh : darkFlesh)
+    const toe = { x: leg.x + forward.x * 8 + side.x * limb, y: leg.y + forward.y * 1.9 + 1.3 }
+    const sock = { x: leg.x + (knee.x - leg.x) * .12, y: leg.y + (knee.y - leg.y) * .12 }
+    line([sock, leg], 7, '#d1ddd9')
+    line([leg, toe], 7, '#242e39')
+    line([{ x: leg.x, y: leg.y + 2.5 }, { x: toe.x, y: toe.y + 2.5 }], 2.5, kit.band)
   }
-  cache.set(key, canvas)
+
+  function arm(limb: number) {
+    const shoulder = joint(limb * shoulderWidth, lean * .72, 98 - crouch + rise)
+    const elbowSide = pose === 'brace' ? 22 : pose === 'guard' ? 18 : pose === 'shoot' || pose === 'pass' || pose === 'catch' ? 10 : 15
+    const elbowDepth = pose === 'shoot' || pose === 'pass' || pose === 'catch' ? 13 : -stride * limb * .45 + lean
+    const elbowHeight = pose === 'shoot' ? 109 : pose === 'pass' || pose === 'catch' || pose === 'brace' ? 89 : 77
+    const handDepth = pose === 'shoot' ? 16 : pose === 'pass' ? 27 : pose === 'catch' ? 19
+      : pose === 'dribble' && limb === nearSide ? (phase === 1 ? 20 : 11) : elbowDepth + 5
+    const handHeight = pose === 'shoot' ? 133 : pose === 'pass' || pose === 'catch' ? 98 : pose === 'brace' ? 87
+      : pose === 'dribble' && limb === nearSide ? (phase === 1 ? 58 : 75) : 73
+    const handSide = pose === 'brace' ? 27 : pose === 'shoot' || pose === 'pass' ? 7 : elbowSide + 1
+    const elbow = joint(limb * elbowSide * build, elbowDepth, elbowHeight - crouch + rise)
+    const hand = joint(limb * handSide * build, handDepth, handHeight - crouch + rise)
+    const tone = limb === nearSide ? flesh : darkFlesh
+    line([shoulder, elbow], 7.2 * build, tone)
+    line([elbow, hand], 5.8 * build, tone)
+    ellipse(hand, 3.2 * build, 3.6 * build, tone)
+  }
+
+  arm(limbs[0])
+  const chestWidth = (10.5 + Math.abs(side.x) * 6.5) * build
+  const leanShift = torso.x - hip.x
+  ctx.beginPath()
+  ctx.moveTo(torso.x - chestWidth, torso.y - 8)
+  ctx.quadraticCurveTo(torso.x - chestWidth * .75, torso.y - 16, torso.x, torso.y - 15)
+  ctx.quadraticCurveTo(torso.x + chestWidth * .76, torso.y - 15, torso.x + chestWidth, torso.y - 9)
+  ctx.lineTo(hip.x + chestWidth * .72, hip.y + 1)
+  ctx.quadraticCurveTo(hip.x, hip.y + 5, hip.x - chestWidth * .73, hip.y + 1)
+  ctx.closePath()
+  ctx.fillStyle = fabric
+  ctx.fill()
+  line([{ x: torso.x + chestWidth * .84, y: torso.y - 8 },
+    { x: hip.x + chestWidth * .61, y: hip.y + 1 }], 1.8, kit.trim)
+  line([{ x: hip.x - chestWidth * .55, y: hip.y + 1 }, { x: hip.x + chestWidth * .52, y: hip.y + 1 }], 1.3, kit.band)
+
+  if (!portrait && Math.abs(forward.y) > .45) {
+    ctx.fillStyle = kit.number
+    ctx.font = '800 12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(athlete.number, torso.x - leanShift * .12, torso.y + 6)
+  }
+  const neck = { x: head.x - forward.x * 2, y: head.y + 12 }
+  line([neck, { x: torso.x, y: torso.y - 13 }], 8.5, flesh)
+  const skull = { x: head.x - forward.x * 1.9, y: head.y - 1 }
+  ellipse(skull, (7.5 + ((seed >>> 9) % 3) * .4) * build, 9.9, flesh, forward.x * .16)
+  const jaw = { x: head.x + forward.x * 3.2, y: head.y + 3.7 }
+  ellipse(jaw, 5.4, 5.7, flesh, forward.x * -.24)
+  const crown = { x: skull.x - forward.x * 1.7, y: skull.y - 4.4 }
+  ellipse(crown, (7.7 + (seed % 4) * .45) * build, 6.2 + ((seed >>> 5) % 4), hair, -forward.x * .25)
+  if ((seed & 3) === 0) {
+    line([{ x: crown.x - 6.8, y: crown.y + 5 }, { x: crown.x + 6.7, y: crown.y + 5.2 }], 2.6, kit.trim)
+  }
+  if (forward.y > -.65) {
+    ellipse({ x: head.x + forward.x * 5.2, y: head.y + 1.2 }, 1.05, .8, '#30262a')
+    ellipse({ x: head.x - forward.x * 4, y: head.y + 3.6 }, 2.3, 2.9, skin)
+  }
+  arm(nearSide)
+  if (frames.size >= 260) frames.delete(frames.keys().next().value!)
+  frames.set(key, canvas)
   return canvas
 }
 
-export function drawBasketballAthlete(canvas: HTMLCanvasElement, athlete: AthleteSnapshot, portrait = false) {
-  const art = athleteArt(athlete, portrait)
-  canvas.width = art.width
-  canvas.height = art.height
-  canvas.getContext('2d')!.drawImage(art, 0, 0)
+export function drawBasketballAthlete(
+  canvas: HTMLCanvasElement, athlete: AthleteSnapshot, portrait = false,
+  facing = portrait ? 1 : 0, pose: BasketballPose = 'ready', phase = 0,
+) {
+  const art = drawFrame(athlete, portrait, facing, pose, phase)
+  if (canvas.width !== art.width) canvas.width = art.width
+  if (canvas.height !== art.height) canvas.height = art.height
+  const brush = canvas.getContext('2d')!
+  brush.clearRect(0, 0, canvas.width, canvas.height)
+  brush.drawImage(art, 0, 0)
 }

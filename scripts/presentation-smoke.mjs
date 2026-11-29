@@ -69,7 +69,8 @@ try {
       await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
     await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
-    await page.waitForFunction(() => globalThis.ballTrails > 0)
+    if (sport.sport === 'basketball') await page.locator('.court-signal[data-cue="rim"]').waitFor()
+    else await page.waitForFunction(() => globalThis.ballTrails > 0)
     const impact = page.locator('#match-impact strong')
     await impact.waitFor({ state: 'visible' })
     assert.match(await impact.innerText(), sport.label)
