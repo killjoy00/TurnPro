@@ -2,6 +2,16 @@
 
 Use one [four-sport build](https://github.com/killjoy00/TurnPro/actions/workflows/prototype.yml) per round so matches, controls, and career choices can be compared. Download the `turn-pro-playtest` artifact and open `turn-pro.html`, or use the Windows or Linux package. For the built-in report, open **How to play → Playtest feedback → Start recording**. The report records elapsed time, turns committed, and scores in the current tab. Download it to share. Include your build, device, and input method in the notes.
 
+## Basketball first possession
+
+1. Start a fresh basketball quick match at desktop or Steam Deck landscape size. Ask the player to identify Reed as the ball carrier, preview the left and middle lanes and queue one before committing.
+2. Use Drive middle on the opening possession against Balanced. Observe Quinn stopping Reed and the displayed distance and stamina cost. Ask what changed and what the player would try next. Use Drive right or a pass to change the approach. Watch the phase change after crossing midcourt.
+3. Reach the frontcourt, set a screen and use a pass or shot. Follow a made basket into the inbound. Then follow a steal or defensive rebound into a fast break and check that the players keep their positions.
+4. Repeat with touch, a controller, and reduced motion. On a fresh match, run three default Drive orders and check that each travels a visible distance.
+5. Record time to the first meaningful order, match duration, any confusing result, the player’s explanation of the block, and whether they want another match.
+
+The browser regression uses seeds 2026 and 2 in the engine and verifies the opening drive, blocked contact, lane picking, skipping, touch, and reduced motion. Test player comprehension and hardware input in person.
+
 ## Playtest route
 
 Try the first coached play without hints beyond the game. Rotate the starting sport across testers to spread the learning effect. Take a break between sports if needed and mention breaks in your report.

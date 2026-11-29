@@ -1,3 +1,4 @@
+import { matchTurnLimit as basketballTurnLimit } from './basketball.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
 import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
 import { clamp } from './math.ts'
@@ -729,7 +730,7 @@ export function readClub(raw: string): Club {
     const upcoming = nextFixture(club)
     const starting = club.pending?.start
     if (!record(club.pending) || !upcoming || !Array.isArray(club.pending.turns)
-      || club.pending.turns.length >= TURN_LIMITS[upcoming.sport]
+      || club.pending.turns.length >= (upcoming.sport === 'basketball' ? basketballTurnLimit(club.pending.rules) : TURN_LIMITS[upcoming.sport])
       || (club.pending.formations !== undefined && (upcoming.sport !== 'football' || !Array.isArray(club.pending.formations)
         || club.pending.formations.length !== club.pending.turns.length
         || club.pending.formations.some(formation => formation !== null && !isFormation(formation))))

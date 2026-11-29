@@ -39,9 +39,14 @@ try {
   await page.addInitScript(() => {
     globalThis.soundOscillators = 0
     globalThis.ballTrails = 0
+    globalThis.lastImpactLabel = ''
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
         globalThis.ballTrails += [...change.addedNodes].filter(node => node instanceof Element && node.matches('.ball-trail')).length
+        if (change.target.id === 'match-impact') {
+          const banner = [...change.addedNodes].find(node => node.nodeName === 'STRONG')
+          if (banner) globalThis.lastImpactLabel = banner.textContent
+        }
       }
     })
     watch.observe(document, { childList: true, subtree: true })
@@ -57,8 +62,13 @@ try {
     await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), fixture)
     await page.reload()
     await page.getByRole('button', { name: 'Continue saved fixture' }).click()
-    await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
-    await page.getByRole('button', { name: /^Commit (turn|snap)/ }).click()
+    if (sport.sport === 'basketball') {
+      await page.getByRole('button', { name: 'Shoot plays' }).click()
+      await page.locator('#actions [data-kind="shoot"]').click()
+    } else {
+      await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
+    }
+    await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
     await page.waitForFunction(() => globalThis.ballTrails > 0)
     const impact = page.locator('#match-impact strong')
     await impact.waitFor({ state: 'visible' })
@@ -76,11 +86,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
-  await page.getByRole('button', { name: /^Shoot/ }).first().click()
-  await page.getByRole('button', { name: /^Commit turn/ }).click()
+  await page.getByRole('button', { name: 'Shoot plays' }).click()
+  await page.locator('#actions [data-kind="shoot"]').click()
+  await page.getByRole('button', { name: /^Resolve turn/ }).click()
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
-  assert.match(await page.locator('#match-impact strong').innerText(), /Bucket/i)
   assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
+  assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)
   assert.equal(await page.locator('.resolved-ball, .ball-trail').count(), 0)
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)

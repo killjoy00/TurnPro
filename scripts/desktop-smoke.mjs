@@ -23,13 +23,13 @@ try {
     await page.getByRole('combobox', { name: 'Sport', exact: true }).selectOption(sport)
     assert.equal(await page.locator('.marker').count(), { basketball: 10, soccer: 22, hockey: 12, football: 22 }[sport])
     const unit = sport === 'football' ? 'snap' : 'turn'
-    await page.getByRole('button', { name: `Commit ${unit}` }).click()
+    await page.locator('#commit').click()
     assert.match(await page.locator('.turn-clock').innerText(), new RegExp(`${unit} 2`, 'i'))
   }
   await page.getByRole('button', { name: 'Club season' }).click()
   await page.getByRole('button', { name: 'All four sports · 12 league + 4 cups' }).click()
   await page.getByRole('button', { name: 'Play fixture' }).click()
-  await page.getByRole('button', { name: 'Commit turn' }).click()
+  await page.locator('#commit').click()
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 2/i)
   await app.close()
 

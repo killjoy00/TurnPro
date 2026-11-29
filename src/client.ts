@@ -19,18 +19,21 @@ import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
+import { distance, distanceToSegment } from './math.ts'
 
 const basketballView: SportView<basketball.Match, basketball.Command> = {
   id: 'basketball',
-  surfaceName: 'Half court',
-  intro: 'Select a Comets athlete on the court or in the lineup to plan the first turn.',
+  surfaceName: 'Full court',
+  intro: 'Choose a drive lane, pass or shot. Queue up to three orders, then resolve the turn.',
   width: basketball.COURT.width,
   height: basketball.COURT.length,
-  turnLimit: basketball.TURN_LIMIT,
+  turnLimit: basketball.FULL_TURN_LIMIT,
+  turns: match => basketball.matchTurnLimit(match.rulesVersion),
+  fullCourt: basketball.fullCourt,
   create: seed => basketball.createMatch(seed),
   practices: [{
     name: 'Practice a kick-out',
-    create: () => basketball.createMatch(2026),
+    create: () => basketball.createKickOutPractice(2026),
     intro: 'Use a screen, drive and kick out to the shooter in one turn.',
     steps: [
       { label: 'Reed · Drive and kick out to Vale', athlete: '0-0', kind: 'kickout', target: '0-1' },
@@ -50,7 +53,30 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   legalCommands: basketball.legalCommands,
   label: basketball.commandLabel,
   stamina: command => basketball.ACTIONS[command.kind].stamina,
-  preview(match, command) {
+  category(command) {
+    if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
+    if (command.kind === 'pass' || command.kind === 'lead' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
+    if (command.kind === 'shoot' || command.kind === 'catch-shoot' || command.kind === 'cut-and-finish') return 'Shoot'
+    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay'].includes(command.kind) ? 'Defend' : 'Support'
+  },
+  preview(match, command, plan) {
+    if (command.kind === 'drive') {
+      const route = basketball.previewDrive(match, command, plan)
+      if (!route) return ''
+      const traffic = route.cause !== 'clear' ? ' · traffic' : ''
+      return route.distance < 1.5 ? 'Blocked on the current read · '
+        : `~${Math.round(route.distance)} ft${traffic} · ${route.risk ? `~${route.risk}% strip risk` : 'low strip risk'} · `
+    }
+    if (command.kind === 'pass' || command.kind === 'lead') {
+      const passer = basketball.athleteById(match, command.athlete)
+      const receiver = basketball.athleteById(match, command.target)
+      const support = plan.find(queued => queued.athlete === receiver.id)
+      const destination = basketball.projectAssignment(match, receiver, support)
+      const lane = match.athletes.filter(player => player.team !== passer.team
+        && distanceToSegment(player.position, passer.position, destination) <= 3)
+      const chance = basketball.passCompletion(passer, distance(passer.position, destination), lane)
+      return `~${Math.round(chance)}% now${command.kind === 'lead' ? ' · lead a runner' : ''} · `
+    }
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
@@ -59,16 +85,33 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     return `${shot.points} pt · ~${shot.chance}% now · `
   },
   noOrders: () => 'Recover stamina on base assignments this turn.',
-  previewTarget(match, command) {
-    if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete))
-    if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.LANDMARKS[command.target]
-    return 'target' in command ? basketball.athleteById(match, command.target).position : undefined
+  previewRoute(match, command, plan) {
+    const route = basketball.previewDrive(match, command, plan)
+    return route && { intended: route.intended, path: route.path, blocked: route.cause !== 'clear', stamina: route.stamina }
+  },
+  previewTarget(match, command, plan) {
+    if (command.kind === 'drive') return basketball.previewDrive(match, command, plan)?.intended.at(-1)
+    if (command.kind === 'screen') {
+      const holder = basketball.athleteById(match, match.holder)
+      return match.athletes.filter(player => player.team !== holder.team && distance(player.position, holder.position) <= 8)
+        .sort((a, b) => distance(a.position, holder.position) - distance(b.position, holder.position))[0]?.position
+    }
+    if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete), match)
+    if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.cutTargets(match, basketball.possessionTeam(match))[command.target]
+    if ('target' in command && typeof command.target === 'string') {
+      const receiver = basketball.athleteById(match, command.target)
+      return basketball.projectAssignment(match, receiver, plan.find(queued => queued.athlete === receiver.id))
+    }
   },
   opponent: basketballAI,
   resolveTurn: basketball.resolveTurn,
   draw: drawBasketball,
   baseAssignment: basketball.baseAssignment,
-  clockDetail: () => 'Planning',
+  clockDetail: match => {
+    if (!basketball.fullCourt(match)) return 'Planning'
+    const phase = match.phase === 'inbound' ? 'Inbound' : match.phase === 'transition' ? 'Fast break' : 'Half-court attack'
+    return `P${match.turn <= basketball.PERIOD_TURNS ? '1' : '2'} · ${phase} · ${match.possessionClock} on clock`
+  },
   opponentDetail: () => 'Balanced',
 }
 

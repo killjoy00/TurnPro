@@ -81,7 +81,7 @@ test('Quick step changes ordered routes and worn-out athletes lose the burst', (
 })
 
 test('composure improves a tired shot and Anchor helps a runner through contact', () => {
-  const match = basketball.createMatch(2)
+  const match = basketball.createHalfCourtMatch(2)
   const shooter = basketball.athleteById(match, '0-0')
   shooter.stamina = 30
   const tired = basketball.shotEstimate(match, shooter).chance
@@ -163,7 +163,7 @@ test('the same athlete can apprentice in two specialties and swap learned signat
 
 test('a cut and finish unlocks a scoring sequence from an off-ball order in basketball and soccer', () => {
   for (const { engine, match, passer, receiver, base } of [
-    { engine: basketball, match: basketball.createMatch(0), passer: '0-0', receiver: '0-1', base: 'cut' },
+    { engine: basketball, match: basketball.createHalfCourtMatch(0), passer: '0-0', receiver: '0-1', base: 'cut' },
     { engine: soccer, match: soccer.createCrossingPractice(), passer: '0-8', receiver: '0-9', base: 'run' },
   ]) {
     if (engine === soccer) match.randomState = 1
@@ -191,7 +191,7 @@ test('a cut and finish unlocks a scoring sequence from an off-ball order in bask
 
 test('an unassigned lane reader changes a completed pass into a turnover at a stamina cost', () => {
   for (const { engine, match, passer, target, defender, assignment } of [
-    { engine: basketball, match: basketball.createMatch(1), passer: '0-0', target: '0-3',
+    { engine: basketball, match: basketball.createHalfCourtMatch(1), passer: '0-0', target: '0-3',
       defender: '1-2', assignment: 'stay' },
     { engine: soccer, match: soccer.createCrossingPractice(), passer: '0-8', target: '0-6',
       defender: '1-9', assignment: 'hold' },
@@ -278,7 +278,7 @@ test('weekly drills improve only the selected skill and sport in each match engi
 
 test('a relay lets three coordinated orders produce two completed passes and a shot', () => {
   for (const data of [
-    { engine: basketball, match: basketball.createMatch(0), relayId: '0-1', finisher: '0-3', seed: 0 },
+    { engine: basketball, match: basketball.createHalfCourtMatch(0), relayId: '0-1', finisher: '0-3', seed: 0 },
     { engine: soccer, match: soccer.createCrossingPractice(), relayId: '0-6', finisher: '0-9', seed: 8 },
   ]) {
     const { engine, match, relayId, finisher, seed } = data
@@ -310,7 +310,7 @@ test('v6 saves credit already learned signatures and preserve in-progress turns'
   vale.mastery.Finisher = 3
   let club = beginClubFixture(learnSignature(fresh, vale.id, 'basketball', 'cut-and-finish'))
   const session = openClubFixture(club)
-  const orders = [{ athlete: '0-0', kind: 'pass', target: '0-1' }, { athlete: '0-1', kind: 'cut-and-finish', target: 0 }]
+  const orders = [{ athlete: '0-0', kind: 'lead', target: '0-1' }, { athlete: '0-1', kind: 'cut', target: 0 }]
   const opponent = basketballAI(session.match, 1, session.defense)
   const played = basketball.resolveTurn(session.match, [orders, opponent])
   club = saveClubTurn(club, orders, played.match, undefined, opponent)

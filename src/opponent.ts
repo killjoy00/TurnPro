@@ -1,5 +1,5 @@
 import {
-  athleteById, COURT, LANDMARKS, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
+  athleteById, attackingBasket, fullCourt, COURT, LANDMARKS, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
   type Athlete, type Command, type Match, type Team,
 } from './basketball.ts'
 import { distance, distanceToSegment, type Point } from './math.ts'
@@ -163,7 +163,71 @@ function attackWithSignatures(match: Match, holder: Athlete, squad: Athlete[], d
   return baseline
 }
 
+function fullCourtPlan(match: Match, team: Team, style: DefenseStyle): Command[] {
+  const holder = athleteById(match, match.holder)
+  const teammates = match.athletes.filter(player => player.team === team && player.id !== holder.id)
+  const otherSide = match.athletes.filter(player => player.team !== team)
+  const legal = (player: Athlete) => legalCommands(match, player.id)
+  const target = attackingBasket(match, holder.team)
+  if (holder.team !== team) {
+    const primary = choose(teammates, player => -distance(player.position, holder.position) + player.speed * .5)
+    const matchup = primary && legal(primary).find(order => order.kind === 'mark' && order.target === holder.id)
+    const extra = choose(teammates.filter(player => player !== primary), player => -distance(player.position, target))
+    const runner = choose(otherSide.filter(player => player !== holder), player => -distance(player.position, target))
+    const cover = extra && legal(extra).find(order => style === 'pressure'
+      ? order.kind === 'deny' && order.target === runner?.id : order.kind === 'protect')
+    return [matchup, cover].filter(order => order !== undefined)
+  }
+  const options = legal(holder)
+  const shot = shotEstimate(match, holder)
+  const release = () => options.find(order => order.kind === 'shoot')
+  if (release() && (shot.chance >= 50 || (match.possessionClock ?? 5) <= 2 || shot.range < 10)) return [release()!]
+  const drives = options.find(order => order.kind === 'drive' && order.target === undefined)
+  const delivery = choose(options.filter(order => order.kind === 'pass' || order.kind === 'lead'), order => {
+    const receiver = athleteById(match, order.target)
+    const projected = projectAssignment(match, receiver)
+    const defenders = otherSide.filter(player => distanceToSegment(player.position, holder.position, projected) <= 3.4)
+    const chance = passCompletion(holder, distance(holder.position, projected), defenders)
+    const progress = shot.range - distance(projected, target)
+    const quality = shotEstimate(match, { ...receiver, position: projected }).chance
+    return chance >= 58 ? (progress * 2.3 + quality * .48) * chance / 100 : -100
+  })
+  if (delivery) {
+    const receiver = athleteById(match, delivery.target)
+    const goal = projectAssignment(match, receiver)
+    const clear = !otherSide.some(player => distanceToSegment(player.position, holder.position, goal) <= 2.5)
+    const gained = shot.range - distance(goal, target)
+    const catchShot = legal(receiver).find(order => order.kind === 'catch-shoot')
+    const look = shotEstimate(match, receiver)
+    if (clear && (shot.range > 38 && gained >= 13 || catchShot && look.chance > shot.chance + 12)) {
+      return catchShot && look.chance >= 56 ? [delivery, catchShot] : [delivery]
+    }
+  }
+  if (shot.range <= 43) {
+    for (const runner of teammates.filter(player => player.signature === 'cut-and-finish')) {
+      const feed = options.find(order => order.kind === 'pass' && order.target === runner.id)
+      if (!feed) continue
+      const cuts = legal(runner).filter(order => order.kind === 'cut-and-finish')
+      const cut = choose(cuts, order => {
+        const projected = projectAssignment(match, runner, order)
+        return shotEstimate(match, { ...runner, position: projected }).chance
+      })
+      if (cut && shotEstimate(match, { ...runner, position: projectAssignment(match, runner, cut) }).chance > Math.max(52, shot.chance + 10)) {
+        return [feed, cut]
+      }
+    }
+  }
+  if (drives && shot.range >= 15) {
+    const helper = shot.range < 35 && teammates.find(player => legal(player).some(order => order.kind === 'screen'))
+    const screen = helper && legal(helper).find(order => order.kind === 'screen')
+    return screen ? [drives, screen] : [drives]
+  }
+  const shotOrder = release()
+  return shotOrder ? [shotOrder] : delivery ? [delivery] : drives ? [drives] : []
+}
+
 export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
+  if (fullCourt(match)) return fullCourtPlan(match, team, style)
   const baseline = planTurnV1(match, team, style)
   if (match.turn > TURN_LIMIT || !match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')) return baseline
   const holder = athleteById(match, match.holder)

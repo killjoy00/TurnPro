@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 const browser = await chromium.launch()
 try {
   const cases = [
-    { sport: 'basketball', turns: 12, practice: /catches and shoots/, season: 'Basketball' },
+    { sport: 'basketball', turns: 20, practice: /catches and shoots/, season: 'Basketball' },
     { sport: 'soccer', turns: 18, practice: /with a through ball/, season: 'Soccer' },
     { sport: 'hockey', turns: 18, practice: /Okafor screens Hart/, season: 'Ice hockey' },
     { sport: 'football', turns: 24, practice: /route matched.*pass protection/, season: 'American football' },
@@ -69,7 +69,7 @@ try {
       assert.equal(await page.locator('#actions [data-command]:focus').count(), 1)
       await press(0)
     }
-    assert.match(await active(), new RegExp(`Commit ${unit}`, 'i'))
+    assert.match(await active(), new RegExp(`(?:Resolve|Commit) ${unit}`, 'i'))
     await press(3)
     assert.match(await page.locator('.timeline').first().innerText(), practice)
     assert.equal(await active(), 'Play a full match')
