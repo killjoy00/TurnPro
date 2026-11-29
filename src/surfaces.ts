@@ -162,30 +162,38 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   const center = { x: width / 2, y: length / 2 }
   context.fillStyle = '#242334'
   context.fillRect(-14, -6, 78, length + 12)
-  const jackets = ['#b06b65', '#487477', '#595473', '#a98657', '#36546a', '#824c69']
+  const jackets = ['#ab8177', '#567983', '#697887', '#b59a77', '#416278', '#875a69']
   for (const side of [-1, 1]) {
     const bank = side < 0 ? -13.7 : width + 4.1
     for (let row = 0; row < 4; row++) {
-      const x = bank + row * 2
-      context.fillStyle = row % 2 ? '#242c3c' : '#34364e'
-      context.fillRect(x, -6, 1.7, length + 12)
-      for (let seat = 0; seat < 62; seat++) {
-        const y = -4 + seat * 1.64 + (row % 2) * .49
-        if (seat % 13 === 8 || Math.abs(y - center.y) < 6) continue
+      const x = bank + row * 2.24
+      context.fillStyle = row % 2 ? '#344152' : '#283749'
+      context.fillRect(x, -6, 1.88, length + 12)
+      context.fillStyle = '#182934'
+      context.fillRect(x, -6, .12, length + 12)
+      for (let seat = 0; seat < 49; seat++) {
+        const y = -5 + seat * 2.18 + (row % 2) * .63
+        if ((seat + 5 * row) % 9 === 0 || Math.abs(y - center.y) < 6.5) continue
         const color = (seat * 13 + row * 5 + side + 1) % jackets.length
+        context.beginPath()
         context.fillStyle = jackets[color]
-        context.fillRect(x + .39, y, .88, 1.14)
-        context.fillStyle = ['#dda181', '#ae795b', '#69504d'][color % 3]
-        context.fillRect(x + .06, y + .29, .55, .62)
+        context.ellipse(x + 1.06, y, .56, .73, 0, 0, 2 * Math.PI)
+        context.fill()
+        context.beginPath()
+        context.fillStyle = ['#ce9c79', '#a6775f', '#745145'][color % 3]
+        context.ellipse(x + .53, y + .03, .32, .31, 0, 0, 2 * Math.PI)
+        context.fill()
       }
     }
     const bench = side < 0 ? -4.25 : width + 1.5
-    for (const y of [20, 51]) {
-      context.fillStyle = '#78514d'
-      context.fillRect(bench, y, 2.6, 23)
+    for (const y of [14, 57]) {
+      context.fillStyle = '#23323e'
+      context.fillRect(bench - .22, y - .26, 3.12, 23.5)
+      context.fillStyle = '#767171'
+      context.fillRect(bench, y, .38, 23)
       for (let spot = 0; spot < 8; spot++) {
-        context.fillStyle = '#2d3b4d'
-        context.fillRect(bench + .4, y + spot * 2.68 + .8, 1.7, 2.1)
+        context.fillStyle = spot % 3 ? '#4e6370' : '#607682'
+        context.fillRect(bench + .55, y + spot * 2.75 + .85, 1.73, 2.05)
       }
     }
   }
@@ -193,7 +201,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.fillRect(-2.75, -2.75, width + 5.5, length + 5.5)
   context.fillStyle = '#284653'
   context.fillRect(-2.4, -2.4, width + 4.8, length + 4.8)
-  floor(context, width, length, ['#edbb78', '#e6a962', '#c18043'])
+  floor(context, width, length, ['#dfc299', '#e3bb84', '#c79e69'])
   for (let row = 0; row < width / .98; row++) {
     const x = row * .98
     context.fillStyle = ['#74431b18', '#fff3c322', '#ab67351b', '#ffeeaa18'][row % 4]
@@ -202,8 +210,14 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
     context.fillRect(x, 0, .05, length)
     for (let y = row * 3.35 % 13; y < length; y += 13) context.fillRect(x, y, .98, .085)
   }
-  context.strokeStyle = '#204953'
-  context.lineWidth = .2
+  const light = context.createRadialGradient(center.x, center.y, 6, center.x, center.y, 56)
+  light.addColorStop(0, '#fff4d02b')
+  light.addColorStop(.64, '#fff0cc11')
+  light.addColorStop(1, '#2a1f3172')
+  context.fillStyle = light
+  context.fillRect(0, 0, width, length)
+  context.strokeStyle = '#36525c'
+  context.lineWidth = .22
   context.strokeRect(.13, .13, width - .26, length - .26)
   context.beginPath()
   context.moveTo(0, center.y)
@@ -230,7 +244,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
       context.translate(width, length)
       context.rotate(Math.PI)
     }
-    context.fillStyle = end ? '#a44e4777' : '#39677380'
+    context.fillStyle = end ? '#a35b5080' : '#4f7b8280'
     context.fillRect(17, 0, 16, 19)
     context.strokeRect(17, .12, 16, 18.88)
     context.beginPath()
@@ -273,8 +287,8 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.rotate(Math.PI / 2)
   context.scale(1, -1)
   context.textAlign = 'center'
-  context.fillStyle = '#f0cf8b'
-  context.font = 'bold 1.2px monospace'
+  context.fillStyle = '#e0e8e4'
+  context.font = 'bold 1.2px system-ui, sans-serif'
   context.fillText('COMETS FIELDHOUSE', 0, 0)
   context.restore()
 }

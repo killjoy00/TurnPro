@@ -68,7 +68,7 @@ try {
     } else {
       await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
-    await page.getByRole('button', { name: /^Commit (turn|snap)/ }).click()
+    await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
     await page.waitForFunction(() => globalThis.ballTrails > 0)
     const impact = page.locator('#match-impact strong')
     await impact.waitFor({ state: 'visible' })
@@ -88,7 +88,7 @@ try {
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
   await page.getByRole('button', { name: 'Shoot plays' }).click()
   await page.locator('#actions [data-kind="shoot"]').click()
-  await page.getByRole('button', { name: /^Commit turn/ }).click()
+  await page.getByRole('button', { name: /^Resolve turn/ }).click()
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
   assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
   assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)

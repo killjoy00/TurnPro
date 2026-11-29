@@ -24,7 +24,7 @@ import { distance, distanceToSegment } from './math.ts'
 const basketballView: SportView<basketball.Match, basketball.Command> = {
   id: 'basketball',
   surfaceName: 'Full court',
-  intro: 'Choose a drive lane, pass or shot. Queue up to three orders, then commit to play the turn.',
+  intro: 'Choose a drive lane, pass or shot. Queue up to three orders, then resolve the turn.',
   width: basketball.COURT.width,
   height: basketball.COURT.length,
   turnLimit: basketball.FULL_TURN_LIMIT,

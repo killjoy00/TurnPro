@@ -1,13 +1,13 @@
-# Basketball art direction
+# Modern Tactical Broadcast
 
-The Comets play in a small illustrated fieldhouse. The court stays overhead so the player can judge both ends and the passing lanes, while the players and sideline use shallow three-quarter pixel art. Hardwood, overhead light, benches, two visible baskets and a restrained crowd provide depth behind play. The Comets wear teal and gold and the Forge wear rust and cream.
+Turn Pro presents the basketball match like a short sports broadcast the player can direct. An orthographic overhead camera keeps both baskets and all ten players visible. The 94 × 50 ft surface uses the same scale in both directions so the player can read spacing and passing lanes.
 
 | Element | Design rule |
 | --- | --- |
-| Athletes | Give each athlete a face, jersey number, and readable build. Use the same image and palette in the lineup and the tactical HUD. Ground positions are always measured at the feet and marked by a shadow. |
-| Planning | A light broken line shows the intended drive. A dark path stops at the projected endpoint. An outlined endpoint and the status text show when an option is blocked. Keep the court free of unrelated previews. |
-| Transitions | Keep both baskets in view and show the current attack direction beside the carrier. The phase display distinguishes a baseline inbound, a fast break, and a half-court attack. |
-| Resolving orders | The ball follows the carrier along the resolved path. Screens and blocked drives show contact without moving athletes beyond the resolver’s positions. Display the reason, distance and stamina together. |
-| Access | Team kit, name and number duplicate team colors. Maintain focus rings, selectable lane buttons, instant reduced-motion resolution and fast playback. Test the landscape layout at 1280×800. |
+| Fieldhouse | Use maple boards, muted paint, two backboards and nets, benches, restrained spectators, and a small Comets mark. Keep the court brighter than the seating so attention falls on the active players. |
+| Athletes | Use original proportionate illustrations with recognizable builds, faces, jersey numbers and facing. Teal and warm white identify the Comets, rust and cream identify the Forge. The selection ring sits at the feet, where the engine measures position. |
+| Broadcast HUD | Show score, period, turn, remaining possession clock, and the current phase in a single score strip. Put the carrier and attack direction beside the court. Keep the athlete portrait, stamina, three order slots and Resolve Turn together. |
+| Planning | Show the intended route as a broken line and the reachable path as a solid line. Circular targets and lane initials give touch/controller users an on-court choice. A broken outline and the command text call out traffic. Use public match state and queued friendly orders when projecting a play. |
+| Resolution | Move sprites and the ball along the paths reported by the engine. A stopped drive names the player involved and gives the distance and stamina charged. Short labels and the live score mark decisive events. Use skip, playback speed and reduced motion to control the sequence. |
 
-The sprite style, name and insignia are original. The engine owns timing, positioning, and all scoring and possession decisions.
+Test at desktop size and 1280×800. Check that the court and Resolve Turn fit at the same time, that the two teams remain distinguishable without relying on jersey color alone, and that the result is clear before a player opens the detailed history.

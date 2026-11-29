@@ -69,7 +69,7 @@ try {
       assert.equal(await page.locator('#actions [data-command]:focus').count(), 1)
       await press(0)
     }
-    assert.match(await active(), new RegExp(`Commit ${unit}`, 'i'))
+    assert.match(await active(), new RegExp(`(?:Resolve|Commit) ${unit}`, 'i'))
     await press(3)
     assert.match(await page.locator('.timeline').first().innerText(), practice)
     assert.equal(await active(), 'Play a full match')

@@ -198,7 +198,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       render()
     }, { signal })
   }
-  commit.innerHTML = `Commit ${turnName.toLowerCase()} <span aria-hidden="true">→</span>`
+  commit.innerHTML = `${fullCourt() ? 'Resolve turn' : `Commit ${turnName.toLowerCase()}`} <span aria-hidden="true">→</span>`
 
   function selectPlayer(): string {
     const holder = findAthlete(match.athletes, match.holder)
@@ -409,10 +409,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       }
     }
     budget.textContent = `${plan.length} / ${sport.limit(match)} commands`
-    orders.innerHTML = plan.length ? `<ul>${plan.map(command => {
+    const visibleOrders = fullCourt() && match.turn <= endTurn()
+      ? Array.from({ length: sport.limit(match) }, (_, index) => plan[index]) : plan
+    orders.innerHTML = visibleOrders.length ? `<ul>${visibleOrders.map((command, index) => {
+      if (!command) return `<li class="order-slot empty" aria-label="Order slot ${index + 1}, open">Open</li>`
       const athlete = findAthlete(match.athletes, command.athlete)
       const detail = sport.preview(match, command, plan).replace(/ · $/, '')
-      return `<li><span><strong>${athlete.name}</strong> · ${sport.label(match, command)}${detail ? `<small>${detail}</small>` : ''}</span>
+      return `<li${fullCourt() ? ' class="order-slot"' : ''}><span><strong>${athlete.name}</strong> · ${sport.label(match, command)}${detail ? `<small>${detail}</small>` : ''}</span>
         <button type="button" class="remove" data-remove="${athlete.id}" aria-label="Remove ${athlete.name}'s command">×</button></li>`
     }).join('')}</ul>` : ''
 
@@ -441,8 +444,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const instruction = athlete.team !== 0 ? 'Select a Comets athlete to give an order.'
       : endOfBudget ? 'Remove an order or select a teammate with a queued command.'
       : commands.length === 0 ? sport.noOrders(athlete)
-      : active ? 'Order queued. Commit to play it, or choose another.'
-      : hoops ? 'Choose an order or a target on court. Commit plays the turn.'
+      : active ? fullCourt() ? 'Order queued. Resolve to play it, or choose another.' : 'Order queued. Commit to play it, or choose another.'
+      : fullCourt() ? 'Queue an action here or pick a target on court.'
+        : hoops ? 'Choose an order or a target on court. Commit plays the turn.'
         : 'Choose an order. Uncommanded teammates follow their assignments.'
 
     actions.innerHTML = `<div class="athlete-header">
@@ -469,7 +473,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       : steps.length ? '<ol>' + steps.map(step => '<li>' + (stepReady(step) ? 'Queued · ' : '') + step.label + '</li>').join('') + '</ol>'
         + (nextStep ? '<button type="button" class="top-action" data-practice-next>Find next order</button>' : '') : ''
     commit.disabled = Boolean(nextStep)
-    note.textContent = commit.disabled ? 'Queue the practice orders to continue.' : plan.length ? 'Both teams reveal after you commit.' : 'No orders queued. Commit to use base assignments.'
+    note.textContent = commit.disabled ? 'Queue the practice orders to continue.'
+      : plan.length ? 'Both teams reveal together.' : 'Resolve with no orders to use base assignments.'
   }
 
   function render() {

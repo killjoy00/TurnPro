@@ -34,7 +34,7 @@ try {
   const upgraded = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending)
   assert.equal(upgraded.start.version, 1)
   assert.deepEqual(upgraded.opponentPlans, [originalReply])
-  await page.getByRole('button', { name: 'Commit turn' }).click()
+  await page.locator('#commit').click()
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 3/i)
   const saves = await page.evaluate(() => ({
     current: localStorage.getItem('turn-pro-club-v1'),
@@ -53,7 +53,7 @@ try {
   await page.getByRole('button', { name: 'Club season' }).click()
   assert.match(await page.locator('.club-hero').innerText(), /Rival signature · Cut and finish/)
   await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
-  await page.getByRole('button', { name: 'Commit turn' }).click()
+  await page.locator('#commit').click()
   const scouted = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending.start)
   assert.equal(scouted.opponentPolicy, 2)
   assert.equal(scouted.match.athletes.find(athlete => athlete.team === 1 && athlete.signature)?.signature, 'cut-and-finish')
