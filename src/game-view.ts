@@ -474,7 +474,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         + (nextStep ? '<button type="button" class="top-action" data-practice-next>Find next order</button>' : '') : ''
     commit.disabled = Boolean(nextStep)
     note.textContent = commit.disabled ? 'Queue the practice orders to continue.'
-      : plan.length ? 'Both teams reveal together.' : 'Resolve with no orders to use base assignments.'
+      : fullCourt() ? plan.length ? 'Both teams reveal together.' : 'Resolve with no orders to use base assignments.'
+        : plan.length ? 'Both teams reveal after you commit.' : 'No orders queued. Commit to use base assignments.'
   }
 
   function render() {
@@ -743,11 +744,23 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (playback) playback.abort()
     else render()
   }, { signal })
+  render()
   if (hoops) {
-    const resize = new ResizeObserver(() => { if (fullCourt() && !playback) renderBoard() })
+    const size = () => `${arena.clientWidth}×${arena.clientHeight}`
+    let previousSize = size()
+    const resize = new ResizeObserver(() => {
+      const changed = size()
+      if (changed === previousSize) return
+      previousSize = changed
+      if (!fullCourt() || playback) return
+      const current = document.activeElement as HTMLButtonElement | null
+      const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
+      const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
+      const value = current?.dataset[key]
+      renderBoard()
+      if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
+    })
     resize.observe(arena)
     signal.addEventListener('abort', () => resize.disconnect(), { once: true })
   }
-
-  render()
 }
