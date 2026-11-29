@@ -43,11 +43,13 @@ try {
   await page.getByRole('button', { name: 'Playtest feedback' }).click()
   await page.getByRole('button', { name: 'Start recording' }).click()
   await page.getByRole('dialog', { name: 'Playtest feedback' }).getByRole('button', { name: 'Close' }).click()
+  await page.locator('#match-tools > summary').click()
   await page.getByRole('button', { name: 'Base assignments' }).click()
   assert.match(await page.locator('.base-assignment').innerText(), /Hold the ball/)
   await page.getByRole('button', { name: /Vale, 100 stamina/ }).click()
   assert.match(await page.locator('.base-assignment').innerText(), /Keep floor spacing/)
   await page.getByRole('button', { name: 'Base assignments' }).click()
+  await page.locator('#match-tools > summary').click()
   await page.getByRole('button', { name: /Reed, 100 stamina/ }).click()
   assert.equal(await page.locator('.marker').count(), 10)
   await page.locator('#actions [data-kind="drive"][data-target=""]').focus()
@@ -476,6 +478,7 @@ try {
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
   ]) {
     await page.getByRole('combobox', { name: 'Sport', exact: true }).selectOption(sport)
+    if (sport === 'basketball') await page.locator('#match-tools > summary').click()
     await page.getByRole('button', { name: drill, exact: true }).click()
     const steps = await page.locator('#practice-checklist li').count()
     assert.ok(steps >= 2)

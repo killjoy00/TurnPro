@@ -51,6 +51,10 @@
             <select id="playback-speed" class="playback-speed" aria-label="Playback speed" hidden>
               <option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
             </select>
+            <details id="match-tools" class="match-tools" hidden>
+              <summary>Match tools</summary>
+              <div id="match-tools-menu" class="match-tools-menu"></div>
+            </details>
             <button id="skip-playback" class="top-action" type="button" hidden>Skip playback</button>
           </div>
         </div>
@@ -86,6 +90,7 @@
         <div id="orders" class="orders" aria-label="Queued commands"></div>
         <button type="button" id="assignment-toggle" class="top-action assignment-toggle" aria-pressed="false">Base assignments</button>
         <div id="actions" class="actions"></div>
+        <div class="broadcast-live" aria-hidden="true" hidden>On-court replay</div>
         <div class="commit-area">
           <button id="commit" class="commit" type="button">Commit turn <span aria-hidden="true">→</span></button>
           <p id="commit-note" class="commit-note">Both teams reveal after you commit.</p>
