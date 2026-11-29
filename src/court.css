@@ -609,3 +609,22 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .basketball .marker .hooper { animation: none !important; }
 }
+
+@media (min-width: 760px) {
+  .basketball .topbar-inner { min-height: 54px; }
+  .basketball #match-screen { padding-top: 10px; }
+  .basketball .quick-start { margin-bottom: 5px; padding: 7px 12px; }
+  .basketball .quick-defense { margin-bottom: 4px; min-height: 30px; }
+  .basketball .quick-defense select { min-height: 26px; }
+  .basketball .scoreboard { min-height: 61px; margin-bottom: 10px; }
+  .basketball .scoreboard .points { font-size: clamp(2rem, 4.5vw, 2.65rem); }
+  .basketball .section-bar { padding-block: 5px; min-height: 37px; }
+  .basketball .summary { min-height: 2.25rem; padding-block: .42rem; }
+  .basketball .court { width: 100%; height: clamp(217px, calc(100dvh - 337px), 536px); }
+  .basketball .practice-tools { display: flex; gap: 5px; flex-wrap: wrap; padding: 6px; }
+  .basketball .practice-tools[hidden] { display: none; }
+  .basketball .practice-tools button { min-height: 30px; }
+  .basketball .actions { padding-block: 6px; }
+  .basketball .options { max-height: clamp(70px, calc(100dvh - 592px), 205px); }
+  .basketball .commit-area { padding-block: 7px; }
+}

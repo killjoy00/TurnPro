@@ -11,7 +11,7 @@ import { trackMatch } from './playtest.ts'
 import { playResolution } from './match-playback.ts'
 import { playMatchSound, unlockMatchSound } from './match-sound.ts'
 import type { Formation } from './football.ts'
-import { basketballPortrait, basketballSprite } from './basketball-art.ts'
+import { drawBasketballAthlete } from './basketball-art.ts'
 
 export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   id: 'basketball' | 'soccer' | 'hockey' | 'football'
@@ -312,9 +312,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       return `<button type="button" class="marker ${athlete.team ? 'away' : 'home'} ${queued ? 'queued' : ''}"
         style="left:${position.x * 100}%;top:${position.y * 100}%"
         aria-label="${description}" title="${description}" aria-pressed="${selected === athlete.id}" data-athlete="${athlete.id}" data-facing="${facing}">
-        ${hoops ? basketballSprite(athlete) : athlete.number}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
+        ${hoops ? `<canvas class="hooper" aria-hidden="true"></canvas><span class="jersey-tag">${athlete.number}</span>` : athlete.number}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
       </button>`
     }).join('')
+    if (hoops) {
+      for (const athlete of match.athletes) {
+        drawBasketballAthlete(markers.querySelector<HTMLCanvasElement>(`[data-athlete="${athlete.id}"] .hooper`)!, athlete)
+      }
+    }
     if (hoops && !steps.length && match.turn <= sport.turnLimit) {
       const options = visibleCommands()
       markers.insertAdjacentHTML('beforeend', options.map((order, index) => {
@@ -414,7 +419,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         : 'Choose an order. Uncommanded teammates follow their assignments.'
 
     actions.innerHTML = `<div class="athlete-header">
-      ${hoops ? basketballPortrait(athlete) : ''}<b>${athlete.name}</b><small>${athlete.role}</small><span class="stamina-value">STA ${athlete.stamina}</span>
+      ${hoops ? '<canvas class="hooper-portrait" aria-hidden="true"></canvas>' : ''}<b>${athlete.name}</b><small>${athlete.role}</small><span class="stamina-value">STA ${athlete.stamina}</span>
       </div><p class="instructions">${instruction}</p>
       ${groups.length ? `<div class="action-groups" aria-label="Action categories">${groups.map(group =>
         `<button class="top-action" type="button" data-category="${group}" aria-pressed="${commands.some(order => sport.category!(order) === group)}">${group} plays</button>`).join('')}</div>` : ''}
@@ -429,6 +434,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)} STA</small>
         </button></li>`
       }).join('')}</ul>`
+    if (hoops) drawBasketballAthlete(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete, true)
     checklist.hidden = !steps.length && !coached
     const nextStep = steps.find(step => !stepReady(step))
     checklist.innerHTML = coached

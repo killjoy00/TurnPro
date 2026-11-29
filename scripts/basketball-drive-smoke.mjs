@@ -15,6 +15,13 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(game)
   const startingPosition = await courtPosition(page)
+  assert.equal(await page.locator('.hooper').count(), 10)
+  assert.equal(await page.locator('.hooper').first().evaluate(canvas =>
+    canvas.getContext('2d').getImageData(12, 16, 1, 1).data[3]), 255)
+  assert.equal(await page.locator('.hooper-portrait').count(), 1)
+  assert.ok((await page.getByRole('button', { name: 'Commit turn' }).boundingBox()).y < viewport.height - 48)
+  assert.ok((await page.locator('.court').boundingBox()).y + (await page.locator('.court').boundingBox()).height < viewport.height)
+  assert.ok((await page.locator('.court').boundingBox()).width > 700)
   const middle = page.getByRole('button', { name: /Queue Drive middle on court/ })
   await middle.hover()
   assert.equal(await courtPosition(page), startingPosition)

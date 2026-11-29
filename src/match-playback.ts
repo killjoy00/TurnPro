@@ -102,7 +102,7 @@ export async function playResolution(
 
   async function showDrive(result: Extract<NonNullable<TurnEvent['cue']>, { type: 'drive' }>['result'], message: string) {
     const marker = markers.get(result.athlete)
-    const sprite = marker?.querySelector('img')
+    const sprite = marker?.querySelector<HTMLElement>('.hooper')
     if (!marker) return
     marker.classList.add('dribbling')
     for (let index = 1; index < result.path.length && !signal.aborted; index++) {
@@ -129,7 +129,7 @@ export async function playResolution(
     particles.add(caption)
     if (defender) defender.classList.add('bracing')
     await Promise.all([
-      animate(sprite as HTMLElement, [{ rotate: '0deg' }, { rotate: '-15deg' }, { rotate: '0deg' }], 285),
+      animate(sprite, [{ rotate: '0deg' }, { rotate: '-15deg' }, { rotate: '0deg' }], 285),
       animate(caption, [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .85 }, { opacity: 0 }], 620),
     ])
     if (defender) defender.classList.remove('bracing')

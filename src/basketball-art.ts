@@ -2,7 +2,7 @@ import type { AthleteSnapshot } from './match.ts'
 
 const skins = ['#805032', '#e8a77a', '#aa6545', '#f2bc92', '#6a3e2b']
 const hair = ['#271d27', '#392629', '#221b28', '#7e462e', '#1f1b25']
-const sprites = new Map<string, string>()
+const sprites = new Map<string, HTMLCanvasElement>()
 
 function portrait(athlete: AthleteSnapshot, headshot: boolean) {
   const key = [athlete.name, athlete.number, athlete.team, headshot].join('/')
@@ -54,15 +54,13 @@ function portrait(athlete: AthleteSnapshot, headshot: boolean) {
     ctx.textAlign = 'center'
     ctx.fillText(athlete.number, 12, 18)
   }
-  const url = canvas.toDataURL()
-  sprites.set(key, url)
-  return url
+  sprites.set(key, canvas)
+  return canvas
 }
 
-export function basketballSprite(athlete: AthleteSnapshot) {
-  return `<img class="hooper" src="${portrait(athlete, false)}" alt="" draggable="false"><span class="jersey-tag">${athlete.number}</span>`
-}
-
-export function basketballPortrait(athlete: AthleteSnapshot) {
-  return `<img class="hooper-portrait" src="${portrait(athlete, true)}" alt="" draggable="false">`
+export function drawBasketballAthlete(canvas: HTMLCanvasElement, athlete: AthleteSnapshot, headshot = false) {
+  const sprite = portrait(athlete, headshot)
+  canvas.width = sprite.width
+  canvas.height = sprite.height
+  canvas.getContext('2d')!.drawImage(sprite, 0, 0)
 }
