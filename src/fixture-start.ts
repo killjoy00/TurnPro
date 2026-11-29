@@ -1,6 +1,6 @@
 import { isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
-import { RULES_VERSION as BASKETBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
+import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
@@ -36,8 +36,8 @@ function number(value: unknown, min = 0, max = 100): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 }
 
-function point(value: unknown): boolean {
-  return record(value) && number(value.x, 0, 120) && number(value.y, 0, 85)
+function point(value: unknown, width = 120, length = 85): boolean {
+  return record(value) && number(value.x, 0, width) && number(value.y, 0, length)
 }
 
 function safeLabel(value: unknown): value is string {
@@ -54,9 +54,11 @@ function loadout(value: Record<string, unknown>): boolean {
       && Object.keys(ATHLETIC_TRAITS).every(trait => Number.isInteger(athletics[trait]) && number(athletics[trait], 0, MAX_TRAIT + 1))))
 }
 
-function athlete(value: unknown, id: string, team: number): value is Record<string, unknown> {
+function athlete(value: unknown, id: string, team: number, basketball = false): value is Record<string, unknown> {
   return record(value) && value.id === id && value.team === team && safeLabel(value.number)
-    && safeLabel(value.name) && safeLabel(value.role) && point(value.position) && number(value.stamina)
+    && safeLabel(value.name) && safeLabel(value.role)
+    && (basketball ? point(value.position, FULL_COURT.width, FULL_COURT.length) : point(value.position))
+    && number(value.stamina)
     && ['awareness', 'defense', 'keeping', 'passing', 'finishing'].every(key =>
       value[key] === undefined || number(value[key], 0, 30))
     && loadout(value)
@@ -98,7 +100,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       const team = Math.floor(index / size)
       const slot = index % size
       const id = sport === 'football' ? `${team}-${team === 0 ? 'o' : 'd'}-${slot}` : `${team}-${slot}`
-      if (!athlete(player, id, team) || (sport !== 'basketball' && player.slot !== slot)) return false
+      if (!athlete(player, id, team, sport === 'basketball') || (sport !== 'basketball' && player.slot !== slot)) return false
       switch (sport) {
         case 'basketball': return point(player.home) && number(player.speed, 0, 30) && number(player.strength, 0, 30)
           && number(player.passing, 0, 30) && number(player.shooting, 0, 30)
@@ -111,7 +113,10 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
   switch (sport) {
-    case 'basketball': return (rules === BASKETBALL_RULES || rules === PREVIOUS_BASKETBALL_RULES) && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
+    case 'basketball': return [BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_BASKETBALL_RULES].includes(rules)
+      && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
+      && (rules !== BASKETBALL_RULES || (match.phase === 'inbound' && match.possessionClock === POSSESSION_TURNS
+        && match.openingTeam === 0 && match.frontcourt === false && point(match.inboundFrom, FULL_COURT.width, FULL_COURT.length)))
     case 'soccer': return (rules === SOCCER_RULES || rules === PREVIOUS_SOCCER_RULES)
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)

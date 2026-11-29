@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 const browser = await chromium.launch()
 try {
   const cases = [
-    { sport: 'basketball', turns: 12, practice: /catches and shoots/, season: 'Basketball' },
+    { sport: 'basketball', turns: 20, practice: /catches and shoots/, season: 'Basketball' },
     { sport: 'soccer', turns: 18, practice: /with a through ball/, season: 'Soccer' },
     { sport: 'hockey', turns: 18, practice: /Okafor screens Hart/, season: 'Ice hockey' },
     { sport: 'football', turns: 24, practice: /route matched.*pass protection/, season: 'American football' },

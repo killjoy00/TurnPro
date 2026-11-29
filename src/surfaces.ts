@@ -1,5 +1,5 @@
 import { RINK } from './hockey.ts'
-import { COURT } from './basketball.ts'
+import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './basketball.ts'
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
 
@@ -27,7 +27,11 @@ function net(context: CanvasRenderingContext2D, x: number, y: number, depth: num
   context.restore()
 }
 
-export function drawBasketball(context: CanvasRenderingContext2D) {
+export function drawBasketball(context: CanvasRenderingContext2D, match: BasketballMatch) {
+  if (fullCourt(match)) {
+    drawFullBasketball(context)
+    return
+  }
   context.fillStyle = '#242334'
   context.fillRect(-7, -13, 64, 66)
   context.fillStyle = '#121727'
@@ -150,6 +154,127 @@ export function drawBasketball(context: CanvasRenderingContext2D) {
   context.stroke()
   context.fillStyle = '#f7dfa7'
   context.fillRect(.55, -.98, 1.12, .64)
+  context.restore()
+}
+
+function drawFullBasketball(context: CanvasRenderingContext2D) {
+  const { length, width } = FULL_COURT
+  const center = { x: width / 2, y: length / 2 }
+  context.fillStyle = '#242334'
+  context.fillRect(-14, -6, 78, length + 12)
+  const jackets = ['#b06b65', '#487477', '#595473', '#a98657', '#36546a', '#824c69']
+  for (const side of [-1, 1]) {
+    const bank = side < 0 ? -13.7 : width + 4.1
+    for (let row = 0; row < 4; row++) {
+      const x = bank + row * 2
+      context.fillStyle = row % 2 ? '#242c3c' : '#34364e'
+      context.fillRect(x, -6, 1.7, length + 12)
+      for (let seat = 0; seat < 62; seat++) {
+        const y = -4 + seat * 1.64 + (row % 2) * .49
+        if (seat % 13 === 8 || Math.abs(y - center.y) < 6) continue
+        const color = (seat * 13 + row * 5 + side + 1) % jackets.length
+        context.fillStyle = jackets[color]
+        context.fillRect(x + .39, y, .88, 1.14)
+        context.fillStyle = ['#dda181', '#ae795b', '#69504d'][color % 3]
+        context.fillRect(x + .06, y + .29, .55, .62)
+      }
+    }
+    const bench = side < 0 ? -4.25 : width + 1.5
+    for (const y of [20, 51]) {
+      context.fillStyle = '#78514d'
+      context.fillRect(bench, y, 2.6, 23)
+      for (let spot = 0; spot < 8; spot++) {
+        context.fillStyle = '#2d3b4d'
+        context.fillRect(bench + .4, y + spot * 2.68 + .8, 1.7, 2.1)
+      }
+    }
+  }
+  context.fillStyle = '#e9d19f'
+  context.fillRect(-2.75, -2.75, width + 5.5, length + 5.5)
+  context.fillStyle = '#284653'
+  context.fillRect(-2.4, -2.4, width + 4.8, length + 4.8)
+  floor(context, width, length, ['#edbb78', '#e6a962', '#c18043'])
+  for (let row = 0; row < width / .98; row++) {
+    const x = row * .98
+    context.fillStyle = ['#74431b18', '#fff3c322', '#ab67351b', '#ffeeaa18'][row % 4]
+    context.fillRect(x, 0, .98, length)
+    context.fillStyle = '#6b421e37'
+    context.fillRect(x, 0, .05, length)
+    for (let y = row * 3.35 % 13; y < length; y += 13) context.fillRect(x, y, .98, .085)
+  }
+  context.strokeStyle = '#204953'
+  context.lineWidth = .2
+  context.strokeRect(.13, .13, width - .26, length - .26)
+  context.beginPath()
+  context.moveTo(0, center.y)
+  context.lineTo(width, center.y)
+  context.stroke()
+  context.beginPath()
+  context.arc(center.x, center.y, 6, 0, 2 * Math.PI)
+  context.stroke()
+  context.fillStyle = '#236576'
+  context.beginPath()
+  context.moveTo(center.x - 2, center.y + 4)
+  context.lineTo(center.x - 1.2, center.y - 1)
+  context.lineTo(center.x + 2.5, center.y - 4)
+  context.lineTo(center.x + 1.8, center.y + 1)
+  context.lineTo(center.x - .5, center.y + 1.7)
+  context.closePath()
+  context.fill()
+  context.fillStyle = '#f3cf89'
+  context.fillRect(center.x - .45, center.y - .9, 1.05, 1.72)
+
+  for (const end of [0, 1]) {
+    context.save()
+    if (end) {
+      context.translate(width, length)
+      context.rotate(Math.PI)
+    }
+    context.fillStyle = end ? '#a44e4777' : '#39677380'
+    context.fillRect(17, 0, 16, 19)
+    context.strokeRect(17, .12, 16, 18.88)
+    context.beginPath()
+    context.arc(25, 19, 6, 0, Math.PI)
+    context.stroke()
+    context.setLineDash([.68, .52])
+    context.beginPath()
+    context.arc(25, 19, 6, Math.PI, Math.PI * 2)
+    context.stroke()
+    context.setLineDash([])
+    const arcEnd = Math.asin((width / 2 - 3) / COURT.arc)
+    const corner = COURT.hoop.y + COURT.arc * Math.cos(arcEnd)
+    context.beginPath()
+    context.moveTo(3, 0)
+    context.lineTo(3, corner)
+    context.arc(25, COURT.hoop.y, COURT.arc, Math.PI / 2 + arcEnd, Math.PI / 2 - arcEnd, true)
+    context.lineTo(width - 3, 0)
+    context.stroke()
+    context.fillStyle = end ? '#804650' : '#315b72'
+    context.fillRect(24.48, -.9, 1.04, 4.5)
+    context.fillStyle = '#f9eed2'
+    context.fillRect(21.95, 3.18, 6.1, .5)
+    context.strokeStyle = '#fbecce'
+    context.lineWidth = .14
+    for (let strand = 0; strand < 5; strand++) {
+      context.beginPath()
+      context.moveTo(24 + strand * .5, 4.9)
+      context.lineTo(24.55 + strand * .22, 6.45)
+      context.stroke()
+    }
+    context.strokeStyle = '#d84f29'
+    context.lineWidth = .3
+    context.beginPath()
+    context.ellipse(25, COURT.hoop.y, 1.08, .74, 0, 0, 2 * Math.PI)
+    context.stroke()
+    context.restore()
+  }
+  context.save()
+  context.translate(-4.2, center.y)
+  context.rotate(Math.PI / 2)
+  context.textAlign = 'center'
+  context.fillStyle = '#f0cf8b'
+  context.font = 'bold 1.2px monospace'
+  context.fillText('COMETS FIELDHOUSE', 0, 0)
   context.restore()
 }
 

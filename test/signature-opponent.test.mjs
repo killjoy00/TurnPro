@@ -9,7 +9,7 @@ import { planTurn as soccerAI, planTurnV1 as soccerV1 } from '../src/soccer-oppo
 
 const sports = [
   {
-    engine: basketball, name: 'basketball', setup: () => basketball.createMatch(0), plan: basketballAI, earlier: basketballV1,
+    engine: basketball, name: 'basketball', setup: () => basketball.createHalfCourtMatch(0), plan: basketballAI, earlier: basketballV1,
     relay: '0-2', cutter: '0-1',
     relayPositions: { '0-0': [20, 41], '0-1': [10, 22], '0-2': [36, 25], '0-3': [40, 15], '1-2': [34.4, 15.9], '1-3': [35, 2] },
     reserve: '1-4', reserveTarget: '0-1',

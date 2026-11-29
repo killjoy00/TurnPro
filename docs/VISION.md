@@ -86,22 +86,22 @@ Career allows full progression. A future Club League can put persistent rosters 
 
 ## Basketball prototype
 
-The first playable build uses two fixed 5-player lineups, one half court, short matches, and one AI opponent. The half-court format resets the two lineups when possession changes and plays out offensive rebounds in place. That keeps tactical decisions concentrated while we test spacing and counterplay. Switching ends, regulation clocks, fouls, free throws, and substitutions belong to later basketball work.
+New matches use a full 94 × 50 ft court with two five-player lineups and a basket at each end. Steals, interceptions, and rebounds keep all players in place and send the new offense the other way. Made baskets and stoppages set up an explicit inbound. Active legacy fixtures retain their recorded rules.
 
-| Area | First build | Next design test |
+| Area | Current prototype | Next design test |
 | --- | --- | --- |
 | Planning | Up to three independent orders. Pass, drive, shoot, cut, screen, mark, deny the lane, and protect the paint. | Compare free commands with role-based slots. Test a safe fallback condition if pass and drive options need one. |
-| Court | Continuous coordinates, three landmark targets for movement, spacing and automatic defensive matchups. | Test cuts against defensive switches and more varied lineups before adding more waypoints. |
-| Resolution | Screens, movement, ball action, rebound or reset. End the match after 12 turns with draws allowed. | Instrument points and turnovers per possession. Test a compressed shot clock and tied-match format if pacing warrants it. |
+| Court | Continuous coordinates, three directional drive lanes, lead passes, and automatic spacing or defensive recovery. | Test where the fast break should slow down into a set attack. |
+| Resolution | Two 10-turn periods and a five-turn possession clock. Offensive rebounds give three more turns. Clock expirations, out-of-bounds passes and backcourt violations set up an inbound. | Measure scoring, turnovers and match length in human play. |
 | Resources | Visible stamina costs and recovery, basic speed, strength, passing, and shooting ratings. | Measure repeated use of a star. Add substitutions and position-specific skills once fatigue changes choices. |
 | Feedback | Current position and holder, selectable legal commands, public-state shot estimate, revealed orders, and a plain-language turn history. | Ask players to predict a screen, coverage, or stamina effect before and explain it after. |
 | AI | Rule-based selection from public state. It follows the same action budget and validation. | Compare two measurable opponent styles and check that each can be countered. |
 
 A first playtest should include these situations:
 
-1. Start a match with a screen and drive, then read who gained or lost space.
-2. Use a cut and pass to create a different scoring opportunity. Explain the effects of defensive coverage on the pass or shot.
-3. Defend a live possession, observe an automatic contest or rebound, and finish the match without help.
+1. Start in the backcourt and pick a drive lane. Preview a guarded lane and compare the actual gain and cost with an open lane.
+2. Move into the frontcourt and use a pass or screen to create a shot. Explain the effects of coverage.
+3. See a made basket restart at the baseline, recover after a live turnover, and finish the match without help.
 4. Replay with a different plan and record the completion time, rule confusion, outcome explanations, and whether the player wants another match.
 
 Measure first-turn completion, match completion time, scoring and turnover rates, command use, opening-possession bias, and how often a player can explain the last outcome. Simulation can flag likely balance problems. Human playtests determine whether choices are clear and interesting.

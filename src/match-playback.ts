@@ -30,7 +30,7 @@ export async function playResolution(
     for (const marker of markers.values()) {
       marker.classList.remove('revealed', 'running', 'dribbling', 'screening', 'throwing', 'shooting', 'bracing')
     }
-    board.classList.remove('playing')
+    board.classList.remove('playing', 'dribble-active')
     ball.remove()
   }
   signal.addEventListener('abort', stop, { once: true })
@@ -89,7 +89,7 @@ export async function playResolution(
       const marker = markers.get(move.athlete)
       if (!marker) return []
       positions.set(move.athlete, move.to)
-      marker.dataset.facing = move.to.x < move.from.x ? 'left' : 'right'
+      marker.dataset.facing = project(move.to).x < project(move.from).x ? 'left' : 'right'
       marker.classList.add('running')
       const moveMarker = travel(marker, move.from, move.to, 260).finally(() => marker.classList.remove('running'))
       if (holder !== move.athlete) return [moveMarker]
@@ -105,16 +105,18 @@ export async function playResolution(
     const sprite = marker?.querySelector<HTMLElement>('.hooper')
     if (!marker) return
     marker.classList.add('dribbling')
+    board.classList.add('dribble-active')
     for (let index = 1; index < result.path.length && !signal.aborted; index++) {
       const from = result.path[index - 1]
       const to = result.path[index]
-      if (Math.abs(to.x - from.x) > .1) marker.dataset.facing = to.x < from.x ? 'left' : 'right'
+      if (Math.abs(project(to).x - project(from).x) > .002) marker.dataset.facing = project(to).x < project(from).x ? 'left' : 'right'
       const duration = Math.max(160, Math.min(380, Math.hypot(to.x - from.x, to.y - from.y) * 47))
       await Promise.all([travel(marker, from, to, duration), travel(ball, ballAt, to, duration)])
       ballAt = to
       positions.set(result.athlete, to)
     }
     marker.classList.remove('dribbling')
+    board.classList.remove('dribble-active')
     if (signal.aborted) return
     feedback.readStamina?.(result.athlete, result.stamina)
     if (!sprite || result.cause === 'clear') return
@@ -152,9 +154,25 @@ export async function playResolution(
       if (signal.aborted) break
       const cue = event.cue
       if (event.kind === 'plan') continue
-      if (cue && cue.type !== 'ball') status.textContent = event.text
+      if ((cue && cue.type !== 'ball') || event.kind === 'possession') status.textContent = event.text
+      if (board.closest('.full-court') && event.kind === 'possession') await pause(255)
       if (cue?.type === 'move') await movePlayers(cue.moves)
       if (cue?.type === 'drive') await showDrive(cue.result, event.text)
+      if (cue?.type === 'inbound') {
+        await movePlayers(cue.moves)
+        if (signal.aborted) break
+        holder = cue.holder
+        feedback.readHolder?.(holder)
+        if (cue.deadBall) {
+          ballAt = cue.from
+          Object.assign(ball.style, location(ballAt))
+          await pause(300)
+        } else {
+          Object.assign(ball.style, location(cue.from))
+          await travel(ball, cue.from, cue.to, 230)
+          ballAt = cue.to
+        }
+      }
       if (cue?.type === 'ball') {
         const hard = cue.action === 'shot' || cue.action === 'kick'
         const collision = cue.action === 'strip' || cue.action === 'carry'

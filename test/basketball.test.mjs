@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  athleteById, createMatch, finished, legalCommands, possessionTeam, PREVIOUS_RULES_VERSION, previewDrive, resolveTurn, TURN_LIMIT,
+  athleteById, createHalfCourtMatch as createMatch, finished, legalCommands, possessionTeam, PREVIOUS_RULES_VERSION, previewDrive, resolveTurn, TURN_LIMIT,
 } from '../src/basketball.ts'
 import { distance } from '../src/math.ts'
 import { planTurn } from '../src/opponent.ts'

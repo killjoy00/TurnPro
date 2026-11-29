@@ -12,7 +12,7 @@ export type Sport = typeof SPORTS[number]
 export type SeasonMode = Sport | 'both' | 'all'
 export type Score = [number, number]
 export const TURN_LIMITS: Record<Sport, number> = {
-  basketball: basketball.TURN_LIMIT, soccer: soccer.TURN_LIMIT, hockey: hockey.TURN_LIMIT, football: football.TURN_LIMIT,
+  basketball: basketball.FULL_TURN_LIMIT, soccer: soccer.TURN_LIMIT, hockey: hockey.TURN_LIMIT, football: football.TURN_LIMIT,
 }
 
 export function seasonSports(mode: SeasonMode): readonly Sport[] {
@@ -114,8 +114,8 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
-    let match = basketball.createMatch(seed, openingTeam)
-    if (options?.rulesVersion === basketball.PREVIOUS_RULES_VERSION) match.rulesVersion = basketball.PREVIOUS_RULES_VERSION
+    let match = options && options.rulesVersion < basketball.RULES_VERSION
+      ? basketball.createHalfCourtMatch(seed, openingTeam, options.rulesVersion) : basketball.createMatch(seed, openingTeam)
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
         basketballAI(match, 0, home.basketball), basketballAI(match, 1, away.basketball),

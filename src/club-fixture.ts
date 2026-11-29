@@ -42,8 +42,8 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   const { sport, seed, rival } = fixture
   const scouted = legacy ? undefined : rivalSignature(fixture)
   if (sport === 'basketball') {
-    const match = basketball.createMatch(seed)
-    if (rules === basketball.PREVIOUS_RULES_VERSION) match.rulesVersion = rules
+    const match = rules === basketball.RULES_VERSION
+      ? basketball.createMatch(seed) : basketball.createHalfCourtMatch(seed, 0, rules)
     applyLineup(lineup, sport, match, rival)
     if (scouted) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V2, defense: fixture.basketball }
@@ -158,7 +158,7 @@ export function saveClubTurn(
   if (fixture.sport === 'football' && (formation || pending.formations)) {
     next.pending.formations = [...(pending.formations ?? pending.turns.map(() => null)), formation ?? null]
   }
-  if (match.turn <= TURN_LIMITS[fixture.sport]) return next
+  if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
   if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match))
   if (fixture.sport === 'football') return settleFixture(next, match.score, match.athletes, football.clubAppearances(match as football.Match))
   return settleFixture(next, match.score, match.athletes)

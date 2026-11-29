@@ -12,16 +12,15 @@ try {
   playback.on('pageerror', error => playbackErrors.push(error.message))
   await playback.goto(game)
   const skip = playback.getByRole('button', { name: 'Skip playback' })
-  await playback.getByRole('button', { name: 'Shoot plays' }).click()
-  await playback.locator('#actions [data-kind="shoot"]').click()
+  await playback.locator('#actions [data-kind="drive"][data-target=""]').click()
   await playback.getByRole('button', { name: 'Commit turn' }).click()
   await skip.waitFor()
-  assert.match(await playback.locator('#summary').innerText(), /Comets:.*Forge:/)
   await playback.waitForFunction(() => document.querySelector('.resolved-ball')?.getAnimations().some(animation =>
     animation.effect.getKeyframes()[0].left))
   assert.match(await playback.locator('.turn-clock').innerText(), /Turn 1/i)
   await playback.waitForFunction(() => document.querySelector('.turn-clock').textContent.includes('Turn 2'))
-  assert.match(await playback.locator('.timeline').first().innerText(), /scores|misses/)
+  assert.match(await playback.locator('.timeline').first().innerText(), /Reed drives|Drive stopped/)
+  assert.match(await playback.locator('.timeline').first().innerText(), /Comets inbound to Reed/)
   await playback.getByRole('button', { name: 'Commit turn' }).click()
   await skip.click()
   await playback.waitForFunction(() => document.querySelector('.turn-clock').textContent.includes('Turn 3'))
@@ -53,29 +52,29 @@ try {
   assert.equal(await page.locator('.marker').count(), 10)
   await page.locator('#actions [data-kind="drive"][data-target=""]').focus()
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: /Okafor, 100 stamina/ }).click()
-  await page.getByRole('button', { name: 'Set screen' }).click()
+  await page.getByRole('button', { name: /Blake, 100 stamina/ }).click()
+  await page.getByRole('button', { name: /Cut to Middle lane/ }).click()
   await page.getByRole('button', { name: /Vale, 100 stamina/ }).click()
-  await page.getByRole('button', { name: /Cut to Left wing/ }).click()
+  await page.getByRole('button', { name: /Cut to Near sideline/ }).click()
   assert.match(await page.locator('#budget').innerText(), /3 \/ 3/)
   await page.getByRole('button', { name: "Remove Vale's command" }).click()
   assert.equal(await page.locator('.timeline').count(), 0)
   await page.getByRole('button', { name: 'Commit turn' }).click()
   const firstTurn = await page.locator('.timeline').innerText()
-  assert.match(firstTurn, /Okafor screens Quinn/)
+  assert.match(firstTurn, /Comets inbound to Reed/)
   assert.match(firstTurn, /Reed drives/)
   assert.match(firstTurn, /Forge:/)
   await page.getByRole('button', { name: /Reed, 86 stamina/ }).click()
-  await page.getByRole('button', { name: 'Shoot plays' }).click()
-  await page.locator('#actions [data-kind="shoot"]').click()
-  for (let remaining = 0; remaining < 11; remaining += 1) {
+  await page.getByRole('button', { name: 'Pass plays' }).click()
+  await page.locator('#actions [data-kind="pass"]').first().click()
+  for (let remaining = 0; remaining < 19; remaining += 1) {
     await page.getByRole('button', { name: 'Commit turn' }).click()
   }
   assert.match(await page.locator('.turn-clock').innerText(), /Final/i)
   assert.equal(await page.locator('#commit').isDisabled(), true)
-  assert.equal(await page.locator('.turn').count(), 12)
+  assert.equal(await page.locator('.turn').count(), 20)
   await page.getByRole('button', { name: 'New match' }).click()
-  assert.match(await page.locator('.turn-clock').innerText(), /Turn 1 \/ 12/i)
+  assert.match(await page.locator('.turn-clock').innerText(), /Turn 1 \/ 20/i)
   assert.equal(await page.locator('.turn').count(), 0)
   assert.deepEqual(errors, [])
 
@@ -137,7 +136,7 @@ try {
   assert.equal(await page.locator('.marker').count(), 10)
   assert.equal(await page.locator('.turn').count(), 0)
   await page.getByRole('button', { name: 'Commit turn' }).click()
-  assert.match(await page.locator('.turn-clock').innerText(), /Turn 2 \/ 12/i)
+  assert.match(await page.locator('.turn-clock').innerText(), /Turn 2 \/ 20/i)
   assert.deepEqual(errors, [])
 
   await page.getByRole('button', { name: 'Club season' }).click()
@@ -151,8 +150,8 @@ try {
 
   for (let fixture = 0; fixture < 6; fixture += 1) {
     await page.getByRole('button', { name: 'Play fixture' }).click()
-    const limit = fixture % 2 === 0 ? 12 : 18
-    assert.equal(await page.locator('.marker').count(), limit === 12 ? 10 : 22)
+    const limit = fixture % 2 === 0 ? 20 : 18
+    assert.equal(await page.locator('.marker').count(), limit === 20 ? 10 : 22)
     if (fixture === 1) {
       assert.match(await page.getByRole('button', { name: /Imani, \d+ stamina/ }).innerText(), /Imani/)
       const reed = await page.getByRole('button', { name: /Reed, \d+ stamina/ }).getAttribute('aria-label')
@@ -166,7 +165,7 @@ try {
         await page.reload()
         await page.getByRole('button', { name: 'Club season' }).click()
         await page.getByRole('button', { name: 'Resume fixture' }).click()
-        assert.match(await page.locator('.turn-clock').innerText(), /Turn 2 \/ 12/i)
+        assert.match(await page.locator('.turn-clock').innerText(), /Turn 2 \/ 20/i)
         assert.equal(await page.locator('.timeline').first().innerText(), first)
       }
     }
@@ -213,7 +212,7 @@ try {
   assert.match(await page.locator('.club-hero').innerText(), /Club final · Basketball/)
   await page.getByText('Around the league', { exact: true }).click()
   assert.equal(await page.locator('.other-fixtures li').count(), 6)
-  for (const limit of [12, 18]) {
+  for (const limit of [20, 18]) {
     await page.getByRole('button', { name: 'Play fixture' }).click()
     for (let turn = 1; turn <= limit; turn++) await page.getByRole('button', { name: 'Commit turn' }).click()
     await page.getByRole('button', { name: 'Back to club' }).click()
@@ -303,9 +302,9 @@ try {
   await career.reload()
   await career.getByRole('button', { name: 'Club season' }).click()
   assert.match(await career.locator('.fixture-priority').innerText(), /Vale is protected for Sat/)
-  for (const turns of [12, 18, 18]) {
+  for (const turns of [20, 18, 18]) {
     await career.getByRole('button', { name: 'Play fixture' }).click()
-    if (turns === 12) assert.doesNotMatch(await career.locator('#lineup').innerText(), /Vale/)
+    if (turns === 20) assert.doesNotMatch(await career.locator('#lineup').innerText(), /Vale/)
     for (let turn = 0; turn < turns; turn++) await career.getByRole('button', { name: 'Commit turn' }).click()
     await career.getByRole('button', { name: 'Back to club' }).click()
   }
@@ -379,15 +378,14 @@ try {
   await builds.getByRole('button', { name: 'Pass plays' }).click()
   await builds.getByRole('button', { name: /^Relay: Vale/ }).click()
   await builds.getByRole('button', { name: /Vale, 100 stamina/ }).click()
-  await builds.getByRole('button', { name: 'Shoot plays' }).click()
-  await builds.getByRole('button', { name: /^Cut and finish to Left wing/ }).click()
+  await builds.getByRole('button', { name: /^Cut to Near sideline/ }).click()
   await builds.getByRole('button', { name: 'Commit turn' }).click()
   const builtTurn = await builds.locator('.timeline').first().innerText()
-  assert.match(builtTurn, /Blake · Relay: Vale.*Vale · Cut and finish to Left wing/)
+  assert.match(builtTurn, /Blake · Relay: Vale.*Vale · Cut to Near sideline/)
   await builds.reload()
   await builds.getByRole('button', { name: 'Continue saved fixture' }).click()
   assert.equal(await builds.locator('.timeline').first().innerText(), builtTurn)
-  for (let turn = 2; turn <= 12; turn++) await builds.getByRole('button', { name: 'Commit turn' }).click()
+  for (let turn = 2; turn <= 20; turn++) await builds.getByRole('button', { name: 'Commit turn' }).click()
   await builds.getByText('Mastery milestones · 1', { exact: true }).click()
   assert.match(await builds.locator('#actions').innerText(), /Reed · Playmaker · Mastered/)
   await builds.getByRole('button', { name: 'Back to club' }).click()
@@ -497,7 +495,7 @@ try {
   const reportFile = await report
   assert.equal(reportFile.suggestedFilename(), 'turn-pro-playtest.txt')
   const contents = await readFile(await reportFile.path(), 'utf8')
-  assert.match(contents, /Basketball quick match, from turn 1, 12 committed, .*complete/)
+  assert.match(contents, /Basketball quick match, from turn 1, 20 committed, .*complete/)
   assert.match(contents, /Ice hockey practice, from turn 1, 1 committed, .*complete/)
   assert.match(contents, /American football quick match, from turn 1, 24 committed, .*complete/)
   assert.match(contents, /Automated export check/)

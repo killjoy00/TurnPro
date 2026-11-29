@@ -95,6 +95,7 @@ export type PlayCue =
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
       from: Point; to: Point; holder?: string; via?: Point }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string }
+  | { type: 'inbound'; moves: readonly ResolvedMove[]; holder: string; from: Point; to: Point; deadBall?: boolean }
 
 export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement; drive?: DriveResult } & (
   | { kind: EventKind; text: string }

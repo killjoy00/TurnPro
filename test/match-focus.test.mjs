@@ -14,7 +14,7 @@ import { creditFocus } from '../src/match-focus.ts'
 
 test('all eight match focuses identify their athlete from a resolved outcome', () => {
   const ball = basketball.createPickAndRollPractice()
-  const glass = basketball.createMatch(1, 1)
+  const glass = basketball.createHalfCourtMatch(1, 1)
   const pitch = soccer.createSwitchPractice()
   const tackle = soccer.createPressPractice()
   tackle.randomState = 0
