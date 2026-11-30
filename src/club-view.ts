@@ -220,7 +220,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       hockey: HOCKEY_STYLES[fixture.hockey], football: FOOTBALL_STYLES[fixture.football],
     }[fixture.sport]
     const scoutedSignature = club.pending
-      ? club.pending.start?.match.athletes.find(player => player.team === 1 && player.signature)?.signature
+      ? club.pending.start && ('awaySignature' in club.pending.start.match
+        ? club.pending.start.match.awaySignature
+        : club.pending.start.match.athletes.find(player => player.team === 1 && player.signature)?.signature)
       : fixture && rivalSignature(fixture)?.signature
     const startingStamina = fixture && rotation && !club.pending ? rotation.starters
       .filter((_, slot) => fixture.sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))

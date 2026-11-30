@@ -90,6 +90,8 @@ try {
       await page.locator('#match-tools summary').click()
       await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(defending.id)
       assert.equal(await page.locator(`#markers [data-athlete="${defending.id}"]`).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('#match-tools').getAttribute('open'), null)
+      await page.locator('#match-tools summary').click()
       await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(ball.id)
       assert.match(await page.locator('.surface-jersey.named').filter({ hasText: ball.name }).first().innerText(), new RegExp(ball.name))
       if (label === 'deck' && ball.name === 'Reed') {
@@ -98,6 +100,7 @@ try {
       }
       if (controller) {
         await page.bringToFront()
+        await page.locator('#match-tools summary').click()
         const picker = page.getByRole('combobox', { name: 'Find athlete' })
         await picker.focus()
         const press = button => page.evaluate(index => window.pressTestButton(index), button)
@@ -105,6 +108,18 @@ try {
         await press(13)
         await press(0)
         assert.equal(await page.locator(`#markers [data-athlete="${near.id}"]`).getAttribute('aria-pressed'), 'true')
+      }
+      if (sport === 'football') {
+        const target = page.getByRole('button', { name: 'View passes to Ito' })
+        assert.equal(await page.locator('[data-pass-target]').count(), 4)
+        await (touch ? target.tap() : target.click())
+        const calls = page.locator('#actions [data-command]')
+        assert.deepEqual(await calls.evaluateAll(buttons => buttons.map(button => [button.dataset.target, button.dataset.kind])), [
+          ['0-o-9', 'quick-pass'], ['0-o-9', 'deep-pass'], ['0-o-9', 'play-action'],
+        ])
+        await calls.last().click()
+        assert.match(await page.locator('#orders').innerText(), /Play-action to Ito/)
+        await save(page, `${label}-football-receiver`)
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width)
       await page.close()

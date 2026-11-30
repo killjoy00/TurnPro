@@ -1103,3 +1103,35 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 #team-order[aria-pressed="true"] { border-color: #9fddfa; color: #d6f2ff; background: #243f61; }
 
 .broadcast-playing #team-order { visibility: hidden; }
+
+.tactical-broadcast .court-choice.field-receiver {
+  transform: translate(30%, -108%);
+  border-radius: 6px;
+  font-size: .7rem;
+}
+.tactical-broadcast .court-choice.field-receiver[aria-pressed="true"] {
+  border-color: #ffe4a0;
+  background: #ffe4a0;
+  color: #152a37;
+}
+
+@media (max-width: 530px) {
+  .tactical-broadcast:not(.basketball) .actions { grid-template-columns: minmax(0, 1fr); }
+  .tactical-broadcast:not(.basketball) .actions > * { grid-column: 1; }
+  .tactical-broadcast:not(.basketball) .actions .options:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 125px;
+  }
+  .tactical-broadcast:not(.basketball) .actions .option {
+    min-height: 42px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tactical-broadcast:not(.basketball) .commit-area {
+    position: sticky;
+    bottom: 0;
+    align-self: end;
+    z-index: 6;
+    background: #142038;
+  }
+}

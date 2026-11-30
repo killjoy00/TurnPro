@@ -226,10 +226,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let selected = selectPlayer()
   let plan: C[] = []
   let category: string | undefined
+  let receiver: string | undefined
   let preview: C | undefined
   let basketballSurface: HTMLCanvasElement | undefined
   let basketballSurfaceSize = ''
-  const categories = ['Drive', 'Move', 'Pass', 'Shoot', 'Support', 'Defend', 'Plays', 'Routes', 'Protection', 'Coverage']
+  const categories = ['Drive', 'Move', 'Pass', 'Shoot', 'Support', 'Defend', 'Run', 'Kick', 'Routes', 'Protection', 'Coverage']
   const teams = teamNames(match)
   const restartButton = element<HTMLButtonElement>('restart')
   const turnName = sport.turnName ?? 'Turn'
@@ -475,6 +476,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     selectAthleteById(athletePicker.value)
   }, { signal })
 
+  toolsMenu.addEventListener('change', () => {
+    if (!matchTools.open) return
+    matchTools.open = false
+    matchTools.querySelector('summary')?.focus({ preventScroll: true })
+  }, { signal })
+
   function renderBoard() {
     if (playback) return
     const broadcast = broadcastView()
@@ -552,10 +559,21 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       return { tag, position, named }
     }).filter(mark => mark !== undefined)
     if (broadcast) placeJerseyTags(marks, arena.clientWidth, arena.clientHeight)
+    const receivers = sport.id === 'football' && !steps.length
+      ? [...new Set(availableCommands().flatMap(order => typeof order.target === 'string' ? [order.target] : []))]
+      : []
+    for (const id of receivers) {
+      const player = findAthlete(match.athletes, id)
+      const position = project(player.position)
+      markers.insertAdjacentHTML('beforeend', `<button class="court-choice field-receiver" type="button"
+        data-pass-target="${id}" aria-pressed="${receiver === id}" aria-label="View passes to ${player.name}"
+        title="View passes to ${player.name}" style="left:${position.x * 100}%;top:${position.y * 100}%">${player.number}</button>`)
+    }
     if (!steps.length && match.turn <= endTurn() && (hoops || category && category !== 'All')) {
       const options = visibleCommands()
       const used: Point[] = []
       markers.insertAdjacentHTML('beforeend', options.map((order, index) => {
+        if (receivers.length && typeof order.target === 'string') return ''
         const lane = order.kind === 'drive' && order.target
         const pass = order.kind === 'pass' || order.kind === 'lead'
         const shot = order.kind === 'shoot'
@@ -613,7 +631,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       all.some(command => sport.category!(command) === group))
     const activeCategory = all.some(command => sport.category!(command) === category) ? category : automatic
     if (!hoops && !activeCategory) return all
-    return all.filter(command => sport.category!(command) === activeCategory)
+    return all.filter(command => sport.category!(command) === activeCategory
+      && (!receiver || activeCategory !== 'Pass' || command.target === receiver))
   }
 
   function renderPlan() {
@@ -670,13 +689,17 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (!hoops && groups.length > 1) groups.unshift('All')
     const active = plan.find(command => command.athlete === athlete.id)
     const endOfBudget = plan.length >= sport.limit(match) && !active
+    const receiverName = receiver && findAthlete(match.athletes, receiver).name
     const instruction = athlete.team !== 0 ? 'Select a Comets athlete to give an order.'
       : endOfBudget ? 'Remove an order or select a teammate with a queued command.'
       : commands.length === 0 ? sport.noOrders(athlete)
       : active ? fullCourt() ? 'Order queued. Resolve to play it, or choose another.' : 'Order queued. Commit to play it, or choose another.'
       : fullCourt() ? 'Queue an action here or pick a target on court.'
         : hoops ? 'Choose an order or a target on court. Commit plays the turn.'
-        : 'Choose an order. Uncommanded teammates follow their assignments.'
+        : receiverName ? `Choose a pass to ${receiverName}, or select another receiver on the field.`
+          : sport.id === 'football' && availableCommands().some(command => typeof command.target === 'string')
+            ? 'Choose a play here or select a receiver on the field.'
+            : 'Choose an order. Uncommanded teammates follow their assignments.'
 
     actions.innerHTML = `<div class="athlete-header">
       <canvas class="hooper-portrait" aria-hidden="true"></canvas><b>${athlete.name}</b><small>${athlete.role}</small><span class="stamina-value">STA ${athlete.stamina}</span>${broadcastView()
@@ -716,7 +739,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   function selectAthleteById(id: string) {
     selected = id
-    if (hoops) category = undefined
+    if (hoops || receiver) category = undefined
+    receiver = undefined
     preview = undefined
     renderBoard()
     renderPlan()
@@ -732,7 +756,19 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   markers.addEventListener('click', event => {
     const target = (event.target as Element).closest<HTMLButtonElement>('[data-command]')
     const tag = (event.target as Element).closest<HTMLElement>('[data-tag-for]')
-    if (target) queue(target)
+    const passTarget = (event.target as Element).closest<HTMLButtonElement>('[data-pass-target]')?.dataset.passTarget
+    if (passTarget) {
+      category = 'Pass'
+      receiver = receiver === passTarget ? undefined : passTarget
+      preview = undefined
+      renderBoard()
+      renderPlan()
+      if (receiver) {
+        const call = actions.querySelector<HTMLButtonElement>('[data-command]')
+        call?.focus({ preventScroll: true })
+        call?.scrollIntoView({ block: 'nearest' })
+      } else markers.querySelector<HTMLButtonElement>(`[data-pass-target="${passTarget}"]`)?.focus({ preventScroll: true })
+    } else if (target) queue(target)
     else if (tag?.dataset.tagFor) {
       selectAthleteById(tag.dataset.tagFor)
       markers.querySelector<HTMLButtonElement>(`[data-athlete="${selected}"]`)?.focus({ preventScroll: true })
@@ -749,6 +785,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const group = target.closest<HTMLButtonElement>('button[data-category]')
     if (group) {
       category = group.dataset.category
+      receiver = undefined
       preview = undefined
       renderBoard()
       renderPlan()
@@ -829,6 +866,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const button = (event.target as Element).closest<HTMLButtonElement>('button[data-remove]')
     if (!button?.dataset.remove) return
     selected = button.dataset.remove
+    receiver = undefined
     plan = plan.filter(command => command.athlete !== selected)
     renderBoard()
     renderPlan()
@@ -950,6 +988,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     plan = []
     selected = selectPlayer()
     category = undefined
+    receiver = undefined
     preview = undefined
     render()
     recordTurn(turn, resolution.events)
@@ -980,6 +1019,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     clearImpact()
     steps = practiceSteps
     category = undefined
+    receiver = undefined
     preview = undefined
     coached = false
     guidedMatch = false
@@ -1043,10 +1083,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (!broadcastView() || playback) return
     const current = document.activeElement as HTMLButtonElement | null
     const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
-    const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
-    const value = current?.dataset[key]
+    const key = current?.hasAttribute('data-pass-target') ? 'data-pass-target'
+      : current?.hasAttribute('data-athlete') ? 'data-athlete' : 'data-command'
+    const value = current?.getAttribute(key)
+
     renderBoard()
-    if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
+    if (board && value != null) board.querySelector<HTMLElement>(`[${key}="${value}"]`)?.focus({ preventScroll: true })
   })
   resize.observe(arena)
   signal.addEventListener('abort', () => resize.disconnect(), { once: true })

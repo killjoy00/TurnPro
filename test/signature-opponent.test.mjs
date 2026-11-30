@@ -5,7 +5,7 @@ import * as soccer from '../src/soccer.ts'
 import { clubAthlete, createClub, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, upgradeClubFixture } from '../src/club-fixture.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2 } from '../src/opponent.ts'
-import { planTurn as soccerAI, planTurnV1 as soccerV1 } from '../src/soccer-opponent.ts'
+import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2 } from '../src/soccer-opponent.ts'
 
 const sports = [
   {
@@ -87,15 +87,14 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? 3 : 2)
+    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? 3 : 4)
     const earlierSave = openClubFixture(readClub(JSON.stringify(old)))
     assert.deepEqual(earlierSave.opponent(earlierSave.match, 0), earlier(earlierSave.match, 0, earlierSave.defense))
-    if (name === 'basketball') {
-      const previous = structuredClone(active)
-      previous.pending.start.opponentPolicy = 2
-      const saved = openClubFixture(readClub(JSON.stringify(previous)))
-      assert.deepEqual(saved.opponent(saved.match, 1), basketballV2(saved.match, 1, saved.defense))
-    }
+    const previous = structuredClone(active)
+    previous.pending.start.opponentPolicy = 2
+    const saved = openClubFixture(readClub(JSON.stringify(previous)))
+    const planV2 = name === 'basketball' ? basketballV2 : soccerV2
+    assert.deepEqual(saved.opponent(saved.match, 1), planV2(saved.match, 1, saved.defense))
     const modern = openClubFixture(readClub(JSON.stringify(active)))
     assert.deepEqual(modern.opponent(modern.match, 0), plan(modern.match, 0, modern.defense))
     delete old.pending.start

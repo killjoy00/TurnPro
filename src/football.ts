@@ -2,7 +2,7 @@ import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { contactBonus, fatiguePenalty, quickStep, recoveryBonus } from './athletics.ts'
 import { clamp, seededRandom, type Point } from './math.ts'
 import {
-  COMMAND_LIMIT, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
+  COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
   type Appearance, type AthleteBuild, type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type Team, type TurnEvent,
 } from './match.ts'
 
@@ -21,6 +21,9 @@ export type Formation = keyof typeof FORMATIONS
 export function isFormation(value: unknown): value is Formation {
   return typeof value === 'string' && Object.hasOwn(FORMATIONS, value)
 }
+
+export const RIVAL_SIGNATURE_SLOTS = { 'hot-read': 0, comeback: 7, 'chip-release': 10 } as const
+export type RivalSignature = keyof typeof RIVAL_SIGNATURE_SLOTS
 
 const RECEIVERS = [7, 8, 9, 10]
 const OFFENSE = [
@@ -57,6 +60,7 @@ export interface Match extends MatchSnapshot {
   sticks: number
   down: number
   formation?: Formation
+  awaySignature?: RivalSignature
   athletes: Player[]
   energy: [{ o: number[]; d: number[] }, { o: number[]; d: number[] }]
   club?: { lineup: readonly AthleteBuild[]; orders: number[] }
@@ -64,10 +68,10 @@ export interface Match extends MatchSnapshot {
 
 export type Play =
   | { athlete: string; kind: 'inside' | 'sweep-left' | 'sweep-right' | 'punt' | 'field-goal' }
-  | { athlete: string; kind: 'quick-pass' | 'deep-pass' | 'play-action'; target: string }
+  | { athlete: string; kind: 'quick-pass' | 'deep-pass' | 'play-action' | 'hot-read'; target: string }
 export type Support = {
   athlete: string
-  kind: 'slant' | 'go' | 'run-block' | 'protect' | 'chip-release' | 'blitz' | 'fill' | 'cover-short' | 'cover-deep' | 'rush-kick'
+  kind: 'slant' | 'go' | 'comeback' | 'run-block' | 'protect' | 'chip-release' | 'blitz' | 'fill' | 'cover-short' | 'cover-deep' | 'rush-kick'
 }
 export type Command = Play | Support
 
@@ -77,6 +81,8 @@ export const ACTIONS = {
   'sweep-right': { label: 'Sweep right', stamina: 4 },
   'quick-pass': { label: 'Quick pass to', stamina: 6 },
   'deep-pass': { label: 'Deep pass to', stamina: 9 },
+  'hot-read': { label: 'Hot read to', stamina: 7 },
+  comeback: { label: 'Run a comeback', stamina: 11 },
   'play-action': { label: 'Play-action to', stamina: 10 },
   punt: { label: 'Punt', stamina: 1 },
   'field-goal': { label: 'Attempt field goal', stamina: 1 },
@@ -124,10 +130,12 @@ export function downLabel(match: Match): string {
 function align(match: Match) {
   match.athletes = ([0, 1] as const).flatMap(team => {
     const unit = team === match.offense ? 'o' : 'd'
+    const signature = team === 1 && unit === 'o' ? match.awaySignature : undefined
     return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset, lane], slot) => ({
       id: `${team}-${unit}-${slot}`, team, number, role, slot, name: team === 0 ? home : away,
       position: orient(match, clamp(match.yard + offset, -8, 108), unit === 'o' ? formationLane(match, lane) : lane),
-      ...(team === 0 ? match.club?.lineup[unit === 'o' ? slot : DEFENSE_LINEUP[slot]] : undefined),
+      ...(team === 0 ? match.club?.lineup[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
+        : signature && RIVAL_SIGNATURE_SLOTS[signature] === slot ? { signature } : undefined),
       stamina: team === 0 && match.club ? match.energy[0].o[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : match.energy[team][unit][slot],
     }))
@@ -157,11 +165,12 @@ function startDrive(match: Match, team: Team, yard: number) {
   match.sticks = Math.min(100, match.yard + 10)
 }
 
-export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[]): Match {
+export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature): Match {
   const unit = () => Array<number>(11).fill(100)
   const match: Match = {
     rulesVersion: RULES_VERSION, randomState: seed >>> 0, seed: seed >>> 0, turn: 1,
     score: [0, 0], teams: ['Comets', 'Sentinels'], openingTeam, holder: '', athletes: [],
+    ...(awaySignature ? { awaySignature } : {}),
     offense: openingTeam, yard: 25, sticks: 35, down: 1,
     energy: [{ o: unit(), d: unit() }, { o: unit(), d: unit() }],
   }
@@ -210,11 +219,13 @@ export function legalCommands(match: Match, id: string): Command[] {
         const target = `${player.team}-o-${slot}`
         options.push({ athlete: id, kind: 'quick-pass', target }, { athlete: id, kind: 'deep-pass', target },
           { athlete: id, kind: 'play-action', target })
+        if (player.signature === 'hot-read') options.push({ athlete: id, kind: 'hot-read', target })
       }
     } else if (player.slot <= 6) {
       options = [{ athlete: id, kind: 'run-block' }, { athlete: id, kind: 'protect' }]
     } else {
       options = [{ athlete: id, kind: 'slant' }, { athlete: id, kind: 'go' }]
+      if (player.signature === 'comeback') options.push({ athlete: id, kind: 'comeback' })
       if (player.slot === 10 && player.signature === 'chip-release') options.push({ athlete: id, kind: 'chip-release' })
     }
   } else if (player.slot < 7) {
@@ -252,7 +263,9 @@ function laneFor(kind: Play['kind']): number {
 }
 
 function routeReach(kind: Play['kind'], route: Command['kind'] | undefined, receiver: Player): number {
-  const base = route === 'chip-release' ? 5 : kind === 'deep-pass' ? (route === 'go' ? 29 : route === 'slant' ? 19 : 22)
+  const base = kind === 'hot-read' ? (route === 'slant' ? 7 : 5)
+    : route === 'comeback' ? (kind === 'deep-pass' ? 15 : kind === 'play-action' ? 12 : 9)
+      : route === 'chip-release' ? 5 : kind === 'deep-pass' ? (route === 'go' ? 29 : route === 'slant' ? 19 : 22)
     : kind === 'play-action' ? (route === 'slant' ? 17 : route === 'go' ? 11 : 13)
       : (route === 'slant' ? 11 : route === 'go' ? 6 : 8)
   return base + (receiver.athletics?.speed ?? 0) + (quickStep(receiver, Boolean(route)) ? 2 : 0)
@@ -271,6 +284,8 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
       return orient(match, Math.min(103, match.yard + 8), laneFor(order.kind))
     case 'chip-release':
       return orient(match, Math.min(104, match.yard + routeReach('quick-pass', order.kind, player)), formationLane(match, OFFENSE[player.slot][5]))
+    case 'comeback':
+      return orient(match, Math.min(104, match.yard + routeReach('deep-pass', order.kind, player)), formationLane(match, OFFENSE[player.slot][5]))
     case 'slant': case 'go':
       return orient(match, Math.min(104, match.yard + routeReach(order.kind === 'go' ? 'deep-pass' : 'quick-pass', order.kind, player)),
         order.kind === 'slant' ? (formationLane(match, OFFENSE[player.slot][5]) + 27) / 2 : formationLane(match, OFFENSE[player.slot][5]))
@@ -295,28 +310,32 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
     const route = offense.find(order => order.athlete === play.target)?.kind
     const deep = play.kind === 'deep-pass'
     const fake = play.kind === 'play-action'
+    const hot = play.kind === 'hot-read'
+    const comeback = route === 'comeback' && (deep || fake)
     const runFits = fake ? count(defense, 'fill') : 0
     const deception = Math.min(runFits, 2) * 8
       + (runFits > 0 && count(offense, 'run-block') > 0 ? 5 : 0)
     const lane = formationLane(match, OFFENSE[receiver.slot][5])
     const outlet = route === 'chip-release'
-    const coverage = defense.filter(order => order.kind === (!outlet && (deep || fake) ? 'cover-deep' : 'cover-short')).reduce((sum, order) => {
+    const coverage = defense.filter(order => order.kind === (!outlet && !comeback && (deep || fake) ? 'cover-deep' : 'cover-short')).reduce((sum, order) => {
       const defender = findAthlete(match.athletes, order.athlete)
       const technique = defender.technique === 'read-play' ? 0.4 : 0
       return sum + (Math.abs(DEFENSE[defender.slot][5] - lane) <= 17 ? 1 : 0.5) + (defender.defense ?? 0) * 0.1 + technique
     }, 0)
-    const pressure = Math.max(0, rush + (deep || fake ? 1 : 0) - blocks - chips * 0.6)
-    const fit = deep ? route === 'go' : route === 'slant' || (!fake && outlet)
+    const pressure = Math.max(0, rush + (deep || fake ? 1 : 0) - blocks - chips * 0.6 - (hot ? 1.5 : 0))
+    const fit = comeback || (deep ? route === 'go' : route === 'slant' || (!fake && outlet))
     const fatigue = Math.max(fatiguePenalty(receiver, 70, 0.32), fatiguePenalty(passer, 70, 0.32))
     const talent = ((passer.passing ?? 7) - 7) * 2 + ((passer.awareness ?? 7) - 7) * 1.7 + ((receiver.finishing ?? 7) - 7) * 1.5
+    const quickTempo = !deep && !fake && coverage === 0 && passer.technique === 'tempo-control'
+    const underneathWindow = comeback ? Math.min(2, count(defense, 'cover-deep')) * 6 : 0
     const matchup = (coverage > 0 && passer.technique === 'thread-pass' ? 7 : 0)
-      + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0)
+      + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0)
     return {
-      chance: Math.round(clamp((deep ? 56 : fake ? 61 : 74) + (fit ? 13 : 0) + deception - pressure * 9 - coverage * 12 - fatigue + talent + matchup
+      chance: Math.round(clamp((deep ? 56 : fake ? 61 : hot ? 67 : 74) + (fit ? 13 : 0) + deception + underneathWindow - pressure * 9 - coverage * 12 - fatigue + talent + matchup
         + FORMATIONS[match.formation ?? 'balanced'].pass, 20, 94)),
-      yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
-      pick: clamp((deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
-      factors: [fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
+      tempo: quickTempo, yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
+      pick: clamp((comeback ? 9 : deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
+      factors: [hot && rush ? 'hot read beats the rush' : '', comeback ? 'receiver breaks back underneath' : '', fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
         runFits ? `run fake draws ${runFits} ${runFits === 1 ? 'defender' : 'defenders'}` : '', rush ? `${rush} ${rush === 1 ? 'blitzer' : 'blitzers'}` : '', coverage ? 'defender coverage' : '', fatigue > 0 ? 'fatigue' : ''].filter(Boolean),
     }
   }
@@ -439,6 +458,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const factors = match.rulesVersion !== PREVIOUS_RULES_VERSION && estimate.factors.length
       ? ` · ${estimate.factors.join(', ')}` : ''
     const completion = `${estimate.chance}% catch chance${factors}`
+    if (play.kind === 'hot-read' && plans[defending].some(order => order.kind === 'blitz')) {
+      events.push({ kind: 'ball', text: `${quarterback.name} turns immediately to ${receiver.name} on the hot read.`,
+        ability: { signature: 'hot-read', athlete: quarterback.id } })
+    }
+    if ((play.kind === 'deep-pass' || play.kind === 'play-action')
+      && orders.get(receiver.id)?.kind === 'comeback') {
+      events.push({ kind: 'movement', text: `${receiver.name} breaks back toward the throw.`,
+        ability: { signature: 'comeback', athlete: receiver.id } })
+    }
     if (play.kind === 'play-action') emit('ball', `${quarterback.name} fakes the handoff and looks for ${receiver.name} behind the run defense.`)
     if (roll() < estimate.sack) {
       const yards = 4 + Math.floor(roll() * 0.05)
@@ -450,6 +478,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           receive: { athlete: quarterback.id, from: quarterback.position, to: at(-yards) } })
       advance(-yards)
     } else if (roll() < estimate.chance) {
+      if ('tempo' in estimate && estimate.tempo) {
+        const energy = next.energy[attack].o
+        energy[0] = Math.min(100, energy[0] + TEMPO_CONTROL_REFUND)
+      }
       const yards = Math.min(100 - match.yard, Math.max(1, estimate.yards + Math.floor(roll() * 0.07) - 3))
       const spot = match.yard + yards
       emit('ball', `${quarterback.name} finds ${receiver.name} for ${yards} yards (${completion}).`,

@@ -6,8 +6,9 @@ import type { FocusAchievement } from './match-focus.ts'
 export type Team = 0 | 1
 export const TEAMS = ['Comets', 'Forge'] as const
 export const COMMAND_LIMIT = 3
+export const TEMPO_CONTROL_REFUND = 3
 
-export type Technique = 'thread-pass' | 'read-play' | 'clean-look' | 'second-wind' | 'quick-step' | 'anchor'
+export type Technique = 'thread-pass' | 'read-play' | 'clean-look' | 'second-wind' | 'quick-step' | 'anchor' | 'tempo-control'
 
 export interface BaseAssignment {
   label: string
@@ -101,7 +102,12 @@ export type PlayCue =
   | { type: 'formation'; athletes: readonly AthleteSnapshot[]; holder: string; reason: 'next-snap' | 'halftime' | 'final' }
   | { type: 'inbound'; moves: readonly ResolvedMove[]; holder: string; from: Point; to: Point; deadBall?: boolean }
 
-export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement; drive?: DriveResult } & (
+export type TurnEvent = {
+  cue?: PlayCue
+  achievement?: FocusAchievement
+  drive?: DriveResult
+  ability?: { signature: Signature; athlete: string }
+} & (
   | { kind: Exclude<EventKind, 'score'>; text: string }
   | { kind: 'score'; text: string; team: Team; points: number }
   | { kind: 'rebound'; text: string; offensive: boolean }

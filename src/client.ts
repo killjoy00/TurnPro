@@ -238,7 +238,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     stamina: order => hockey.ACTIONS[order.kind].stamina,
     category(order) {
       if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point') return 'Shoot'
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
       if (order.kind === 'skate' || order.kind === 'carry') return 'Move'
       return order.kind === 'guard' || order.kind === 'forecheck' ? 'Defend' : 'Support'
     },
@@ -250,10 +250,11 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         const receiver = hockey.athleteById(match, order.target)
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
       }
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point') {
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
         const shot = hockey.previewShot(match, order, plan)
-        if (order.kind === 'one-timer' && !shot.receivingPass) return 'Needs a pass · '
-        return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${order.kind === 'one-timer' ? ' if received' : ' now'} · `
+        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip'
+        if (reception && !shot.receivingPass) return 'Needs a pass · '
+        return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${reception ? ' if received' : ' now'} · `
       }
       return ''
     },
@@ -318,17 +319,19 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     label: football.commandLabel,
     stamina: order => football.ACTIONS[order.kind].stamina,
     category(order) {
-      if (['slant', 'go'].includes(order.kind)) return 'Routes'
+      if (['slant', 'go', 'comeback'].includes(order.kind)) return 'Routes'
       if (['protect', 'run-block', 'chip-release'].includes(order.kind)) return 'Protection'
       if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
-      return 'Plays'
+      if ('target' in order) return 'Pass'
+      return order.kind === 'punt' || order.kind === 'field-goal' ? 'Kick' : 'Run'
     },
     preview(match, order, plan) {
+      if (order.kind === 'comeback') return 'Cuts back underneath a deep shell · '
       if (order.kind === 'chip-release') return 'Partial protection and a short outlet · '
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
-          : `${order.kind === 'play-action' ? 'Targets run fits · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd · `
+          : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd · `
       }
       if (order.kind === 'inside' || order.kind === 'sweep-left' || order.kind === 'sweep-right') {
         return `~${football.playEstimate(match, order, plan).yards} yd base · `

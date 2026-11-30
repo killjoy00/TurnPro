@@ -152,7 +152,7 @@ function attackWithSignatures(match: Match, holder: Footballer, squad: Footballe
   return baseline
 }
 
-export function planTurn(match: Match, team: Team): Command[] {
+export function planTurnV2(match: Match, team: Team): Command[] {
   const baseline = planTurnV1(match, team)
   if (match.turn > TURN_LIMIT || match.rulesVersion === PREVIOUS_RULES_VERSION
     || !match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')) return baseline
@@ -185,4 +185,39 @@ export function planTurn(match: Match, team: Team): Command[] {
     }
   }
   return plan
+}
+
+export function planTurn(match: Match, team: Team): Command[] {
+  const baseline = planTurnV2(match, team)
+  if (match.rulesVersion === PREVIOUS_RULES_VERSION || match.turn > TURN_LIMIT) return baseline
+  const holder = findAthlete(match.athletes, match.holder)
+  const primary = baseline.find(order => order.athlete === holder.id)
+  if (holder.team !== team || primary?.kind === 'shoot'
+    || baseline.some(order => order.kind === 'relay' || order.kind === 'cut-and-finish')) return baseline
+
+  const opposition = match.athletes.filter(player => player.team !== team && player.slot !== 0)
+  const readers = laneReaders(opposition, player => baseAssignment(match, player.id).target)
+  const nearest = (point: Footballer['position']) => Math.min(14, ...opposition.map(player => distance(point, player.position)))
+  if (nearest(holder.position) > 10) return baseline
+  const forward = direction(match, team)
+  const ranges = (point: Footballer['position']) => forward * (point.x - holder.position.x)
+  const score = (chance: number, to: Footballer['position']) => chance * 0.75 + ranges(to) + nearest(to) * 2
+  const old = primary && isPass(primary) ? previewPass(match, primary, baseline) : undefined
+  const threshold = old ? score(old.chance, old.destination) + 6 : 67
+  const alternatives = legalCommands(match, holder.id).filter(order => order.kind === 'switch-field' || order.kind === 'through')
+    .flatMap(order => {
+      const support = legalCommands(match, order.target).filter(option => order.kind === 'switch-field'
+        ? option.kind === 'show-wide' : option.kind === 'run')
+      return [[], ...support.map(option => [option])].map(setup => {
+        const preview = previewPass(match, order, setup)
+        return { order, setup, preview, value: score(preview.chance, preview.destination) - setup.length * 2 }
+      })
+    }).filter(({ order, preview }) => !preview.offside && preview.chance >= 66
+      && (order.kind === 'switch-field' || !threatensLane(readers, holder.position, preview.destination))
+      && nearest(preview.destination) >= 8 && ranges(preview.destination) >= (order.kind === 'switch-field' ? -5 : 5))
+    .sort((a, b) => b.value - a.value)
+  const better = alternatives[0]
+  if (!better || better.value < threshold) return baseline
+  return [better.order, ...better.setup, ...baseline.filter(order => order.athlete !== holder.id && order.athlete !== better.order.target)]
+    .slice(0, match.commandLimit)
 }
