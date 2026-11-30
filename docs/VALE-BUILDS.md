@@ -2,7 +2,11 @@
 
 Basketball and soccer now have a signature-aware AI policy. On offense it can feed a finisher directly, route a pass through a Playmaker relay, or choose a safer delivery against a lane reader. On defense it can leave its own lane reader free to react and use a spare defender to deny the pass or hold the defensive line. The planner uses public match state and estimates. New club fixtures scout the Breakers’ Cut and finish and the Rovers’ Jump the lane. Earlier saved fixtures keep their recorded opponent policy.
 
-## Build investment
+## Historical half-court comparison
+
+The basketball figures in this section describe the archived half-court policy and rules.
+
+### Build investment
 
 | Investment | Transition Finisher | Two-way Defender |
 | --- | --- | --- |
@@ -14,9 +18,9 @@ Basketball and soccer now have a signature-aware AI policy. On offense it can fe
 
 Reed has the same One-touch relay loadout in both clubs. Each row below compares two full matches at each of 240 matched seeds, for 4,320 matches across nine scenarios. Both builds used the signature-aware planner against the same opponent policy in each pair. The pass-first basketball rival prefers a pass and immediate catch-and-shoot under pressure. The other rivals use their named style and either the earlier or signature-aware policy. The seed bands and scripted teams model specific matchups. Human playtests are listed in issue #13.
 
-Run `npm run simulate:vale` to reproduce the full JSON, including losses, points or goals, shot counts and mean shot probability, turnovers, signature activations, turns left unassigned, passive use, and remaining stamina. The win-rate intervals are approximate 95% paired intervals over the seeded samples for each scenario.
+The historical run recorded losses, points or goals, shot counts and mean shot probability, turnovers, signature activations, turns left unassigned, passive use, and remaining stamina. The win-rate intervals are approximate 95% paired intervals over the seeded samples for each scenario.
 
-## Results
+### Historical results
 
 | Sport and matchup | Finisher wins | Defender wins | Finisher win-rate lead, points (95% interval) | Finisher first-time shots | Defender lane reads (with turnover) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -37,3 +41,18 @@ In soccer, moving Vale in from the wing gave the reaction more opportunities aga
 The results support distinct play patterns and show where the Defender pays off. The basketball scoring gap and the value of rerouted soccer possessions need further testing before adding advanced mastery bonuses.
 
 Related coverage and remaining work are tracked in [issue #13](https://github.com/killjoy00/TurnPro/issues/13).
+
+## Current 20-turn basketball recheck
+
+The full-court planner now evaluates direct and relay cuts, leaves a lane reader free for a reachable pass, and looks for alternate deliveries around an opposing reader. Switch, help, and stay can be chosen explicitly. New full-court fixtures store opponent policy 3. Earlier fixtures keep the policy they started with.
+
+Run `npm run simulate:vale` for the current report. It compares three Vale builds at the same 240 seeds per matchup. Playmaker Vale has One-touch relay, Thread the pass, one passing drill and one Composure session. That lineup gives a teammate Cut and finish. The other lineups give Reed One-touch relay. Four full-court basketball scenarios account for 2,880 matches. The five soccer scenarios account for 3,600 more.
+
+| Full-court matchup | Finisher wins | Defender wins | Playmaker wins | Finisher cut shots | Defender lane reads | Playmaker relay-to-cut shots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Earlier full-court policy, switch setting | 160 | 123 | 143 | 321 | 14 | 101 |
+| New policy, switch defense | 152 | 108 | 116 | 296 | 0 | 37 |
+| New policy, pass denial | 147 | 127 | 144 | 194 | 10 | 38 |
+| Pass-first rival, Vale at small forward | 169 | 152 | 171 | 243 | 126 | 39 |
+
+Finisher won the most against the new switch defense. Playmaker came within three wins against pass denial and led by two wins against the pass-first rival. Defender's lane reaction was most active at small forward against the scripted passing opponent. These results measure the listed matchups and loadouts. Human playtests and hockey and football AI parity are tracked in issue #13.

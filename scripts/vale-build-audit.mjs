@@ -1,6 +1,6 @@
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
-import { planTurn as basketballAI, planTurnV1 as basketballV1 } from '../src/opponent.ts'
+import { planTurn as basketballAI, planTurnV2 as basketballV2 } from '../src/opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1 } from '../src/soccer-opponent.ts'
 import { clubAthlete, createClub, readClub, setStarter } from '../src/club.ts'
 import { beginClubFixture } from '../src/club-fixture.ts'
@@ -12,6 +12,7 @@ if (!Number.isSafeInteger(pairs) || pairs < 1) throw new Error('Supply a positiv
 const builds = {
   Finisher: { signature: 'cut-and-finish', passive: 'quick-step', skill: 'finishing', trait: 'speed' },
   Defender: { signature: 'jump-lane', passive: 'second-wind', skill: 'defense', trait: 'endurance' },
+  Playmaker: { signature: 'relay', passive: 'thread-pass', skill: 'passing', trait: 'composure' },
 }
 
 function clubMatch(sport, build, seed, role) {
@@ -27,16 +28,25 @@ function clubMatch(sport, build, seed, role) {
   vale.technical[sport][skill] = 1
   vale.athletics[trait] = 1
   vale.equipped[sport] = passive
-  const reed = clubAthlete(club, 'reed')
-  reed.xp[sport] = 3
-  reed.mastery.Playmaker = 3
-  reed.learned[sport] = ['relay']
-  reed.signature[sport] = 'relay'
+  if (build === 'Playmaker') {
+    const finisher = clubAthlete(club, sport === 'basketball' ? 'diaz' : role === 8 ? 'adeyemi' : 'ito')
+    finisher.specialty = 'Finisher'
+    finisher.xp[sport] = 3
+    finisher.mastery.Finisher = 3
+    finisher.learned[sport] = ['cut-and-finish']
+    finisher.signature[sport] = 'cut-and-finish'
+  } else {
+    const reed = clubAthlete(club, 'reed')
+    reed.xp[sport] = 3
+    reed.mastery.Playmaker = 3
+    reed.learned[sport] = ['relay']
+    reed.signature[sport] = 'relay'
+  }
   return beginClubFixture(readClub(JSON.stringify(club))).pending.start.match
 }
 
 function distributionPlan(match, team, style) {
-  const baseline = basketballV1(match, team, style)
+  const baseline = basketballV2(match, team, style)
   const holder = basketball.athleteById(match, match.holder)
   if (holder.team !== team || basketball.shotEstimate(match, holder).chance >= 65) return baseline
   const passes = basketball.legalCommands(match, holder.id).filter(order => order.kind === 'pass')
@@ -54,13 +64,13 @@ function play(sport, build, seed, scenario) {
   const engine = isCourt ? basketball : soccer
   const homePolicy = isCourt ? basketballAI : soccerAI
   const awayPolicy = scenario.distribution ? distributionPlan : isCourt
-    ? (scenario.adaptive ? basketballAI : basketballV1) : (scenario.adaptive ? soccerAI : soccerV1)
+    ? (scenario.adaptive ? basketballAI : basketballV2) : (scenario.adaptive ? soccerAI : soccerV1)
   let match = clubMatch(sport, build, seed, scenario.role)
   if (!isCourt) match.shapes[1] = scenario.style
   const id = `0-${scenario.role}`
   const stats = { win: 0, draw: 0, for: 0, against: 0, shots: 0, chance: 0, turnovers: 0,
     valeCuts: 0, valeFinishes: 0, valeLaneReads: 0, valeTurnoversForced: 0, valeUnassigned: 0,
-    valeRecovered: 0, secondWindStamina: 0, quickStepOrders: 0, valeEndStamina: 0, relayFinishes: 0 }
+    valeRecovered: 0, secondWindStamina: 0, quickStepOrders: 0, valeEndStamina: 0, relayFinishes: 0, valeRelays: 0, valeRelayShots: 0 }
   while (!engine.finished(match)) {
     const home = homePolicy(match, 0)
     const away = awayPolicy(match, 1, scenario.style)
@@ -86,6 +96,10 @@ function play(sport, build, seed, scenario) {
     }
     if (finish) stats.valeFinishes++
     if (finish && texts.some(text => text.startsWith('Reed relays the ball'))) stats.relayFinishes++
+    if (texts.some(text => /^Vale relays/.test(text))) {
+      stats.valeRelays++
+      if (texts.some(text => /cuts.*shoots/.test(text))) stats.valeRelayShots++
+    }
     if (read) stats.valeLaneReads++
     if (read && turnover) stats.valeTurnoversForced++
     if (!order) {
@@ -113,6 +127,7 @@ function summarize(matches) {
     valeCuts: sums.valeCuts, valeFinishes: sums.valeFinishes, valeLaneReads: sums.valeLaneReads,
     valeReadThenTurnover: sums.valeTurnoversForced, relayFinishes: sums.relayFinishes, valeUnassigned: sums.valeUnassigned,
     valeRecoveredPerUnassigned: rounded(sums.valeRecovered / Math.max(1, sums.valeUnassigned)),
+    valeRelays: sums.valeRelays, valeRelayShots: sums.valeRelayShots,
     valeEndStamina: rounded(sums.valeEndStamina / matches.length),
     quickStepOnCutOrders: sums.quickStepOrders, extraStaminaFromSecondWind: sums.secondWindStamina,
   }
@@ -146,12 +161,14 @@ const scenarios = {
 const report = Object.entries(scenarios).flatMap(([sport, scripts]) => scripts.map(scenario => {
   const finisher = []
   const defender = []
+  const playmaker = []
   for (let index = 0; index < pairs; index++) {
     const seed = index * 65537
     finisher.push(play(sport, 'Finisher', seed, scenario))
     defender.push(play(sport, 'Defender', seed, scenario))
+    playmaker.push(play(sport, 'Playmaker', seed, scenario))
   }
-  return { sport, scenario: scenario.label, pairs, finisher: summarize(finisher), defender: summarize(defender),
+  return { sport, scenario: scenario.label, pairs, finisher: summarize(finisher), defender: summarize(defender), playmaker: summarize(playmaker),
     pairedFinisherWinRateDifference: winDifference(finisher, defender) }
 }))
 

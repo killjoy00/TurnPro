@@ -312,7 +312,7 @@ export async function playResolution(
           Object.assign(ball.style, location(cue.from))
           await inPose(cue.holder, 'catch', () => travel(ball, cue.from, cue.to, 260),
             athleteDirection(project(cue.to), project(cue.from)))
-          if (broadcast) await courtSignal(cue.to, 'restart')
+          if (broadcast) await courtSignal(cue.to, 'restart', 'Inbound', players.get(cue.holder)?.name)
           ballAt = cue.to
         }
       }

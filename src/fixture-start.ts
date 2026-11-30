@@ -13,6 +13,7 @@ import type { Fixture } from './league.ts'
 export const FIXTURE_START_V1 = 1
 export const OPPONENT_POLICY_V1 = 1
 export const OPPONENT_POLICY_V2 = 2
+export const OPPONENT_POLICY_V3 = 3
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -22,7 +23,7 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3
   starters: string[]
 }
 
@@ -87,7 +88,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const { match } = value
   const sport = fixture.sport
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
-    && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))) return false
+    && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
+    && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === BASKETBALL_RULES)) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
   const rosterSize = sport === 'hockey' ? 11 : size
   if (value.starters.length !== rosterSize || new Set(value.starters).size !== rosterSize

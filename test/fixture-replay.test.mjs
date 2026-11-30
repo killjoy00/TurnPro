@@ -64,7 +64,7 @@ for (const sport of SPORTS) {
     const before = openClubFixture(legacy)
     const upgraded = upgradeClubFixture(legacy)
     assert.deepEqual(upgraded.pending.start, { ...start, opponentPolicy: 1 })
-    assert.deepEqual(upgraded.pending.opponentPlans, [openClubFixture(club).opponent(start.match, 1), []])
+    assert.deepEqual(upgraded.pending.opponentPlans, [before.opponent(start.match, 1), []])
     assert.equal(upgradeClubFixture(upgraded), upgraded)
     const after = openClubFixture(load(upgraded))
     assert.deepEqual(after.match, before.match)

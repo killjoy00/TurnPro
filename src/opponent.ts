@@ -1,5 +1,5 @@
 import {
-  athleteById, attackingBasket, fullCourt, COURT, LANDMARKS, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
+  athleteById, attackingBasket, fullCourt, COURT, LANDMARKS, finished, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
   type Athlete, type Command, type Match, type Team,
 } from './basketball.ts'
 import { distance, distanceToSegment, type Point } from './math.ts'
@@ -148,13 +148,21 @@ function attackWithSignatures(match: Match, holder: Athlete, squad: Athlete[], d
   if (best) return best
 
   const initial = baseline[0]
-  if ((initial?.kind === 'pass' || initial?.kind === 'kickout')
-    && threatensLane(readers, holder.position, athleteById(match, initial.target).position)) {
-    const pass = choose(passes.filter(pass => safeDelivery(holder, athleteById(match, pass.target).position) >= 0.60),
+  const court = fullCourt(match)
+  const landing = (target: string) => {
+    const receiver = athleteById(match, target)
+    const order = baseline.find(command => command.athlete === target)
+    return court ? projectAssignment(match, receiver, order) : receiver.position
+  }
+  if ((initial?.kind === 'pass' || initial?.kind === 'kickout' || court && initial?.kind === 'lead')
+    && threatensLane(readers, holder.position, landing(initial.target))) {
+    const alternatives = court ? available.filter(order => order.kind === 'pass' || order.kind === 'lead') : passes
+    const pass = choose(alternatives.filter(pass => safeDelivery(holder, landing(pass.target)) >= 0.60),
       pass => {
         const target = athleteById(match, pass.target)
-        const shot = shotEstimate(projections, target)
-        return shot.chance * shot.points * safeDelivery(holder, target.position)
+        const position = landing(pass.target)
+        const shot = shotEstimate(projections, { ...target, position })
+        return shot.chance * shot.points * safeDelivery(holder, position)
       })
     const otherPlay = available.find(command => command.kind === 'shoot' && shooting.chance >= 45)
       ?? pass ?? available.find(command => command.kind === 'drive' || command.kind === 'shoot')
@@ -226,7 +234,7 @@ function fullCourtPlan(match: Match, team: Team, style: DefenseStyle): Command[]
   return shotOrder ? [shotOrder] : delivery ? [delivery] : drives ? [drives] : []
 }
 
-export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
+export function planTurnV2(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
   if (fullCourt(match)) return fullCourtPlan(match, team, style)
   const baseline = planTurnV1(match, team, style)
   if (match.turn > TURN_LIMIT || !match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')) return baseline
@@ -235,13 +243,22 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
   const opposition = match.athletes.filter(player => player.team !== team)
   if (holder.team === team) return attackWithSignatures(match, holder, squad, opposition, baseline)
 
-  const passes = legalCommands(match, holder.id).filter(command => command.kind === 'pass')
+  return defendAgainstSignatures(match, holder, squad, opposition, baseline)
+}
+
+function defendAgainstSignatures(match: Match, holder: Athlete, squad: Athlete[], opposition: Athlete[], baseline: Command[]) {
+  const court = fullCourt(match)
+  const passes = legalCommands(match, holder.id).filter(command => command.kind === 'pass' || command.kind === 'lead')
+    .filter(command => court || command.kind === 'pass')
   const readers = laneReaders(squad, player => projectAssignment(match, player))
-  const reserved = readers.find(player => passes.some(pass =>
-    threatensLane([player], holder.position, athleteById(match, pass.target).position)))
+  const reserved = readers.find(player => passes.some(pass => {
+    const target = athleteById(match, pass.target)
+    return threatensLane([player], holder.position, court ? projectAssignment(match, target) : target.position)
+  }))
   const plan = baseline.filter(order => order.athlete !== reserved?.id)
   if (!opposition.some(player => player.signature === 'cut-and-finish')) return plan
-  const attack = attackWithSignatures(match, holder, opposition, squad, planTurnV1(match, holder.team))
+  const attack = attackWithSignatures(match, holder, opposition, squad,
+    court ? fullCourtPlan(match, holder.team, 'balanced') : planTurnV1(match, holder.team))
   const cut = attack.find(order => order.kind === 'cut-and-finish')
   if (!cut || plan.length >= 3) return plan
   const runner = athleteById(match, cut.athlete)
@@ -260,4 +277,24 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
   })
   if (response) plan.push(response)
   return plan
+}
+
+export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanced'): Command[] {
+  if (!fullCourt(match)) return planTurnV2(match, team, style)
+  if (finished(match)) return []
+  const holder = athleteById(match, match.holder)
+  const squad = match.athletes.filter(player => player.team === team)
+  const opposition = match.athletes.filter(player => player.team !== team)
+  const baseline = fullCourtPlan(match, team, style)
+  const signatures = match.athletes.some(player => player.signature === 'cut-and-finish' || player.signature === 'jump-lane')
+  if (holder.team === team) return signatures ? attackWithSignatures(match, holder, squad, opposition, baseline) : baseline
+
+  if (style === 'switch' || style === 'help' || style === 'stay') {
+    const mark = baseline.find(order => order.kind === 'mark')
+    const role = choose(squad.filter(player => player.id !== mark?.athlete && legalCommands(match, player.id).some(order => order.kind === style)),
+      player => player.strength - distance(player.position, style === 'switch' ? holder.position : attackingBasket(match, holder.team)) * .48)
+    const response = role && legalCommands(match, role.id).find(order => order.kind === style)
+    if (response) baseline.splice(mark ? 1 : 0, baseline.length, response)
+  }
+  return signatures ? defendAgainstSignatures(match, holder, squad, opposition, baseline) : baseline
 }

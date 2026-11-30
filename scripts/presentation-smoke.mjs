@@ -40,13 +40,18 @@ try {
     globalThis.soundOscillators = 0
     globalThis.ballTrails = 0
     globalThis.livePoses = new Set()
+    globalThis.courtSignals = new Set()
     globalThis.lastImpactLabel = ''
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
           globalThis.livePoses.add(change.target.dataset.pose)
         }
-        globalThis.ballTrails += [...change.addedNodes].filter(node => node instanceof Element && node.matches('.ball-trail')).length
+        for (const node of change.addedNodes) {
+          if (!(node instanceof Element)) continue
+          if (node.matches('.ball-trail')) globalThis.ballTrails++
+          if (node.matches('.court-signal')) globalThis.courtSignals.add(node.dataset.cue)
+        }
         if (change.target.id === 'match-impact') {
           const banner = [...change.addedNodes].find(node => node.nodeName === 'STRONG')
           if (banner) globalThis.lastImpactLabel = banner.textContent
@@ -73,10 +78,10 @@ try {
       await page.locator('#actions .options').getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
     await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
-    if (sport.sport === 'basketball') await page.locator('.court-signal[data-cue="rim"]').waitFor()
+    if (sport.sport === 'basketball') await page.waitForFunction(() => globalThis.courtSignals.has('rim'))
     else await page.waitForFunction(() => globalThis.ballTrails > 0)
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
-      await page.locator('.court-signal[data-cue="goal"]').waitFor()
+      await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
     }
     assert.ok(await page.evaluate(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'dribble' : 'shoot'))
     const impact = page.locator('#match-impact strong')
