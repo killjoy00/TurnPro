@@ -1,5 +1,5 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
-import { accelerates, contactBonus, fatiguePenalty, footballPace, logAcceleration, quickStep, recoveryBonus } from './athletics.ts'
+import { accelerates, canUseSecondEffort, closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, footballPace, logAcceleration, quickStep, recoveryBonus } from './athletics.ts'
 import { clamp, seededRandom, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
@@ -314,6 +314,7 @@ interface PlayEstimate {
   pick: number
   factors: string[]
   tempo?: boolean
+  runStop?: string
 }
 
 export function playEstimate(match: Match, play: Play, offense: readonly Command[], defense: readonly Command[] = []): PlayEstimate {
@@ -363,21 +364,27 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
   const lane = laneFor(play.kind)
   const fills = defense.filter(order => order.kind === 'fill').map(order => findAthlete(match.athletes, order.athlete))
-  const inLane = (defender: Player) => Math.abs(DEFENSE[defender.slot][5] - lane) <= 10
+  const laneDistance = (defender: Player) => Math.abs(DEFENSE[defender.slot][5] - lane)
+  const inLane = (defender: Player) => laneDistance(defender) <= 10
+  const runFits = fills.filter(inLane)
   const gap = fills.reduce((sum, defender) => sum + (inLane(defender)
-    ? 2.8 + (defender.defense ?? 0) * 0.3 + contactBonus(defender) * 0.6 + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6), 0)
+    ? 2.8 + (defender.defense ?? 0) * 0.3 + (contactBonus(defender) + closeDownBonus(defender) + (defender.contact ?? 0)) * 0.6
+      + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6), 0)
   const lead = offense.filter(order => order.kind === 'run-block').reduce((sum, order) => {
     const blocker = findAthlete(match.athletes, order.athlete)
     return sum + (Math.abs(formationLane(match, OFFENSE[blocker.slot][5]) - lane) <= 11 ? 1.8 : 0.9)
   }, 0)
   const fatigue = fatiguePenalty(runner, 65, 0.085)
-  const running = ((runner.finishing ?? 7) - 7) * 0.55 + contactBonus(runner) * 0.8
+  const holdGround = play.kind === 'inside' && runFits.length ? holdGroundBonus(runner) : 0
+  const running = ((runner.finishing ?? 7) - 7) * 0.55 + (contactBonus(runner) + holdGround) * 0.8
   const fit = play.kind === 'inside' ? FORMATIONS[match.formation ?? 'balanced'].run : 0
   const isSweep = play.kind === 'sweep-left' || play.kind === 'sweep-right'
-  const openEdge = isSweep && !fills.some(inLane)
+  const openEdge = isSweep && !runFits.length
   const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) : 0
+  const runStop = runFits.filter(canUseSecondEffort).sort((a, b) => laneDistance(a) - laneDistance(b) || a.slot - b.slot)[0]
   return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
-    sack: 0, pick: 0, factors: openEdge && accelerates(runner, 'carry') ? ['runner accelerates'] : [] }
+    sack: 0, pick: 0, factors: openEdge && accelerates(runner, 'carry') ? ['runner accelerates'] : [],
+    ...(runStop ? { runStop: runStop.id } : {}) }
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -529,6 +536,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('ball', `${runner.name} ${gain} yards on the ${play.kind === 'inside' ? 'inside handoff' : play.kind.replace('-', ' ')}.`,
       undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id,
         receive: { athlete: runner.id, from: runner.position, to: at(yards, lane) } })
+    if (estimate.runStop && yards <= 2 && match.yard + yards < match.sticks) {
+      const defender = findAthlete(match.athletes, estimate.runStop)
+      const playsBothWays = defender.team === 0 && Boolean(next.club)
+      const slot = playsBothWays ? DEFENSE_LINEUP[defender.slot] : defender.slot
+      const pool = next.energy[defender.team][playsBothWays ? 'o' : 'd']
+      pool[slot] = Math.min(100, pool[slot] + secondEffortRefund(events, defender))
+    }
     advance(yards)
   }
   next.turn += 1

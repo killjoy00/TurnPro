@@ -2,13 +2,13 @@ import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
   availableProspects, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, fixtureLineup, keeperSlot, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
-  roleName, roleProgress, SPECIALTIES, SPEEDSTER_SPEED, TECHNIQUES, unlocked, unlockRequirement,
+  roleName, roleProgress, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
 import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, type AthleticTrait } from './athletics.ts'
 import {
-  DRILLS, FOOTWORK_DETAILS, MASTERY_BRANCHES, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
+  DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type TechnicalSkill,
 } from './progression.ts'
 import { DEFENSE_NAMES } from './opponent.ts'
@@ -173,7 +173,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const canDrill = canTrain && allowedSports.includes(sport) && canTrainTechnical(player, sport, skill)
           && canBookCamp(club, { kind: 'drill', athlete, sport, skill })
         return `<div class="technical-drill"><span>${DRILLS[sport][skill]} <small>${rank}/${MAX_TECHNICAL_RANK}</small>
-          ${skill === 'footwork' ? `<small class="drill-detail">${FOOTWORK_DETAILS[sport]}</small>` : ''}</span>
+          ${skill === 'footwork' || skill === 'contact' ? `<small class="drill-detail">${DRILL_DETAILS[skill][sport]}</small>` : ''}</span>
           ${canDrill ? `<button type="button" class="top-action" data-drill="${skill}" data-sport="${sport}"
             aria-label="Train ${DRILLS[sport][skill].toLowerCase()} in ${SPORT[sport]}">Train</button>` : ''}</div>`
       }).join('')
@@ -200,7 +200,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       }).join('')
       return `<li><b>${SPORT[sport]}</b> · ${player.xp[sport]} XP · +${development(player, sport)} skill
         <small>Passing ${stat.passing} · Finishing ${stat.finishing} · Defensive bonus ${stat.defense}${keeperSlot(sport) >= 0 && stat.keeping ? ` · Keeping ${stat.keeping}` : ''}</small>
-        ${stat.footwork ? `<small>${DRILLS[sport].footwork} rank ${stat.footwork} · ${FOOTWORK_DETAILS[sport]}</small>` : ''}
+        ${SITUATIONAL_DRILLS.map(skill => stat[skill]
+          ? `<small>${DRILLS[sport][skill]} rank ${stat[skill]} · ${DRILL_DETAILS[skill][sport]}</small>` : '').join('')}
         ${roles}
         <label class="lineup-choice">Passive <select data-ability="${sport}" aria-label="${SPORT[sport]} ability for ${info.name}" ${editable ? '' : 'disabled'}>
           <option value="">No ability equipped</option>${options}
@@ -276,6 +277,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       </form>` : ''}
       ${priority && editable ? '<button type="button" data-action="clear-priority">Clear priority</button>' : ''}
     </div>` : ''
+    const boostedAttribute = specialtyAttribute(player.specialty)
     const branch = player.branches[player.specialty]
     const masteryBranch = branch ? `<p class="mastery-branch" tabindex="-1"><b>${TECHNIQUES[branch].label}</b> is available in every sport.</p>`
       : player.mastery[player.specialty] === MAX_MASTERY ? `<div class="mastery-branch">
@@ -335,21 +337,21 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <p><b>Awareness ${info.awareness + player.film}</b>${player.film ? ` (+${player.film} from film)` : ''} · ${player.fatigue}% fatigue</p>
         </div></div>
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
-          <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === 'speed' && player.specialty === 'Speedster')}</b>
-          <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === 'speed' && player.specialty === 'Speedster' ? ' · +1 Speedster' : ''}</small>
+          <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>
+          <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === boostedAttribute ? ` · +1 ${player.specialty}` : ''}</small>
           <small>${ATHLETIC_TRAITS[trait].detail}</small></li>`).join('')}</ul>
         <label class="lineup-choice">Specialty <select data-specialty aria-label="Specialty for ${info.name}" ${editable ? '' : 'disabled'}>
           ${SPECIALTY_NAMES.map(key => {
             const available = canSpecialize(player, key)
             return `<option value="${key}" ${key === player.specialty ? 'selected' : ''} ${available ? '' : 'disabled'}>
-              ${key}${available ? '' : ` · requires ${SPEEDSTER_SPEED} Speed`}</option>`
+              ${key}${available ? '' : ` · requires ${specialtyRequirement(key)}`}</option>`
           }).join('')}</select></label>
         <p class="muted">${SPECIALTIES[player.specialty]}</p>
         <ul class="mastery-list" aria-label="Specialty mastery">${SPECIALTY_NAMES.map(role => `<li>
           <b>${role}</b> <span>${specialtyRank(player.mastery[role])}</span>
           <progress aria-label="${role} mastery" value="${player.mastery[role]}" max="${MAX_MASTERY}"></progress>
           <small>${player.mastery[role]}/${MAX_MASTERY}${role === player.specialty ? ' · Active' : ''}
-            ${player.branches[role] ? ` · ${TECHNIQUES[player.branches[role]!].label}` : !canSpecialize(player, role) ? ` · Requires ${SPEEDSTER_SPEED} Speed` : ''}</small>
+            ${player.branches[role] ? ` · ${TECHNIQUES[player.branches[role]!].label}` : !canSpecialize(player, role) ? ` · Requires ${specialtyRequirement(role)}` : ''}</small>
         </li>`).join('')}</ul>
         <p class="muted">Earn mastery in your active specialty through fixtures and general sport training. At ${SIGNATURE_MASTERY}, spend a session to learn a signature for a sport. At ${MAX_MASTERY}, choose a mastery passive you can equip in any sport, even after switching roles.</p>
         ${masteryBranch}

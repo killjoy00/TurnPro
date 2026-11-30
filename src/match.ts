@@ -8,7 +8,7 @@ export const TEAMS = ['Comets', 'Forge'] as const
 export const COMMAND_LIMIT = 3
 export const TEMPO_CONTROL_REFUND = 3
 
-export type Technique = 'thread-pass' | 'read-play' | 'clean-look' | 'second-wind' | 'quick-step' | 'anchor' | 'tempo-control' | 'first-step' | 'lane-runner'
+export type Technique = 'thread-pass' | 'read-play' | 'clean-look' | 'second-wind' | 'quick-step' | 'anchor' | 'tempo-control' | 'first-step' | 'lane-runner' | 'hold-ground' | 'close-down'
 
 export interface BaseAssignment {
   label: string
@@ -28,6 +28,8 @@ export interface AthleteBuild {
   athletics?: Athletics
   speedster?: true
   footwork?: number
+  enforcer?: true
+  contact?: number
 }
 
 export interface Appearance {
@@ -51,6 +53,8 @@ export interface AthleteSnapshot {
   athletics?: Athletics
   speedster?: true
   footwork?: number
+  enforcer?: true
+  contact?: number
 }
 
 export interface MatchSnapshot {
