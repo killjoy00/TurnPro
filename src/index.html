@@ -51,9 +51,14 @@
             <select id="playback-speed" class="playback-speed" aria-label="Playback speed" hidden>
               <option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
             </select>
+            <button id="compact-view" class="top-action" type="button" aria-pressed="false" hidden>Compact view</button>
             <details id="match-tools" class="match-tools" hidden>
               <summary>Match tools</summary>
-              <div id="match-tools-menu" class="match-tools-menu"></div>
+              <div id="match-tools-menu" class="match-tools-menu">
+                <label class="athlete-picker" for="athlete-picker">Find athlete
+                  <select id="athlete-picker" aria-label="Find athlete"></select>
+                </label>
+              </div>
             </details>
             <button id="skip-playback" class="top-action" type="button" hidden>Skip playback</button>
           </div>
@@ -93,6 +98,7 @@
         <div class="broadcast-live" aria-hidden="true" hidden>On-court replay</div>
         <div class="commit-area">
           <button id="commit" class="commit" type="button">Commit turn <span aria-hidden="true">→</span></button>
+          <small id="projection-context" hidden>Projected before opponent orders.</small>
           <p id="commit-note" class="commit-note">Both teams reveal after you commit.</p>
         </div>
       </aside>

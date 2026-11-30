@@ -1014,3 +1014,81 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast:not(.basketball) .orders .order-slot small {
   display: block; color: #d0ddeb; font-size: .61rem; line-height: 1.18;
 }
+
+.club-athlete-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.club-athlete-header h3 { margin-bottom: 4px; }
+.club-athlete-portrait { width: 60px; height: 60px; border: 1px solid #6989a3; border-radius: 7px; }
+.athlete-picker { display: grid; gap: 4px; padding: 4px 2px 8px; color: #dae9f1; font-size: .76rem; }
+.athlete-picker select { width: 100%; min-height: 34px; }
+#compact-view { min-height: 25px; padding: 2px 7px; font-size: .72rem; }
+#compact-view[aria-pressed="true"] { background: #bedfea; color: #132338; }
+.broadcast-playing #compact-view { display: none; }
+.ground-marker { display: none; }
+.tactical-broadcast .court .marker {
+  width: 26px; height: 26px; transform: translate(-50%, -50%);
+  z-index: var(--depth, 2); overflow: visible; border: 0; background: none; box-shadow: none;
+  touch-action: manipulation;
+}
+.tactical-broadcast .court .marker:is([aria-pressed="true"], :focus-visible) { z-index: 400; }
+.tactical-broadcast .court .marker::before { display: none; }
+.tactical-broadcast .court .marker .ground-marker {
+  display: block; position: absolute; top: 50%; left: 50%; width: 20px; height: 11px;
+  translate: -50% -50%; border: 1px solid #1b253a; background: #283c576d;
+  border-radius: 50%; pointer-events: none;
+}
+.tactical-broadcast .court .marker.away .ground-marker { border-radius: 3px; background: #63364973; }
+.tactical-broadcast .court .marker:is([aria-pressed="true"], :focus-visible) .ground-marker {
+  border: 2px solid #d6fcff; background: #4e9fc4; box-shadow: 0 0 0 2px #233a53;
+}
+.tactical-broadcast .court .marker[data-carrier="true"] .ground-marker {
+  border: 2px solid #ffd773; background: #824d51; box-shadow: 0 0 0 2px #322c46;
+}
+.tactical-broadcast .court .marker:is(.queued, .revealed, [data-pose="recoil"]) .ground-marker { border: 2px dashed #ffecbc; }
+.tactical-broadcast .court .marker[data-pose="brace"] .ground-marker { outline: 2px solid #ffbf87; }
+.tactical-broadcast .court .marker canvas {
+  inset: auto; left: 50%; bottom: 50%; width: var(--sprite-height); height: var(--sprite-height);
+  translate: -50% 15%; object-fit: contain; pointer-events: none;
+}
+.tactical-broadcast .court.compact-athletes .marker:not([aria-pressed="true"]):not([data-carrier="true"]) canvas {
+  width: calc(var(--sprite-height) * .68); height: calc(var(--sprite-height) * .68);
+}
+.tactical-broadcast .surface-jersey {
+  position: absolute; z-index: 420; white-space: nowrap; user-select: none; touch-action: manipulation;
+  translate: calc(-50% + var(--tag-x, 0px)) calc(-50% + var(--tag-y, 14px));
+  font: 850 .66rem/1.05 system-ui, sans-serif; min-width: 17px; text-align: center;
+  padding: 1px 3px; color: #efffff; border: 1px solid #73d2e4; border-radius: 3px 3px 1px 1px;
+  background: #213650; cursor: pointer;
+}
+.tactical-broadcast .surface-jersey.away {
+  color: #fff8e9; border-color: #ffb396; border-radius: 2px 2px 6px 6px; background: #71354f;
+}
+.tactical-broadcast .surface-jersey.named { font-size: .73rem; border-color: #ffe195; }
+.tactical-broadcast .surface-jersey:hover { outline: 2px solid #fff4cd; }
+.tactical-broadcast .court .marker .ball { top: 28%; right: -3px; width: 10px; height: 10px; }
+.tactical-broadcast .court .marker:is([data-direction="3"], [data-direction="4"], [data-direction="5"]) .ball {
+  left: -3px; right: auto;
+}
+.tactical-broadcast .court .court-choice { z-index: 500; }
+.tactical-broadcast .court .court-signal { z-index: 520; }
+.tactical-broadcast .court .court-call { z-index: 530; }
+.tactical-broadcast .court .resolved-ball { z-index: 510; }
+.tactical-broadcast .court .marker .hooper { transform: none; }
+
+.tactical-broadcast .court-choice {
+  position: absolute; transform: translate(-50%, -50%); min-width: 27px; min-height: 27px;
+  padding: 1px 3px; border-radius: 50%; background: #235777; border: 2px solid #d1faff;
+  color: #f2ffff; font-weight: 800;
+}
+.tactical-broadcast .markers.playing .court-choice { visibility: hidden; }
+.tactical-broadcast .orders .order-slot small { display: block; font-size: .61rem; line-height: 1.18; }
+.tactical-broadcast .orders .order-slot .order-number { color: #aadfeb; font-size: .61rem; }
+.tactical-broadcast #projection-context { margin-top: 3px; color: #aedbe8; font-size: .65rem; }
+.drive-comparison { color: #a8e0ed; font-size: .68rem; white-space: normal; }
+.tactical-broadcast:not(.basketball) .actions .options:not([hidden]) { max-height: 72px; }
+.tactical-broadcast .actions .action-groups { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+@media (max-width: 530px) {
+  .tactical-broadcast .court-status { gap: 4px; }
+  .tactical-broadcast .surface-jersey { font-size: .62rem; }
+  .tactical-broadcast .surface-jersey.named { font-size: .67rem; }
+}
+.tactical-broadcast .court-signal[data-cue="advance"] { border-color: #90e4e6; background: #45a7b338; }

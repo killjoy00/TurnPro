@@ -23,3 +23,11 @@ The scoreboard and planning dock use the same layout across modes. Keep helmet, 
 | American football | Five-yard stripes, hashes, patterned end zones, and separate snap and first-down markers | Padded silhouettes, broad helmets and a smaller on-field scale to keep lineups legible at the snap. Pass and kick replays use an aerial arc. |
 
 Check each mode in open play and a guided drill. Check the order budget, player labels, held possession, and the path to the next action at both desktop and Steam Deck dimensions. Match tools holds drills and quick-match settings. Saved games use their original rules.
+
+## Athlete identity and crowded play
+
+Build and hair follow the same authored character across games. The club card and every match dock use the same original portrait. Football and hockey put a helmet on the match sprite. The character's complexion, body shape, and club portrait still follow the athlete. Legacy saves and generated opponents resolve to a stable appearance from their stored identity.
+
+Scale sprites to the fitted play area. Sort bodies by their feet and render numbers on a separate layer above the illustrations. The selected athlete and current carrier get a name plate. Feet and number plates can select the athlete. The lineup and Find athlete in Match tools provide an independent path to crowded players. Compact view reduces the size of unselected sprites and keeps the full playing area in view.
+
+Use sport-specific action categories to get to targets, and retain the equivalent order in the dock. Cards show their queue slot and stamina cost. Preview the selected route and its relevant teammates, using the public match state and queued friendly actions. Feedback after a basketball drive compares the shown projection with the resolved distance and stamina. Football labels the snap replay as illustrated. It shows only movement and ball locations supplied by the game, plus poses for the revealed assignments.

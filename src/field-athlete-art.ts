@@ -1,3 +1,4 @@
+import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
@@ -19,18 +20,16 @@ const palettes = {
     { top: '#ffc36a', shade: '#dc814f', trim: '#fff3c9', pants: '#854751' },
   ],
 }
-const gloves = ['#b47859', '#8f593f', '#ecb18a', '#d69972', '#f0c39d']
-const hair = ['#2f2633', '#52343a', '#242b40', '#793e38']
 const frames = new Map<string, HTMLCanvasElement>()
 
 export function drawFieldAthlete(
-  canvas: HTMLCanvasElement, sport: FieldSport, athlete: AthleteSnapshot, portrait: boolean,
+  canvas: HTMLCanvasElement, sport: FieldSport, athlete: AthleteSnapshot,
   facing: number, pose: AthletePose, phase = 0,
 ) {
-  const key = [sport, athlete.name, athlete.role, athlete.team, portrait, facing, pose, phase].join('/')
+  const key = [sport, athlete.name, athlete.role, athlete.team, facing, pose, phase].join('/')
   let art = frames.get(key)
   if (!art) {
-    art = makeFrame(sport, athlete, portrait, facing, pose, phase)
+    art = makeFrame(sport, athlete, facing, pose, phase)
     if (frames.size >= 560) frames.delete(frames.keys().next().value!)
     frames.set(key, art)
   }
@@ -41,16 +40,16 @@ export function drawFieldAthlete(
   output.drawImage(art, 0, 0)
 }
 
-function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, portrait: boolean, facing: number, pose: AthletePose, phase: number) {
+function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, pose: AthletePose, phase: number) {
   const art = document.createElement('canvas')
-  art.width = portrait ? 96 : 100
-  art.height = portrait ? 96 : 122
+  art.width = 100
+  art.height = 122
   const ctx = art.getContext('2d')!
-  const seed = [...athlete.name].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7)
+  const identity = appearanceFor(athlete.name)
   const skate = sport === 'hockey'
   const pads = sport === 'football'
   const keeper = athlete.role === 'GK'
-  const skin = gloves[seed % gloves.length]
+  const skin = identity.complexion
   const kit = sport === 'soccer' && keeper
     ? athlete.team === 0 ? { top: '#ffe270', shade: '#c68c40', trim: '#fff8cd', pants: '#343d59' }
       : { top: '#e5b2ff', shade: '#aa71c8', trim: '#f8e9ff', pants: '#643c70' }
@@ -62,12 +61,14 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, portrait: boolea
   const moving = pose === 'run' || pose === 'dribble'
   const bracing = pose === 'brace' || pose === 'guard' || pose === 'recoil'
   const release = pose === 'pass' || pose === 'shoot'
-  const reach = release || pose === 'catch'
+  const kick = sport === 'soccer' && release
+  const stickSwing = skate && release
+  const reach = !kick && (release || pose === 'catch')
   const lean = pose === 'recoil' ? -8 : release ? 8 : moving || skate ? 6 : 2
-  const stride = moving ? [3, 12, -11][phase] : 3
-  const height = (seed % 9 - 4) * .7
+  const stride = moving ? (skate ? [4, 16, -14] : [3, 12, -11])[phase] : 3
+  const height = (identity.stature - 1) * 45
   const crouch = bracing ? 6 : moving || skate ? 3 : 0
-  const build = .95 + ((seed >>> 6) % 13) / 100
+  const build = identity.build
   const width = (pads ? 21 : skate ? keeper ? 20 : 16 : 14) * build
   const joint = (x: number, y: number): Point => ({ x: 50 + x, y })
   const polygon = (points: readonly Point[], color: string, outline = true) => {
@@ -98,18 +99,17 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, portrait: boolea
   }
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  if (portrait) {
-    ctx.scale(1.55, 1.55)
-    ctx.translate(-19, -8)
-  }
-
   const upper = 44 + crouch - height
   const chest = lean * forward.x
   const hip = 68 + crouch * .38
   const headX = chest + forward.x * 3
   for (const side of [-1, 1]) {
-    const knee = joint(side * (bracing ? 10 : 7) + stride * side * forward.x * .55, 86)
-    const shoe = joint(side * 9 + stride * side * forward.x, 102 + stride * side * forward.y * .26)
+    const striking = kick && side === profile
+    const kickLength = pose === 'shoot' ? 23 : 16
+    const knee = joint(side * (bracing ? 10 : 7) + stride * side * forward.x * .55
+      + (striking ? forward.x * 10 : 0), striking ? 81 : 86)
+    const shoe = joint(side * 9 + stride * side * forward.x + (striking ? forward.x * kickLength : 0),
+      striking ? 87 + forward.y * 11 : 102 + stride * side * forward.y * .26)
     const thigh = joint(side * 6, hip)
     limb(thigh, knee, skate && keeper ? 14 : 9, kit.pants)
     limb(knee, shoe, skate && keeper ? 13 : 6, skate ? kit.top : pads ? kit.pants : kit.trim)
@@ -120,7 +120,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, portrait: boolea
 
   const hand = (side: number) => joint(
     chest + side * (width + (bracing ? 13 : 6)) + (reach ? forward.x * 9 : moving ? stride * side * .42 : 0),
-    upper + (reach ? pads && pose === 'pass' ? 0 : 15 : 24),
+    upper + (pose === 'catch' && pads ? -3 : stickSwing ? 4 : reach ? pads && pose === 'pass' ? -8 : 15 : kick ? 12 : 24),
   )
   const drawArm = (side: number) => {
     const shoulder = joint(chest + side * width * .81, upper + 5)
@@ -156,23 +156,20 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, portrait: boolea
   polygon(face, pads || skate ? kit.top : skin)
   if (pads || skate) {
     stroke(head(-4, -9), head(5, -8), 3, kit.trim)
-    const visor = forward.y < -.55 && !portrait ? kit.shade : '#2a3651'
+    const visor = forward.y < -.55 ? kit.shade : '#2a3651'
     polygon([head(1, -1), head(13, -3), head(12, 7), head(6, 9), head(1, 5)], visor, false)
     if (pads || keeper) {
       stroke(head(3, 4), head(12, 3), 2, kit.trim)
       stroke(head(5, 7), head(11, 6), 2, kit.trim)
     }
   } else {
-    const back = forward.y < -.55 && !portrait
-    polygon([head(-11, 3), head(-11, -8), head(-5, -13 - (seed % 4)), head(7, -13), head(12, -5),
-      head(4, back ? 9 : -3), head(-4, back ? 10 : -4), head(-8, 5)], hair[(seed >>> 3) % hair.length])
-    if (portrait) stroke(head(4, 0), head(7, 0), 2, ink)
+    drawAthleteHead(ctx, joint(headX, headY), forward.x, forward.y < -.55, identity)
   }
   drawArm(near)
-  if (skate && !portrait) {
+  if (skate) {
     const grip = hand(near)
-    const side = release ? profile : near
-    const end = joint(chest + side * (keeper ? 22 : 29), 98)
+    const side = stickSwing ? profile : near
+    const end = joint(chest + side * (keeper ? 22 : stickSwing ? 36 : 29), stickSwing && pose === 'shoot' ? 79 : 98)
     limb(grip, end, 3, '#d0d9ed')
     limb(end, { x: end.x + side * 8, y: end.y + 1 }, 3, '#333c61')
   }

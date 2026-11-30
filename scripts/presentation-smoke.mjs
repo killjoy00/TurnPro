@@ -70,7 +70,7 @@ try {
       await page.getByRole('button', { name: 'Shoot plays' }).click()
       await page.locator('#actions [data-kind="shoot"]').click()
     } else {
-      await page.getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
+      await page.locator('#actions .options').getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
     await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
     if (sport.sport === 'basketball') await page.locator('.court-signal[data-cue="rim"]').waitFor()

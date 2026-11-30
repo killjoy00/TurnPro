@@ -1,13 +1,9 @@
+import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
 
 export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch'
 
-const skinTones = [
-  ['#b87753', '#754739'], ['#d59769', '#9b5b47'], ['#e5aa7c', '#ab6e58'],
-  ['#f3c6a0', '#c0846e'], ['#916248', '#593b36'],
-]
-const hairTones = ['#25263b', '#482e36', '#282336', '#713c35', '#24243a']
 const ink = '#201e35'
 const uniforms = [
   { body: '#28c8d5', shade: '#197caa', trim: '#d2fff0', number: '#152842', shorts: '#23547c', shoe: '#a7f2e9' },
@@ -20,20 +16,17 @@ export function athleteDirection(from: Point, to: Point): number {
   return (Math.round(angle / (Math.PI / 4)) + 8) % 8
 }
 
-function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, pose: AthletePose, phase: number) {
-  const key = [athlete.name, athlete.number, athlete.team, portrait, facing, pose, phase].join('/')
+function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, phase: number) {
+  const key = [athlete.name, athlete.number, athlete.team, facing, pose, phase].join('/')
   const saved = frames.get(key)
   if (saved) return saved
-  const seed = [...athlete.name].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 7)
+  const identity = appearanceFor(athlete.name)
   const canvas = document.createElement('canvas')
-  canvas.width = portrait ? 100 : 120
-  canvas.height = portrait ? 100 : 170
+  canvas.width = 120
+  canvas.height = 170
   const ctx = canvas.getContext('2d')!
   const kit = uniforms[athlete.team]
-  const [skin, shade] = skinTones[seed % skinTones.length]
-  const hair = hairTones[(seed >>> 4) % hairTones.length]
-  const stature = .94 + (seed % 11) / 100
-  const build = .89 + ((seed >>> 6) % 26) / 100
+  const { complexion: skin, shade, stature, build } = identity
   const heading = facing * Math.PI / 4
   const angle = heading + Math.cos(heading) * .61
   const forward = { x: Math.cos(angle), y: Math.sin(angle) }
@@ -79,11 +72,6 @@ function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, 
   }
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-
-  if (portrait) {
-    ctx.scale(1.8, 1.8)
-    ctx.translate(-32, -18)
-  }
 
   const limbs = side.y < 0 ? [1, -1] : [-1, 1]
   const [farSide, nearSide] = limbs
@@ -139,35 +127,14 @@ function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, 
   line([offset(right, -2, 2), offset(waist, -2, -2)], 2.7, kit.trim)
   line([offset(hip, -chest * .53, 0), offset(hip, chest * .52, 0)], 2.2, kit.trim)
 
-  if (!portrait && Math.abs(forward.y) > .45) {
+  if (Math.abs(forward.y) > .45) {
     ctx.fillStyle = kit.number
     ctx.font = '900 14px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText(athlete.number, torso.x - forward.x * 3, torso.y + 9)
   }
   limbStroke([offset(head, -forward.x * 2, 10), offset(collar, 0, 1)], 10, skin)
-  const profile = forward.x < -.2 ? -1 : 1
-  const faceShift = Math.abs(forward.x) * 3
-  const face = (x: number, y: number) => offset(head, x * profile, y)
-  const temple = face(-10, -10)
-  const crown = face(5, -13)
-  const brow = face(11 + faceShift, -6)
-  const cheek = face(11 + faceShift, 5)
-  const chin = face(4 + faceShift, 13)
-  const jaw = face(-7, 11)
-  polygon([temple, face(-3, -14), crown, brow, cheek, chin, jaw, face(-11, 1)], skin, true)
-  polygon([face(-8, 4), face(10 + faceShift, 4), face(3 + faceShift, 12), face(-6, 10)], shade)
-  const hairHeight = ((seed >>> 5) % 5) * 1.45
-  const back = forward.y < -.55
-  polygon([face(-11, -9), face(-6, -16 - hairHeight), face(4, -17 - hairHeight),
-    face(9, -13), face(10 + faceShift, -5), face(5 + faceShift, back ? 6 : -6),
-    face(-4, back ? 10 : -5), face(-9, back ? 8 : 3)], hair, true)
-  if ((seed & 3) === 0) line([face(-9, -6), face(8 + faceShift, -7)], 3, kit.trim)
-  if (portrait) {
-    line([face(-4, -1), face(-1, -1)], 1.8, ink)
-    line([face(5, -2), face(8, -2)], 1.8, ink)
-    line([face(1, 7), face(5, 6)], 1.5, ink)
-  }
+  drawAthleteHead(ctx, head, forward.x, forward.y < -.55, identity)
   arm(nearSide)
   if (frames.size >= 260) frames.delete(frames.keys().next().value!)
   frames.set(key, canvas)
@@ -175,10 +142,9 @@ function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, 
 }
 
 export function drawBasketballAthlete(
-  canvas: HTMLCanvasElement, athlete: AthleteSnapshot, portrait = false,
-  facing = portrait ? 1 : 0, pose: AthletePose = 'ready', phase = 0,
+  canvas: HTMLCanvasElement, athlete: AthleteSnapshot, facing = 0, pose: AthletePose = 'ready', phase = 0,
 ) {
-  const art = drawFrame(athlete, portrait, facing, pose, phase)
+  const art = drawFrame(athlete, facing, pose, phase)
   if (canvas.width !== art.width) canvas.width = art.width
   if (canvas.height !== art.height) canvas.height = art.height
   const brush = canvas.getContext('2d')!

@@ -1,8 +1,13 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createMatch, resolveTurn } from '../src/basketball.ts'
 import { planTurn } from '../src/opponent.ts'
 
+const capture = process.env.TURN_PRO_VISUAL_DIR
+if (capture) await mkdir(capture, { recursive: true })
+const save = (page, name) => capture && page.screenshot({ path: join(capture, name + '.png') })
 const browser = await chromium.launch()
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const courtPosition = page => page.locator('#markers [data-athlete="0-0"]').getAttribute('style')
@@ -30,6 +35,7 @@ try {
   assert.ok(resolve && resolve.y >= 0 && resolve.y + resolve.height <= viewport.height)
   assert.ok((await page.locator('.court').boundingBox()).y + (await page.locator('.court').boundingBox()).height < viewport.height)
   assert.ok((await page.locator('.court').boundingBox()).width > 700)
+  await save(page, 'deck-basketball-open')
   const middle = page.getByRole('button', { name: /Queue Drive middle on court/ })
   await middle.hover()
   assert.equal(await courtPosition(page), startingPosition)
@@ -44,10 +50,12 @@ try {
   assert.match(await page.locator('.drive-contact').innerText(), /Quinn.*0 ft/is)
   assert.ok(await page.locator('.court-signal[data-cue="contact"]').isVisible())
   assert.ok(await page.locator('[data-athlete="0-0"][data-pose="recoil"]').isVisible())
+  await save(page, 'deck-basketball-blocked')
   assert.equal(await courtPosition(page), startingPosition)
   await waitTurn(page, 2)
   assert.match(await page.locator('#summary').innerText(), /Drive stopped by Quinn · 0 ft traveled · −6 STA/)
   assert.match(await page.locator('.stamina-value').innerText(), /94/)
+  assert.match(await page.locator('.drive-comparison').first().innerText(), /Projected.*Actual 0 ft \/ 6 STA/)
   assert.equal(await courtPosition(page), startingPosition)
 
   await page.getByLabel('Playback speed').selectOption('2')
@@ -58,6 +66,7 @@ try {
   await skip.press('Enter')
   await waitTurn(page, 3)
   assert.match(await page.locator('.turn-clock').innerText(), /Fast break/)
+  await save(page, 'deck-basketball-transition')
   assert.notEqual(await courtPosition(page), startingPosition)
   assert.equal(await page.locator('.resolved-ball, .drive-contact').count(), 0)
 
