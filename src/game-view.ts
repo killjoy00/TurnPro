@@ -116,6 +116,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 ) {
   const hoops = sport.id === 'basketball'
   playbackSpeed.hidden = false
+  matchTools.open = false
   const budgetPreset = element('budget-preset')
 
   const practice = element('practice-tools')
@@ -901,22 +902,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     else render()
   }, { signal })
   render()
-  if (broadcastView()) {
-    const size = () => `${arena.clientWidth}×${arena.clientHeight}`
-    let previousSize = size()
-    const resize = new ResizeObserver(() => {
-      const changed = size()
-      if (changed === previousSize) return
-      previousSize = changed
-      if (!broadcastView() || playback) return
-      const current = document.activeElement as HTMLButtonElement | null
-      const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
-      const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
-      const value = current?.dataset[key]
-      renderBoard()
-      if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
-    })
-    resize.observe(arena)
-    signal.addEventListener('abort', () => resize.disconnect(), { once: true })
-  }
+  const size = () => `${arena.clientWidth}×${arena.clientHeight}`
+  let previousSize = size()
+  const resize = new ResizeObserver(() => {
+    const changed = size()
+    if (changed === previousSize) return
+    previousSize = changed
+    if (!broadcastView() || playback) return
+    const current = document.activeElement as HTMLButtonElement | null
+    const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
+    const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
+    const value = current?.dataset[key]
+    renderBoard()
+    if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
+  })
+  resize.observe(arena)
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true })
 }
