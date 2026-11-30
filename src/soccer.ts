@@ -4,7 +4,7 @@ import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from 
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
-  type AthleteSnapshot, type EventKind, type MatchSnapshot, type Plans, type PlayCue, type Team, type TurnEvent,
+  type AthleteSnapshot, type EventKind, type RestartKind, type MatchSnapshot, type Plans, type PlayCue, type Team, type TurnEvent,
 } from './match.ts'
 
 export const PITCH = { width: 105, length: 68 }
@@ -396,7 +396,7 @@ export function previewPass(match: Match, command: Pass, plan: readonly Command[
 
 function resolvePass(
   match: Match, initial: Match, holder: Footballer, command: Pass,
-  roll: () => number, emit: (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue) => void,
+  roll: () => number, emit: (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) => void,
   react: (passer: Footballer, reception: Point) => void,
   showingWide = false,
 ): Footballer | undefined {
@@ -405,7 +405,7 @@ function resolvePass(
     const defender = nearBall(match, target, Infinity)[0]
     match.holder = defender.id
     emit('turnover', `${target.name} started beyond the defensive line. ${defender.name} takes the offside restart.`,
-      undefined, { type: 'reset', moves: [], holder: defender.id })
+      undefined, { type: 'reset', moves: [], holder: defender.id, reason: 'offside' })
     return
   }
   const reception = passArrival(match, holder, target.position, command.kind)
@@ -414,12 +414,14 @@ function resolvePass(
   const coverage = defenders.length ? `${defenders.map(player => player.name).join(' and ')} in the lane` : 'clear lane'
   const detail = `${Math.round(range)} m, ${coverage}, ${Math.round(chance)}% completion`
   if (roll() < chance) {
+    const receive = target.position.x !== reception.x || target.position.y !== reception.y
+      ? { athlete: target.id, from: target.position, to: reception } : undefined
     target.position = reception
     match.holder = target.id
     const delivery = command.kind === 'switch-field' ? 'a switch of play' : 'a ' + ACTIONS[command.kind].label.toLowerCase()
     emit('ball', `${holder.name} finds ${target.name} with ${delivery} (${detail}).`,
       command.kind === 'switch-field' && showingWide ? focusAchievement('wide-switch', holder) : undefined,
-      { type: 'ball', action: 'pass', from: holder.position, to: reception, holder: target.id })
+      { type: 'ball', action: 'pass', from: holder.position, to: reception, holder: target.id, ...(receive ? { receive } : {}) })
     return target
   }
   const defender = defenders[0] ?? nearBall(match, target, Infinity)[0]
@@ -439,7 +441,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
-  const emit = (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
+  const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   const commands = new Map(plans.flat().map(command => [command.athlete, command]))
   const originalHolder = athleteById(match, match.holder)
@@ -465,10 +467,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     else emit('movement', 'Players run their orders and hold their shape.', undefined, cue)
   }
 
-  function restartAt(team: Team, text: string) {
+  function restartAt(team: Team, text: string, reason: RestartKind) {
     const before = next.athletes.map(player => ({ ...player }))
     kickoff(next, team)
-    emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder })
+    emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder, reason })
   }
 
   let reacted: string | undefined
@@ -498,16 +500,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('ball', `${shooter.name} shoots wide (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: wide })
       emit('restart', `Goal kick for ${teamNames(next)[defense]}.`, undefined,
-        { type: 'reset', moves: [{ athlete: keeper.id, from, to: keeper.position }], holder: keeper.id })
+        { type: 'reset', moves: [{ athlete: keeper.id, from, to: keeper.position }], holder: keeper.id, reason: 'goal-kick' })
     } else if (roll() < shot.save) {
       next.holder = keeper.id
       emit('save', `${keeper.name} saves ${shooter.name}'s shot and holds it (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
     } else {
       next.score[shooter.team] += 1
-      emit('score', `${shooter.name} scores for ${teamNames(next)[shooter.team]} (${detail}).`, undefined,
-        { type: 'ball', action: 'shot', from: shooter.position, to: goal })
-      restartAt(defense, `${teamNames(next)[defense]} restart at midfield.`)
+      events.push({ kind: 'score', team: shooter.team, points: 1,
+        text: `${shooter.name} scores for ${teamNames(next)[shooter.team]} (${detail}).`,
+        cue: { type: 'ball', action: 'shot', from: shooter.position, to: goal } })
+      restartAt(defense, `${teamNames(next)[defense]} restart at midfield.`, 'kickoff')
     }
   }
 
@@ -564,7 +567,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   next.turn += 1
   if (next.turn === HALF_TURNS + 1) {
     const startingTeam = otherTeam(match.openingTeam)
-    restartAt(startingTeam, `Half-time. Teams switch ends. ${teamNames(next)[startingTeam]} start the second half.`)
+    restartAt(startingTeam, `Half-time. Teams switch ends. ${teamNames(next)[startingTeam]} start the second half.`, 'halftime')
   }
   if (finished(next)) emit('finish', finalScore(next))
   return { match: next, events }

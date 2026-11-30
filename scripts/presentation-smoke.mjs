@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import * as basketball from '../src/basketball.ts'
@@ -5,7 +7,7 @@ import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
 import { createClub } from '../src/club.ts'
-import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const sports = [
@@ -31,6 +33,27 @@ function scoringFixture({ engine, sport, at }) {
   throw new Error(`No scoring fixture found for ${sport}.`)
 }
 
+function changeFixture() {
+  for (let offset = 0; offset < 50; offset++) {
+    const club = createClub('hockey')
+    club.league.seedOffset = offset * 257
+    const fixture = beginClubFixture(club)
+    const { match, opponent } = openClubFixture(fixture)
+    const pass = hockey.legalCommands(match, match.holder).find(order => order.kind === 'pass')
+    const reply = opponent(match, 1)
+    const opening = hockey.resolveTurn(match, [[pass], reply])
+    if (hockey.athleteById(opening.match, opening.match.holder).team !== 1) continue
+    const next = hockey.resolveTurn(opening.match, [[{ athlete: '0-5', kind: 'change' }], opponent(opening.match, 1)])
+    if (next.events.some(event => event.cue?.type === 'line-change' && event.cue.team === 0)) {
+      return saveClubTurn(fixture, [pass], opening.match, undefined, reply, opening.events)
+    }
+  }
+  throw new Error('No defensive hockey line change found.')
+}
+
+const evidence = process.env.TURN_PRO_VISUAL_DIR
+if (evidence) await mkdir(evidence, { recursive: true })
+const capture = (page, name) => evidence && page.screenshot({ path: join(evidence, name + '.png') })
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -83,15 +106,49 @@ try {
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
       await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
     }
-    assert.ok(await page.evaluate(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'dribble' : 'shoot'))
+    await page.waitForFunction(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'run' : 'shoot')
     const impact = page.locator('#match-impact strong')
     await impact.waitFor({ state: 'visible' })
     assert.match(await impact.innerText(), sport.label)
     assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
     assert.ok(await page.evaluate(() => globalThis.soundOscillators >= 6))
+    if (sport.sport === 'football') {
+      const live = page.locator('#markers.playing [data-athlete="1-o-0"][data-carrier="true"]')
+      await live.waitFor()
+      assert.equal(await page.locator('#scoreboard').getAttribute('data-possession'), '1')
+      await capture(page, 'deck-football-replay-ball-spotted')
+    }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.resolved-ball, .ball-trail, .markers.playing').count(), 0)
   }
+
+  const rotation = changeFixture()
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), rotation)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  const bench = page.getByRole('button', { name: 'Call line 2' })
+  await bench.click()
+  assert.equal(await bench.count(), 0)
+  assert.match(await page.locator('#lineup [aria-pressed="true"]').innerText(), /Reed/)
+  assert.match(await page.locator('#orders').innerText(), /Call line change to line 2/)
+  const queued = page.getByRole('button', { name: 'Line change queued' })
+  await queued.click()
+  assert.equal(await page.locator('#orders .order-slot.empty').count(), 3)
+  await bench.click()
+  await page.getByRole('button', { name: 'Commit turn' }).click()
+  const change = page.locator('.court-call').filter({ hasText: /Line 2 on ice/i })
+  await change.waitFor()
+  const line = openClubFixture(rotation).match.club.lineup.slice(5, 10)
+  for (const [index, athlete] of line.entries()) {
+    assert.match(await page.locator(`#markers.playing [data-athlete="0-${index}"]`).getAttribute('aria-label'), new RegExp(athlete.name))
+  }
+  await capture(page, 'deck-hockey-replay-line-change')
+  await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.match(await page.locator('#lineup-detail').innerText(), /Line 2/)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  assert.match(await page.locator('#lineup-detail').innerText(), /Line 2/)
+
   await page.getByRole('button', { name: 'Controls', exact: true }).click()
   await page.getByLabel('Match sound').selectOption('off')
   const { fixture, score } = scoringFixture(sports[0])
@@ -110,7 +167,7 @@ try {
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])
-  console.log('All four scoring sequences, sound, persistent mute, reduced motion, and phone layout passed.')
+  console.log('All four scoring sequences, football re-spot, hockey bench and line-change replay, sound, reduced motion, and phone layout passed.')
 } finally {
   await browser.close()
 }

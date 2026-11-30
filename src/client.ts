@@ -270,6 +270,11 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     baseAssignment: hockey.baseAssignment,
     opponentDetail: match => `Line ${match.lines[1] + 1}`,
     lineupDetail: match => `On ice · Line ${match.lines[0] + 1} · Reserve ${hockey.reserveStamina(match, 0)}% stamina`,
+    teamOrder(match) {
+      const command = hockey.legalCommands(match, '0-5').find(order => order.kind === 'change')
+      if (command) return { command, label: `Call line ${2 - match.lines[0]}`,
+        hint: 'Uses one order. The line changes if the opponent has the puck when the turn ends.' }
+    },
     clockDetail(match, portrait) {
       const forwards = hockey.direction(match, 0) === 1
       const attack = portrait ? (forwards ? 'up' : 'down') : (forwards ? 'right' : 'left')

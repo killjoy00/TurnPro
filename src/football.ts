@@ -355,7 +355,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
-  const emit = (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
+  const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   if (match.formation) emit('plan', `${names[attack]} line up in ${FORMATIONS[match.formation].name}.`)
   if (!plans[attack].some(order => order.athlete === match.holder)) {
@@ -394,11 +394,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const spot = match.yard + yards
     if (spot >= 100) {
       next.score[attack] += 7
-      emit('score', `Touchdown, ${names[attack]}! Seven points including the extra point.`)
+      events.push({ kind: 'score', team: attack, points: 7, text: `Touchdown, ${names[attack]}! Seven points including the extra point.` })
       giveBall(25)
     } else if (spot <= 0) {
       next.score[defending] += 2
-      emit('score', `Safety. ${names[defending]} score two and get the ball.`)
+      events.push({ kind: 'score', team: defending, points: 2, text: `Safety. ${names[defending]} score two and get the ball.` })
       giveBall(35)
     } else if (spot >= match.sticks) {
       startDrive(next, attack, spot)
@@ -424,8 +424,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const distance = 117 - match.yard
     if (roll() < estimate.chance) {
       next.score[attack] += 3
-      emit('score', `${names[attack]} make a ${distance}-yard field goal (${estimate.chance}% make chance).`,
-        undefined, { type: 'ball', action: 'kick', from: quarterback.position, to: at(105 - match.yard) })
+      events.push({ kind: 'score', team: attack, points: 3,
+        text: `${names[attack]} make a ${distance}-yard field goal (${estimate.chance}% make chance).`,
+        cue: { type: 'ball', action: 'kick', from: quarterback.position, to: at(105 - match.yard) } })
       giveBall(25)
     } else {
       emit('turnover', `${names[attack]} miss a ${distance}-yard field goal (${estimate.chance}% make chance).`,
@@ -445,7 +446,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const blitzer = plans[defending].find(order => order.kind === 'blitz')
       emit('ball', `${quarterback.name} is sacked for a loss of ${yards} yards${pressure}.`,
         blitzer ? focusAchievement('blitz-sack', findAthlete(match.athletes, blitzer.athlete)) : undefined,
-        { type: 'ball', action: 'carry', from: quarterback.position, to: at(-yards), holder: quarterback.id })
+        { type: 'ball', action: 'carry', from: quarterback.position, to: at(-yards), holder: quarterback.id,
+          receive: { athlete: quarterback.id, from: quarterback.position, to: at(-yards) } })
       advance(-yards)
     } else if (roll() < estimate.chance) {
       const yards = Math.min(100 - match.yard, Math.max(1, estimate.yards + Math.floor(roll() * 0.07) - 3))
@@ -453,7 +455,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('ball', `${quarterback.name} finds ${receiver.name} for ${yards} yards (${completion}).`,
         play.kind === 'play-action' && (spot >= match.sticks || spot >= 100)
           ? focusAchievement('fake-conversion', quarterback) : undefined,
-        { type: 'ball', action: 'pass', from: quarterback.position, to: at(yards, lane), holder: receiver.id })
+        { type: 'ball', action: 'pass', from: quarterback.position, to: at(yards, lane), holder: receiver.id,
+          receive: { athlete: receiver.id, from: receiver.position, to: at(yards, lane) } })
       advance(yards)
     } else if (roll() < estimate.pick) {
       const spot = Math.min(100, match.yard + estimate.yards)
@@ -471,7 +474,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const gain = yards < 0 ? `loses ${-yards}` : `gains ${Math.min(100 - match.yard, yards)}`
     const lane = play.kind === 'sweep-left' ? 16 : play.kind === 'sweep-right' ? 38 : 27
     emit('ball', `${runner.name} ${gain} yards on the ${play.kind === 'inside' ? 'inside handoff' : play.kind.replace('-', ' ')}.`,
-      undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id })
+      undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id,
+        receive: { athlete: runner.id, from: runner.position, to: at(yards, lane) } })
     advance(yards)
   }
   next.turn += 1
@@ -486,5 +490,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('restart', `Quarter ${quarter(next)}. The drive continues.`)
   }
   align(next)
+  // The result is a spot and formation. The resolver does not model individual paths back to the huddle.
+  events.at(-1)!.cue = {
+    type: 'formation', athletes: next.athletes, holder: next.holder,
+    reason: finished(next) ? 'final' : next.turn === TURN_LIMIT / 2 + 1 ? 'halftime' : 'next-snap',
+  }
   return { match: next, events }
 }

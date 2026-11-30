@@ -378,7 +378,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
-  const emit = (kind: EventKind, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
+  const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   const orders = new Map(plans.flat().map(order => [order.athlete, order]))
   const original = athleteById(match, match.holder)
@@ -410,10 +410,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     else emit('movement', 'Skaters take their lanes.', undefined, cue)
   }
 
-  function restartAt(team: Team, text: string) {
+  function restartAt(team: Team, text: string, reason: 'faceoff' | 'period') {
     const before = next.athletes.map(player => ({ ...player }))
     faceoff(next, team)
-    emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder })
+    emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder, reason })
   }
 
   function shoot(shooter: Skater, oneTimer: boolean) {
@@ -423,13 +423,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const shot = shotEstimate(next, shooter, Boolean(screen), oneTimer)
     const keeper = bySlot(next, otherTeam(shooter.team), 5)
     const detail = `${shot.goal}% goal chance${screen ? ` · ${screen.name} screens ${keeper.name}` : ''}`
+    let impact: Point
     if (roll() < shot.onTarget) {
       if (roll() >= shot.save) {
         next.score[shooter.team] += 1
-        emit('score', `${shooter.name} scores${oneTimer ? ' on the one-timer' : ''} (${detail}).`,
-          oneTimer && screen ? focusAchievement('screened-goal', shooter) : undefined,
-          { type: 'ball', action: 'shot', from: shooter.position, to: goal })
-        restartAt(keeper.team, `Centre-ice faceoff. ${teamNames(next)[keeper.team]} take the puck.`)
+        events.push({ kind: 'score', team: shooter.team, points: 1,
+          text: `${shooter.name} scores${oneTimer ? ' on the one-timer' : ''} (${detail}).`,
+          ...(oneTimer && screen ? { achievement: focusAchievement('screened-goal', shooter) } : {}),
+          cue: { type: 'ball', action: 'shot', from: shooter.position, to: goal } })
+        restartAt(keeper.team, `Centre-ice faceoff. ${teamNames(next)[keeper.team]} take the puck.`, 'faceoff')
         return
       }
       if (roll() < 65) {
@@ -438,18 +440,20 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
         return
       }
+      impact = keeper.position
       emit('save', `${keeper.name} stops the shot and leaves a rebound (${detail}).`, undefined,
-        { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position })
+        { type: 'ball', action: 'shot', from: shooter.position, to: impact })
     } else {
+      impact = { x: goal.x, y: MID + 4 }
       emit('ball', `${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} goes wide (${detail}).`, undefined,
-        { type: 'ball', action: 'shot', from: shooter.position, to: { x: goal.x, y: MID + 4 } })
+        { type: 'ball', action: 'shot', from: shooter.position, to: impact })
     }
     const rebound = { x: goal.x - 8 * direction(next, shooter.team), y: MID + (roll() - 50) * 0.29 }
     const first = next.athletes.filter(player => player.slot < 5).sort((a, b) =>
       distance(a.position, rebound) - distance(b.position, rebound))[0]
     next.holder = first.id
     events.push({ kind: 'rebound', offensive: first.team === shooter.team, text: `${first.name} gets to the loose puck first.`,
-      cue: { type: 'ball', action: 'rebound', from: rebound, to: first.position, holder: first.id } })
+      cue: { type: 'ball', action: 'rebound', from: impact, via: rebound, to: first.position, holder: first.id } })
   }
 
   const carrier = athleteById(next, original.id)
@@ -512,7 +516,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       next.bench[team][active][athlete.slot] = athlete.stamina
       return makeSkater(next, team, athlete.slot, athlete.position)
     })
-    emit('movement', `${teamNames(next)[team]} send out line ${reserve + 1}.`)
+    emit('movement', `${teamNames(next)[team]} send out line ${reserve + 1}.`, undefined,
+      { type: 'line-change', team, line: reserve + 1,
+        athletes: next.athletes.filter(athlete => athlete.team === team && athlete.slot < 5)
+          .map(athlete => ({ ...athlete })) })
   }
   next.turn += 1
   next.randomState = random.state
@@ -520,7 +527,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('finish', finalScore(next))
   } else if ((next.turn - 1) % PERIOD_TURNS === 0) {
     const taking = period(next) === 2 ? otherTeam(next.openingTeam) : next.openingTeam
-    restartAt(taking, `Period ${period(next)}. Teams switch ends. ${teamNames(next)[taking]} take the faceoff.`)
+    restartAt(taking, `Period ${period(next)}. Teams switch ends. ${teamNames(next)[taking]} take the faceoff.`, 'period')
   }
   return { match: next, events }
 }
