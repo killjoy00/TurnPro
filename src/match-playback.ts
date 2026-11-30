@@ -8,8 +8,9 @@ interface PlaybackFeedback {
   impact(event: TurnEvent): boolean
   sound(cue: SoundCue): void
   drawPose?(canvas: HTMLCanvasElement, player: AthleteSnapshot, facing: number, pose: AthletePose, phase?: number): void
-  readHolder?(athlete: AthleteSnapshot): void
+  readHolder?(athlete: AthleteSnapshot, endsChanged: boolean): void
   readFormation?(): void
+  readLineChange?(athletes: readonly AthleteSnapshot[]): void
   readStamina?(id: string, cost: number): void
 }
 
@@ -187,7 +188,7 @@ export async function playResolution(
   let ballAt = positions.get(startingHolder)!
   Object.assign(ball.style, location(ballAt))
 
-  function updateHolder(next: string) {
+  function updateHolder(next: string, endsChanged = false) {
     if (broadcast) {
       board.querySelector('[data-carrier]')?.removeAttribute('data-carrier')
       const receiving = markers.get(next)
@@ -200,7 +201,7 @@ export async function playResolution(
       }
     }
     const receiver = players.get(next)
-    if (receiver) feedback.readHolder?.(receiver)
+    if (receiver) feedback.readHolder?.(receiver, endsChanged)
   }
 
   function placePlayer(id: string, to: Point) {
@@ -231,9 +232,9 @@ export async function playResolution(
     placePlayer(player.id, player.position)
   }
 
-  function settleBall(next: string) {
+  function settleBall(next: string, endsChanged = false) {
     holder = next
-    updateHolder(next)
+    updateHolder(next, endsChanged)
     ballAt = positions.get(next)!
     Object.assign(ball.style, location(ballAt))
     if (broadcast) placeJerseyTags([...tags].map(([id, tag]) => ({
@@ -461,6 +462,7 @@ export async function playResolution(
           await animate(marker, [{ opacity: 0 }, { opacity: 1 }], 170)
         }))
         if (!signal.aborted && holder) {
+          feedback.readLineChange?.([...players.values()])
           settleBall(holder)
           const center = cue.athletes[0]?.position
           if (center) await courtSignal(center, 'restart', `Line ${cue.line} on ice`)
@@ -480,13 +482,15 @@ export async function playResolution(
           tags.clear()
           markers.clear()
           cue.athletes.forEach((player, index) => {
-            showPlayer(player, slots[index].marker, slots[index].tag)
+            const { marker, tag } = slots[index]
+            marker.setAttribute('aria-pressed', 'false')
+            showPlayer(player, marker, tag)
           })
           feedback.readFormation?.()
         } else {
           for (const move of cue.moves) placePlayer(move.athlete, move.to)
         }
-        settleBall(cue.holder)
+        settleBall(cue.holder, cue.reason === 'halftime' || cue.reason === 'period')
         await animate(board, [{ opacity: .15 }, { opacity: 1 }], 170)
         const restarts = { 'offside': 'Offside restart', 'goal-kick': 'Goal kick', kickoff: 'Kickoff',
           halftime: 'Halftime', faceoff: 'Faceoff', period: 'New period' }

@@ -574,14 +574,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           style="left:${position.x * 100}%;top:${position.y * 100}%">${marker}</button>`
       }).join(''))
     }
-    lineup.innerHTML = match.athletes.filter(athlete => athlete.team === 0).map(athlete =>
-      `<button type="button" data-athlete="${athlete.id}" aria-pressed="${selected === athlete.id}"
-         aria-label="${athlete.name}, ${athlete.stamina} stamina">
-        <span class="player-line"><span>${sport.id !== 'basketball' ? athlete.role : athlete.number}</span><b>${athlete.name}</b></span>
-        <span class="stamina-bar" aria-hidden="true"><i class="${athlete.stamina < 40 ? 'low' : ''}" style="width:${athlete.stamina}%"></i></span>
-      </button>`).join('')
-    lineupDetail.textContent = sport.lineupDetail?.(match, isPortrait()) ?? ''
-    element('team-strip').hidden = !sport.lineupDetail
+    renderLineup(match.athletes, match)
     const onBench = match.turn <= endTurn() && !steps.length ? sport.teamOrder?.(match) : undefined
     teamOrder.hidden = !onBench
     if (onBench) {
@@ -593,6 +586,17 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       teamOrder.title = onBench.hint
     }
     drawBoard()
+  }
+
+  function renderLineup(athletes: readonly AthleteSnapshot[], state: S) {
+    lineup.innerHTML = athletes.filter(athlete => athlete.team === 0).map(athlete =>
+      `<button type="button" data-athlete="${athlete.id}" aria-pressed="${selected === athlete.id}"
+         aria-label="${athlete.name}, ${athlete.stamina} stamina">
+        <span class="player-line"><span>${sport.id !== 'basketball' ? athlete.role : athlete.number}</span><b>${athlete.name}</b></span>
+        <span class="stamina-bar" aria-hidden="true"><i class="${athlete.stamina < 40 ? 'low' : ''}" style="width:${athlete.stamina}%"></i></span>
+      </button>`).join('')
+    lineupDetail.textContent = sport.lineupDetail?.(state, isPortrait()) ?? ''
+    element('team-strip').hidden = !sport.lineupDetail
   }
 
   function availableCommands(): C[] {
@@ -897,10 +901,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           sound: cue => playMatchSound(cue, sport.id, playing.signal),
           drawPose: broadcastView() ? (canvas, athlete, facing, pose, phase) =>
             paintAthlete(canvas, athlete, facing, pose, phase) : undefined,
-          readHolder(receiver) { renderPossession(receiver, aligned ? resolution.match : starting) },
+          readHolder(receiver, endsChanged) {
+            renderPossession(receiver, aligned || endsChanged ? resolution.match : starting)
+          },
+          readLineChange(athletes) { renderLineup(athletes, resolution.match) },
           readFormation() {
             aligned = true
             drawBoard(resolution.match)
+            renderLineup(resolution.match.athletes, resolution.match)
           },
           ...(hoops ? {
             readStamina(id: string, cost: number) {

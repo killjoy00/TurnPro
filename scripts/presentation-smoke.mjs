@@ -116,6 +116,8 @@ try {
       const live = page.locator('#markers.playing [data-athlete="1-o-0"][data-carrier="true"]')
       await live.waitFor()
       assert.equal(await page.locator('#scoreboard').getAttribute('data-possession'), '1')
+      assert.match(await page.locator('#lineup-detail').innerText(), /Forge offense · Own 25/)
+      assert.equal(await page.locator('#lineup [data-athlete="0-d-0"]').count(), 1)
       await capture(page, 'deck-football-replay-ball-spotted')
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
@@ -138,7 +140,9 @@ try {
   await page.getByRole('button', { name: 'Commit turn' }).click()
   const change = page.locator('.court-call').filter({ hasText: /Line 2 on ice/i })
   await change.waitFor()
+  assert.match(await page.locator('#lineup-detail').innerText(), /Line 2/)
   const line = openClubFixture(rotation).match.club.lineup.slice(5, 10)
+  assert.match(await page.locator('#lineup [data-athlete="0-0"]').innerText(), new RegExp(line[0].name))
   for (const [index, athlete] of line.entries()) {
     assert.match(await page.locator(`#markers.playing [data-athlete="0-${index}"]`).getAttribute('aria-label'), new RegExp(athlete.name))
   }

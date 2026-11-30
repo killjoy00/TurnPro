@@ -1101,3 +1101,5 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   margin: 2px 6px; padding: 2px 8px; min-height: 24px; font-size: .72rem;
 }
 #team-order[aria-pressed="true"] { border-color: #9fddfa; color: #d6f2ff; background: #243f61; }
+
+.broadcast-playing #team-order { visibility: hidden; }
