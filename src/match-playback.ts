@@ -1,11 +1,12 @@
 import type { AthleteSnapshot, ResolvedMove, TurnEvent } from './match.ts'
 import type { Point } from './math.ts'
 import type { SoundCue } from './match-sound.ts'
-import { basketballDirection, drawBasketballAthlete, type BasketballPose } from './basketball-art.ts'
+import { athleteDirection, type AthletePose } from './basketball-art.ts'
 
 interface PlaybackFeedback {
   impact(event: TurnEvent): boolean
   sound(cue: SoundCue): void
+  drawPose?(canvas: HTMLCanvasElement, player: AthleteSnapshot, facing: number, pose: AthletePose, phase?: number): void
   readHolder?(id: string): void
   readStamina?(id: string, cost: number): void
 }
@@ -16,7 +17,10 @@ export async function playResolution(
 ) {
   const markers = new Map([...board.querySelectorAll<HTMLElement>('[data-athlete]')]
     .map(marker => [marker.dataset.athlete!, marker]))
-  const broadcast = board.closest('.full-court') !== null
+  const broadcast = Boolean(feedback.drawPose)
+  const basketball = board.closest('.basketball') !== null
+  const hockey = board.closest('.hockey') !== null
+  const football = board.closest('.football') !== null
   const players = new Map(athletes.map(athlete => [athlete.id, athlete]))
   const positions = new Map(athletes.map(athlete => [athlete.id, athlete.position]))
   const ball = document.createElement('span')
@@ -59,15 +63,16 @@ export async function playResolution(
 
   const pause = (duration: number) => animate(ball, [{ opacity: 1 }, { opacity: 1 }], duration)
 
-  async function inPose(id: string, pose: BasketballPose, task: () => Promise<void>, direction?: number) {
+  async function inPose(id: string, pose: AthletePose, task: () => Promise<void>, direction?: number) {
     const marker = markers.get(id)
-    const canvas = broadcast && marker?.querySelector<HTMLCanvasElement>('.hooper')
+    const canvas = marker?.querySelector<HTMLCanvasElement>('.hooper, .field-athlete')
     const player = players.get(id)
-    if (!canvas || !player || !marker || signal.aborted) return task()
+    const drawPose = feedback.drawPose
+    if (!drawPose || !canvas || !player || !marker || signal.aborted) return task()
     if (direction !== undefined) marker.dataset.direction = String(direction)
     const facing = Number(marker.dataset.direction) || 0
     marker.dataset.pose = pose
-    drawBasketballAthlete(canvas, player, false, facing, pose)
+    drawPose(canvas, player, facing, pose)
     let nextFrame = 0
     let previous = 0
     const born = performance.now()
@@ -75,7 +80,7 @@ export async function playResolution(
     const advance = (now: number) => {
       if (signal.aborted) return
       const phase = Math.floor((now - born) * speed / 85) % 3
-      if (phase !== previous) drawBasketballAthlete(canvas, player, false, facing, pose, phase)
+      if (phase !== previous) drawPose(canvas, player, facing, pose, phase)
       previous = phase
       nextFrame = requestAnimationFrame(advance)
     }
@@ -86,12 +91,12 @@ export async function playResolution(
       cancelAnimationFrame(nextFrame)
       const side = holder ? players.get(holder)?.team : undefined
       const stance = holder === id ? 'dribble' : side !== undefined && side !== player.team ? 'guard' : 'ready'
-      if (!signal.aborted) drawBasketballAthlete(canvas, player, false, facing, stance)
+      if (!signal.aborted) drawPose(canvas, player, facing, stance)
       delete marker.dataset.pose
     }
   }
 
-  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'possession' | 'restart', name = '', detail = '') {
+  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart', name = '', detail = '') {
     if (!broadcast || signal.aborted) return
     const mark = document.createElement('span')
     mark.className = 'court-signal'
@@ -177,7 +182,7 @@ export async function playResolution(
       marker.classList.add('running')
       const duration = broadcast ? 300 : 260
       const moveMarker = inPose(move.athlete, 'run', () => travel(marker, move.from, move.to, duration),
-        basketballDirection(project(move.from), project(move.to))).finally(() => marker.classList.remove('running'))
+        athleteDirection(project(move.from), project(move.to))).finally(() => marker.classList.remove('running'))
       if (holder !== move.athlete) return [moveMarker]
       const follow = travel(ball, ballAt, move.to, duration)
       ballAt = move.to
@@ -199,7 +204,7 @@ export async function playResolution(
       const duration = Math.max(160, Math.min(380, Math.hypot(to.x - from.x, to.y - from.y) * 47))
       await inPose(result.athlete, 'dribble', async () => {
         await Promise.all([travel(marker, from, to, duration), travel(ball, ballAt, to, duration)])
-      }, basketballDirection(project(from), project(to)))
+      }, athleteDirection(project(from), project(to)))
       ballAt = to
       positions.set(result.athlete, to)
     }
@@ -269,7 +274,7 @@ export async function playResolution(
         } else {
           Object.assign(ball.style, location(cue.from))
           await inPose(cue.holder, 'catch', () => travel(ball, cue.from, cue.to, 260),
-            basketballDirection(project(cue.to), project(cue.from)))
+            athleteDirection(project(cue.to), project(cue.from)))
           if (broadcast) await courtSignal(cue.to, 'restart')
           ballAt = cue.to
         }
@@ -284,7 +289,7 @@ export async function playResolution(
         if (cue.action === 'rebound') points.splice(1, 0, cue.from)
         const sender: string | undefined = holder
         const source = holder && markers.get(holder)
-        const pose = hard ? 'shooting' : cue.action === 'pass' ? 'throwing' : ''
+        const pose = hard ? 'shooting' : cue.action === 'pass' ? 'throwing' : cue.action === 'carry' ? 'dribbling' : ''
         if (source && pose) source.classList.add(pose)
         holder = cue.holder
         const receiving = holder && markers.get(holder)
@@ -297,7 +302,8 @@ export async function playResolution(
           const from = points[index - 1]
           const to = points[index]
           const flight = async () => {
-            const throwBall = board.closest('.basketball') && hard
+            const arc = (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
+            const throwBall = arc
               ? (Object.assign(ball.style, location(to)), animate(ball, [
                 location(from),
                 { ...location({ x: (from.x + to.x) * .5, y: (from.y + to.y) * .5 }),
@@ -305,9 +311,9 @@ export async function playResolution(
                 location(to),
               ], duration))
               : travel(ball, from, to, duration)
-            await Promise.all([throwBall, broadcast && hard ? undefined : trace(from, to, duration)])
+            await Promise.all([throwBall, basketball && broadcast && hard ? undefined : trace(from, to, duration)])
           }
-          if (sender && pose) await inPose(sender, hard ? 'shoot' : 'pass', flight, basketballDirection(project(from), project(to)))
+          if (sender && pose) await inPose(sender, hard ? 'shoot' : cue.action === 'carry' ? 'dribble' : 'pass', flight, athleteDirection(project(from), project(to)))
           else await flight()
         }
         if (source && pose) source.classList.remove(pose)
@@ -317,8 +323,8 @@ export async function playResolution(
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
             const title = cue.action === 'rebound'
-              ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board'
-              : cue.action === 'strip' ? 'Steal' : 'Intercepted'
+              ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
+              : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             await inPose(holder, 'catch', () => courtSignal(cue.to, 'possession', title, players.get(holder!)?.name))
           } else if (cue.action === 'pass' && holder !== sender) {
             await inPose(holder, 'catch', () => pause(110))
@@ -349,7 +355,7 @@ export async function playResolution(
       if (!signal.aborted && !impactShown && feedback.impact(event)) {
         status.textContent = event.text
         if (broadcast && event.kind === 'score' && cue?.type === 'ball') {
-          await courtSignal(cue.to, 'rim')
+          await courtSignal(cue.to, basketball ? 'rim' : 'goal')
         } else if (!broadcast || !cue || cue.type !== 'ball' || !cue.holder) {
           await pause(event.kind === 'score' ? 575 : 290)
         }
@@ -367,10 +373,11 @@ export async function playResolution(
           if (marker) Object.assign(marker.style, location(move.to))
         }
         holder = cue.holder
-        feedback.readHolder?.(holder)
+        updateHolder(holder)
         ballAt = positions.get(holder)!
         Object.assign(ball.style, location(ballAt))
         await animate(board, [{ opacity: .15 }, { opacity: 1 }], 170)
+        if (broadcast && !basketball && !football) await courtSignal(ballAt, 'restart', hockey ? 'Faceoff' : 'Restart')
       }
     }
   } finally {

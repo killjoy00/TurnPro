@@ -11,7 +11,8 @@ import { trackMatch } from './playtest.ts'
 import { playResolution } from './match-playback.ts'
 import { playMatchSound, unlockMatchSound } from './match-sound.ts'
 import type { Formation } from './football.ts'
-import { basketballDirection, drawBasketballAthlete } from './basketball-art.ts'
+import { athleteDirection, drawBasketballAthlete, type AthletePose } from './basketball-art.ts'
+import { drawFieldAthlete } from './field-athlete-art.ts'
 import { FULL_COURT } from './basketball.ts'
 
 export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
@@ -34,6 +35,9 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   stamina(command: C): number
   preview(match: S, command: C, plan: readonly C[]): string
   noOrders(athlete: AthleteSnapshot): string
+  attackDirection?(match: S, team: Team): 1 | -1
+  previewVia?(match: S, command: C, to: Point): Point | undefined
+  previewLine?(match: S, command: C): { x: number; label: string } | undefined
   previewTarget(match: S, command: C, plan: readonly C[]): Point | undefined
   opponent(match: S, team: Team): C[]
   resolveTurn(match: S, plans: Plans<C>): { match: S; events: TurnEvent[] }
@@ -76,10 +80,12 @@ const matchTools = element<HTMLDetailsElement>('match-tools')
 const toolsMenu = element('match-tools-menu')
 const liveBar = document.querySelector<HTMLElement>('.broadcast-live')!
 const practiceAnchor = document.createComment('practice')
+const budgetAnchor = document.createComment('command limit')
 const assignmentAnchor = document.createComment('assignments')
 const defensePanel = element('quick-defense')
 const defenseAnchor = document.createComment('opponent setup')
 element('practice-tools').before(practiceAnchor)
+element('budget-preset').before(budgetAnchor)
 element('assignment-toggle').before(assignmentAnchor)
 defensePanel.before(defenseAnchor)
 
@@ -109,8 +115,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   sport: SportView<S, C>, signal: AbortSignal, season?: SeasonMatch<S, C>,
 ) {
   const hoops = sport.id === 'basketball'
-  playbackSpeed.hidden = !hoops
+  playbackSpeed.hidden = false
+  matchTools.open = false
   const budgetPreset = element('budget-preset')
+
   const practice = element('practice-tools')
   const checklist = element('practice-checklist')
   const formationPanel = element('formation-panel')
@@ -192,6 +200,22 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let track = trackMatch(sport.id, season ? 'club fixture' : 'quick match')
   const endTurn = () => sport.turns?.(match) ?? sport.turnLimit
   const fullCourt = () => sport.fullCourt?.(match) ?? false
+  const broadcastView = () => !hoops || fullCourt()
+  const object = sport.id === 'hockey' ? 'Puck' : 'Ball'
+  function paintAthlete(canvas: HTMLCanvasElement, athlete: AthleteSnapshot, portrait: boolean,
+    facing: number, pose: AthletePose, phase?: number) {
+    if (sport.id === 'basketball') drawBasketballAthlete(canvas, athlete, portrait, facing, pose, phase)
+    else drawFieldAthlete(canvas, sport.id, athlete, portrait, facing, pose, phase)
+  }
+
+  function renderPossession(holder: AthleteSnapshot, state: S = match) {
+    possession.classList.toggle('away', holder.team === 1)
+    const forward = sport.attackDirection?.(state, holder.team)
+    const heading = fullCourt() ? holder.team === 0 ? '← ' : '→ '
+      : forward === undefined ? '' : isPortrait() ? forward === 1 ? '↑ ' : '↓ ' : forward === 1 ? '→ ' : '← '
+    possession.innerHTML = state.turn > endTurn() ? 'Match complete' : `${heading}${object} <strong>${teams[holder.team]} · ${holder.name}</strong>`
+    if (broadcastView()) scoreboard.dataset.possession = String(holder.team)
+  }
   let selected = selectPlayer()
   let plan: C[] = []
   let category: string | undefined
@@ -232,15 +256,31 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     return { left: (1 - across) / 2, top: (1 - down + (topPadding - bottomPadding) / height) / 2, across, down }
   }
 
+  function fieldFrame() {
+    const width = Math.max(1, arena.clientWidth)
+    const height = Math.max(1, arena.clientHeight)
+    const turned = isPortrait()
+    const across = turned ? sport.height : sport.width
+    const down = turned ? sport.width : sport.height
+    const margin = Math.min(turned ? 18 : 44, width * .055)
+    const headroom = Math.min(turned ? 29 : 44, height * .105)
+    const scale = Math.min((width - 2 * margin) / across, (height - headroom - 14) / down)
+    const w = across * scale / width
+    const h = down * scale / height
+    return { x: (1 - w) / 2, y: (1 - h + (headroom - 14) / height) / 2, w, h, turned }
+  }
+
   function project(point: Point): Point {
     if (fullCourt()) {
       const frame = fullCourtFrame()
       return { x: frame.left + point.y / FULL_COURT.length * frame.across,
         y: frame.top + point.x / FULL_COURT.width * frame.down }
     }
-    return isPortrait() ? { x: point.y / sport.height, y: 1 - point.x / sport.width }
-      : hoops ? { x: .085 + point.x / sport.width * .83, y: .193 + point.y / sport.height * .757 }
-        : { x: point.x / sport.width, y: point.y / sport.height }
+    if (hoops) return { x: .085 + point.x / sport.width * .83, y: .193 + point.y / sport.height * .757 }
+    const frame = fieldFrame()
+    return frame.turned
+      ? { x: frame.x + point.y / sport.height * frame.w, y: frame.y + (1 - point.x / sport.width) * frame.h }
+      : { x: frame.x + point.x / sport.width * frame.w, y: frame.y + point.y / sport.height * frame.h }
   }
 
   function drawBoard() {
@@ -263,13 +303,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       context.drawImage(basketballSurface, 0, 0)
       context.setTransform(transform)
     } else {
-      if (isPortrait()) {
-        context.setTransform(0, -canvas.height / sport.width, canvas.width / sport.height, 0, 0, canvas.height)
-      } else if (hoops) {
+      if (hoops) {
         context.setTransform(canvas.width * .83 / sport.width, 0, 0, canvas.height * .757 / sport.height,
           canvas.width * .085, canvas.height * .193)
       } else {
-        context.setTransform(canvas.width / sport.width, 0, 0, canvas.height / sport.height, 0, 0)
+        const frame = fieldFrame()
+        context.resetTransform()
+        context.clearRect(0, 0, canvas.width, canvas.height)
+        if (frame.turned) {
+          context.setTransform(0, -canvas.height * frame.h / sport.width, canvas.width * frame.w / sport.height, 0,
+            canvas.width * frame.x, canvas.height * (frame.y + frame.h))
+        } else {
+          context.setTransform(canvas.width * frame.w / sport.width, 0, 0, canvas.height * frame.h / sport.height,
+            canvas.width * frame.x, canvas.height * frame.y)
+        }
       }
       sport.draw(context, match)
     }
@@ -299,8 +346,35 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const to = route?.path.at(-1) ?? sport.previewTarget(match, command, plan)
       if (!to) continue
       context.save()
-      const broadcast = fullCourt()
-      const color = route?.blocked ? '#842f49' : '#225d83'
+      const line = sport.previewLine?.(match, command)
+      if (line) {
+        context.save()
+        context.strokeStyle = '#fff4a7'
+        context.lineWidth = .31
+        context.setLineDash([1.5, .9])
+        context.beginPath()
+        context.moveTo(line.x, 0)
+        context.lineTo(line.x, sport.height)
+        context.stroke()
+        context.restore()
+
+        const position = project({ x: line.x, y: sport.height - 2 })
+        context.save()
+        context.resetTransform()
+        const x = position.x * canvas.width
+        const y = position.y * canvas.height
+        context.font = '800 14px system-ui, sans-serif'
+        const labelWidth = context.measureText(line.label).width + 12
+        const left = Math.max(5, Math.min(canvas.width - labelWidth - 5, x - labelWidth / 2))
+        context.fillStyle = '#243023'
+        context.fillRect(left, y - 24, labelWidth, 21)
+        context.fillStyle = '#fff4a7'
+        context.fillText(line.label, left + 6, y - 9)
+        context.restore()
+      }
+      const broadcast = broadcastView()
+      const color = route?.blocked ? '#842f49' : fullCourt() ? '#225d83'
+        : sport.id === 'hockey' ? '#365bb3' : sport.id === 'football' ? '#92502e' : '#075559'
       if (route) {
         context.lineWidth = .22
         context.beginPath()
@@ -333,16 +407,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       }
       context.beginPath()
       context.moveTo(from.x, from.y)
-      for (const point of route?.path.slice(1) ?? [to]) context.lineTo(point.x, point.y)
+      const via = sport.previewVia?.(match, command, to)
+      for (const point of route?.path.slice(1) ?? (via ? [via, to] : [to])) context.lineTo(point.x, point.y)
+      if (!hoops && typeof command.target !== 'string' && !via && !['shoot', 'field-goal', 'punt'].includes(command.kind)) context.setLineDash([])
       paintRoute()
       context.setLineDash([])
-      if (route) {
+      const turn = via ?? (route ? to : undefined)
+      if (turn) {
         context.beginPath()
-        context.arc(to.x, to.y, .8, 0, Math.PI * 2)
+        context.arc(turn.x, turn.y, via ? 1.1 : .8, 0, Math.PI * 2)
         paintRoute()
       }
-      if (from.x !== to.x || from.y !== to.y) {
-        const bearing = Math.atan2(to.y - from.y, to.x - from.x)
+      const tail = via ?? from
+      if (tail.x !== to.x || tail.y !== to.y) {
+        const bearing = Math.atan2(to.y - tail.y, to.x - tail.x)
         const size = broadcast ? 1.65 : sport.id === 'basketball' ? 1 : 1.8
         context.beginPath()
         context.moveTo(to.x - Math.cos(bearing - .48) * size, to.y - Math.sin(bearing - .48) * size)
@@ -357,12 +435,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   function renderScore(score = match.score) {
     const [home, away] = score
-    if (fullCourt()) scoreboard.dataset.possession = String(findAthlete(match.athletes, match.holder).team)
+    if (broadcastView()) scoreboard.dataset.possession = String(findAthlete(match.athletes, match.holder).team)
     else delete scoreboard.dataset.possession
     const clock = (match.turn > endTurn())
       ? `<strong>Final</strong>${home === away ? 'Draw' : `${teams[home > away ? 0 : 1]} win`}`
       : `<strong>${turnName} ${match.turn} / ${endTurn()}</strong>${sport.clockDetail(match, isPortrait())}`
-    const badge = (team: Team) => fullCourt()
+    const badge = (team: Team) => broadcastView()
       ? `<span class="team-badge" aria-hidden="true">${teams[team].slice(0, 1)}</span>` : ''
     scoreboard.innerHTML = `
       <div class="team-score home">
@@ -376,13 +454,15 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   function renderBoard() {
     if (playback) return
-    const broadcast = fullCourt()
-    document.body.classList.toggle('full-court', broadcast)
+    const broadcast = broadcastView()
+    document.body.classList.toggle('full-court', fullCourt())
+    document.body.classList.toggle('tactical-broadcast', broadcast)
     if (broadcast && matchTools.hidden) {
-      toolsMenu.append(practice, assignmentToggle, defensePanel)
+      toolsMenu.append(practice, assignmentToggle, defensePanel, budgetPreset)
       matchTools.hidden = false
     } else if (!broadcast && !matchTools.hidden) {
       practiceAnchor.after(practice)
+      budgetAnchor.after(budgetPreset)
       assignmentAnchor.after(assignmentToggle)
       defenseAnchor.after(defensePanel)
       matchTools.open = false
@@ -390,34 +470,29 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     }
     if (hoops) element('court-title').textContent = fullCourt() ? 'Full court' : 'Half court'
     const holder = findAthlete(match.athletes, match.holder)
-    possession.classList.toggle('away', holder.team === 1)
-    const object = sport.id === 'hockey' ? 'puck' : 'ball'
-    const heading = fullCourt() ? (holder.team === 0 ? '← ' : '→ ') : ''
-    possession.innerHTML = (match.turn > endTurn()) ? 'Match complete' : `${heading}${sport.id === 'hockey' ? 'Puck' : 'Ball'} <strong>${teams[holder.team]} · ${holder.name}</strong>`
+    renderPossession(holder)
     markers.innerHTML = match.athletes.map(athlete => {
       const ownsBall = athlete.id === holder.id && !(match.turn > endTurn())
       const queued = plan.some(command => command.athlete === athlete.id)
       const base = showAssignments && athlete.team === 0 && !queued && match.turn <= endTurn()
         ? `, ${sport.baseAssignment(match, athlete.id).label}` : ''
-      const description = `${teams[athlete.team]} ${athlete.name}, number ${athlete.number}${ownsBall ? `, has the ${object}` : ''}${queued ? ', command queued' : ''}${base}`
+      const description = `${teams[athlete.team]} ${athlete.name}, number ${athlete.number}${ownsBall ? `, has the ${object.toLowerCase()}` : ''}${queued ? ', command queued' : ''}${base}`
       const position = project(athlete.position)
-      const towards = athlete.team === holder.team
+      const towards = athlete.team !== holder.team ? holder.position : hoops
         ? { x: FULL_COURT.width / 2, y: athlete.team === 0 ? 0 : FULL_COURT.length }
-        : holder.position
-      const direction = broadcast ? basketballDirection(position, project(towards)) : 0
+        : { x: sport.attackDirection?.(match, athlete.team) === -1 ? 0 : sport.width, y: sport.height / 2 }
+      const direction = broadcast ? athleteDirection(position, project(towards)) : 0
       const facing = project(athlete.position).x > project(holder.position).x ? 'left' : 'right'
       return `<button type="button" class="marker ${athlete.team ? 'away' : 'home'} ${queued ? 'queued' : ''}"
         style="left:${position.x * 100}%;top:${position.y * 100}%"
         aria-label="${description}" title="${description}" aria-pressed="${selected === athlete.id}" data-athlete="${athlete.id}" data-facing="${facing}" data-direction="${direction}"${ownsBall ? ' data-carrier="true"' : ''}>
-        ${hoops ? `<canvas class="hooper" aria-hidden="true"></canvas><span class="jersey-tag">${athlete.number}</span>` : athlete.number}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
+        <canvas class="${hoops ? 'hooper' : 'field-athlete'}" aria-hidden="true"></canvas><span class="jersey-tag">${athlete.number}</span>${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
       </button>`
     }).join('')
-    if (hoops) {
-      for (const athlete of match.athletes) {
-        const marker = markers.querySelector<HTMLButtonElement>(`[data-athlete="${athlete.id}"]`)!
-        const pose = broadcast && athlete.id === holder.id ? 'dribble' : broadcast && athlete.team !== holder.team ? 'guard' : 'ready'
-        drawBasketballAthlete(marker.querySelector('canvas')!, athlete, false, Number(marker.dataset.direction), pose)
-      }
+    for (const athlete of match.athletes) {
+      const marker = markers.querySelector<HTMLButtonElement>(`[data-athlete="${athlete.id}"]`)!
+      const pose = broadcast && athlete.id === holder.id ? 'dribble' : broadcast && athlete.team !== holder.team ? 'guard' : 'ready'
+      paintAthlete(marker.querySelector('canvas')!, athlete, false, Number(marker.dataset.direction), pose)
     }
     if (hoops && !steps.length && match.turn <= endTurn()) {
       const options = visibleCommands()
@@ -481,13 +556,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       }
     }
     budget.textContent = `${plan.length} / ${sport.limit(match)} commands`
-    const visibleOrders = fullCourt() && match.turn <= endTurn()
+    const visibleOrders = broadcastView() && match.turn <= endTurn()
       ? Array.from({ length: sport.limit(match) }, (_, index) => plan[index]) : plan
-    orders.innerHTML = visibleOrders.length ? `<ul>${visibleOrders.map((command, index) => {
+    orders.innerHTML = visibleOrders.length ? `<ul style="--slot-count:${sport.limit(match)}">${visibleOrders.map((command, index) => {
       if (!command) return `<li class="order-slot empty" aria-label="Order slot ${index + 1}, open">Open</li>`
       const athlete = findAthlete(match.athletes, command.athlete)
       const detail = sport.preview(match, command, plan).replace(/ · $/, '')
-      return `<li${fullCourt() ? ' class="order-slot"' : ''}><span><strong>${athlete.name}</strong> · ${sport.label(match, command)}${detail ? `<small>${detail}</small>` : ''}</span>
+      return `<li${broadcastView() ? ' class="order-slot"' : ''}><span><strong>${athlete.name}</strong> · ${sport.label(match, command)}${detail ? `<small>${detail}</small>` : ''}</span>
         <button type="button" class="remove" data-remove="${athlete.id}" aria-label="Remove ${athlete.name}'s command">×</button></li>`
     }).join('')}</ul>` : ''
 
@@ -522,7 +597,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         : 'Choose an order. Uncommanded teammates follow their assignments.'
 
     actions.innerHTML = `<div class="athlete-header">
-      ${hoops ? '<canvas class="hooper-portrait" aria-hidden="true"></canvas>' : ''}<b>${athlete.name}</b><small>${athlete.role}</small><span class="stamina-value">STA ${athlete.stamina}</span>${fullCourt()
+      <canvas class="hooper-portrait" aria-hidden="true"></canvas><b>${athlete.name}</b><small>${athlete.role}</small><span class="stamina-value">STA ${athlete.stamina}</span>${broadcastView()
         ? `<span class="broadcast-energy" aria-hidden="true"><i style="width:${athlete.stamina}%"></i></span>` : ''}
       </div><p class="instructions">${instruction}</p>
       ${groups.length ? `<div class="action-groups" aria-label="Action categories">${groups.map(group =>
@@ -538,7 +613,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)} STA</small>
         </button></li>`
       }).join('')}</ul>`
-    if (hoops) drawBasketballAthlete(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete, true)
+    paintAthlete(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete, true, 1, 'ready')
     checklist.hidden = !steps.length && !coached
     const nextStep = steps.find(step => !stepReady(step))
     checklist.innerHTML = coached
@@ -609,18 +684,16 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     else actions.querySelector<HTMLButtonElement>(`[data-command="${button.dataset.command}"]`)?.focus({ preventScroll: true })
   }
 
-  if (hoops) {
-    for (const panel of [markers, actions]) {
-      const inspect = (event: Event) => {
-        const button = (event.target as Element).closest<HTMLButtonElement>('[data-command]')
-        preview = button ? visibleCommands()[Number(button.dataset.command)] : undefined
-        drawBoard()
-      }
-      panel.addEventListener('pointerover', inspect, { signal })
-      panel.addEventListener('focusin', inspect, { signal })
-      panel.addEventListener('pointerleave', () => { preview = undefined; drawBoard() }, { signal })
-      panel.addEventListener('focusout', () => { preview = undefined; drawBoard() }, { signal })
+  for (const panel of [markers, actions]) {
+    const inspect = (event: Event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('[data-command]')
+      preview = button ? visibleCommands()[Number(button.dataset.command)] : undefined
+      drawBoard()
     }
+    panel.addEventListener('pointerover', inspect, { signal })
+    panel.addEventListener('focusin', inspect, { signal })
+    panel.addEventListener('pointerleave', () => { preview = undefined; drawBoard() }, { signal })
+    panel.addEventListener('focusout', () => { preview = undefined; drawBoard() }, { signal })
   }
 
   checklist.addEventListener('click', event => {
@@ -700,10 +773,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const playing = playback
       skipPlayback.hidden = false
       if (focusWasInMatch) skipPlayback.focus({ preventScroll: true })
-      if (fullCourt()) {
+      if (broadcastView()) {
         matchLayout.classList.add('broadcast-playing')
         liveBar.hidden = false
-      } else scoreboard.scrollIntoView({ block: 'start' })
+      }
+      if (!broadcastView() || isPortrait()) scoreboard.scrollIntoView({ block: 'start' })
       commit.hidden = true
       for (const control of planningControls) control.inert = true
       plan = []
@@ -713,13 +787,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         await playResolution(markers, summary, resolution.events, match.athletes, match.holder, project, {
           impact: event => showImpact(event, starting, resolution.match, playing.signal),
           sound: cue => playMatchSound(cue, sport.id, playing.signal),
+          drawPose: broadcastView() ? (canvas, athlete, facing, pose, phase) =>
+            paintAthlete(canvas, athlete, false, facing, pose, phase) : undefined,
+          readHolder(id) {
+            const receiver = starting.athletes.find(athlete => athlete.id === id)
+            if (receiver) renderPossession(receiver, starting)
+          },
           ...(hoops ? {
-            readHolder(id: string) {
-              const holder = findAthlete(starting.athletes, id)
-              possession.classList.toggle('away', holder.team === 1)
-              possession.innerHTML = `${fullCourt() ? holder.team === 0 ? '← ' : '→ ' : ''}Ball <strong>${teams[holder.team]} · ${holder.name}</strong>`
-              if (fullCourt()) scoreboard.dataset.possession = String(holder.team)
-            },
             readStamina(id: string, cost: number) {
               const athlete = findAthlete(starting.athletes, id)
               if (id === selected) {
@@ -729,7 +803,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
               }
             },
           } : {}),
-        }, playing.signal, hoops ? Number(playbackSpeed.value) : 1)
+        }, playing.signal, Number(playbackSpeed.value))
       } catch (error) {
         console.warn('Match playback ended early.', error)
         playing.abort()
@@ -828,22 +902,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     else render()
   }, { signal })
   render()
-  if (hoops) {
-    const size = () => `${arena.clientWidth}×${arena.clientHeight}`
-    let previousSize = size()
-    const resize = new ResizeObserver(() => {
-      const changed = size()
-      if (changed === previousSize) return
-      previousSize = changed
-      if (!fullCourt() || playback) return
-      const current = document.activeElement as HTMLButtonElement | null
-      const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
-      const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
-      const value = current?.dataset[key]
-      renderBoard()
-      if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
-    })
-    resize.observe(arena)
-    signal.addEventListener('abort', () => resize.disconnect(), { once: true })
-  }
+  const size = () => `${arena.clientWidth}×${arena.clientHeight}`
+  let previousSize = size()
+  const resize = new ResizeObserver(() => {
+    const changed = size()
+    if (changed === previousSize) return
+    previousSize = changed
+    if (!broadcastView() || playback) return
+    const current = document.activeElement as HTMLButtonElement | null
+    const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined
+    const key = current?.dataset.athlete !== undefined ? 'athlete' : 'command'
+    const value = current?.dataset[key]
+    renderBoard()
+    if (board && value !== undefined) board.querySelector<HTMLElement>(`[data-${key}="${value}"]`)?.focus({ preventScroll: true })
+  })
+  resize.observe(arena)
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true })
 }

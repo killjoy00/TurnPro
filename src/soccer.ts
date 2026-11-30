@@ -339,10 +339,18 @@ export function shotEstimate(match: Match, player: Footballer) {
   return { range, pressure, onTarget, save, goal: Math.round(onTarget * (100 - save) / 100) }
 }
 
-export function startsOffside(match: Match, from: Footballer, receiver: Footballer): boolean {
+function offsideDepth(match: Match, from: Footballer): number {
   const line = opponents(match, from).map(player => depth(match, from.team, player.position)).sort((a, b) => b - a)[1]
-  const catchPosition = depth(match, from.team, receiver.position)
-  return catchPosition > Math.max(line, depth(match, from.team, from.position), MIDFIELD.x) + 0.5
+  return Math.max(line, depth(match, from.team, from.position), MIDFIELD.x) + 0.5
+}
+
+export function offsideBoundary(match: Match, from: Footballer): number {
+  const edge = offsideDepth(match, from)
+  return direction(match, from.team) === 1 ? edge : PITCH.width - edge
+}
+
+export function startsOffside(match: Match, from: Footballer, receiver: Footballer): boolean {
+  return depth(match, from.team, receiver.position) > offsideDepth(match, from)
 }
 
 export function passEstimate(match: Match, from: Footballer, target: Point, kind: Pass['kind']) {
