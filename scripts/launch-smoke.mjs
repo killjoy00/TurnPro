@@ -1,3 +1,4 @@
+import { OPPONENT_POLICY_V3 } from '../src/fixture-start.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createClub, settleFixture } from '../src/club.ts'
@@ -55,7 +56,7 @@ try {
   await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
   await page.locator('#commit').click()
   const scouted = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending.start)
-  assert.equal(scouted.opponentPolicy, 2)
+  assert.equal(scouted.opponentPolicy, OPPONENT_POLICY_V3)
   assert.equal(scouted.match.athletes.find(athlete => athlete.team === 1 && athlete.signature)?.signature, 'cut-and-finish')
 
   await page.evaluate(raw => localStorage.setItem('turn-pro-club-v1', raw), JSON.stringify(createClub('football')))

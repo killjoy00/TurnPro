@@ -18,6 +18,7 @@ try {
   await clubPage.reload()
   await clubPage.getByRole('button', { name: 'Club season' }).click()
   const clubPortrait = await clubPage.locator('.club-athlete-portrait').evaluate(canvas => canvas.toDataURL())
+  if (capture) await clubPage.locator('.club-athlete-portrait').scrollIntoViewIfNeeded()
   await save(clubPage, 'deck-club-reed')
   await clubPage.close()
   for (const [sport, crowded] of Object.entries({
