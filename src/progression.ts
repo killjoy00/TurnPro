@@ -8,7 +8,7 @@ export const SIGNATURE_MASTERY = 3
 export const MAX_MASTERY = 6
 
 export const MASTERY_BRANCHES = {
-  Playmaker: ['thread-pass', 'second-wind'],
+  Playmaker: ['thread-pass', 'tempo-control'],
   Defender: ['read-play', 'anchor'],
   Finisher: ['clean-look', 'quick-step'],
 } as const satisfies Record<Specialty, readonly Technique[]>

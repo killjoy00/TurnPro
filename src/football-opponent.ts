@@ -1,6 +1,6 @@
 import { COMMAND_LIMIT, otherTeam, type Team } from './match.ts'
 import { clamp } from './math.ts'
-import { finished, legalCommands, playEstimate, PREVIOUS_RULES_VERSION, TURN_LIMIT, type Command, type Match, type Play } from './football.ts'
+import { ACTIONS, commandTarget, finished, legalCommands, playEstimate, PREVIOUS_RULES_VERSION, TURN_LIMIT, type Command, type Match, type Play } from './football.ts'
 
 export const FOOTBALL_STYLES = { balanced: 'Situational defense', pressure: 'Blitz-heavy', shell: 'Deep coverage' } as const
 export type FootballStyle = keyof typeof FOOTBALL_STYLES
@@ -14,7 +14,7 @@ function defensiveCalls(match: Match, style: FootballStyle, needed: number): Com
   return needed >= 8 ? ['blitz', 'cover-deep', 'cover-short'] : ['fill', 'fill', 'cover-short']
 }
 
-export function planTurn(match: Match, team: Team, style: FootballStyle = 'balanced'): Command[] {
+export function planTurnV1(match: Match, team: Team, style: FootballStyle = 'balanced'): Command[] {
   if (finished(match)) return []
   const squad = match.athletes.filter(player => player.team === team).sort((a, b) => b.stamina - a.stamina)
   const options = squad.flatMap(player => legalCommands(match, player.id))
@@ -29,18 +29,10 @@ export function planTurn(match: Match, team: Team, style: FootballStyle = 'balan
     return plan
   }
 
-  // Keep the established opponent choices for saved fixtures that predate stored opponent orders.
-  const calls = options.filter((order): order is Play => order.athlete === match.holder && order.kind !== 'play-action')
-  const fieldGoal = calls.find(play => play.kind === 'field-goal')
-  const punt = calls.find(play => play.kind === 'punt')
-  const deficit = match.score[otherTeam(team)] - match.score[team]
-  const late = match.turn >= TURN_LIMIT - 3
-  const urgent = late && deficit > 0
-  if (match.rulesVersion !== PREVIOUS_RULES_VERSION && fieldGoal && late && deficit >= 1 && deficit <= 3) {
-    return [fieldGoal]
-  }
-  if (fieldGoal && !urgent && (needed > 3 || match.turn >= TURN_LIMIT - 1)) return [fieldGoal]
-  if (punt && !fieldGoal && !urgent && (needed > 2 || match.yard < 50)) return [punt]
+  const calls = options.filter((order): order is Play => order.athlete === match.holder && order.kind !== 'play-action' && order.kind !== 'hot-read')
+  const kick = kickingPlan(match, team, calls)
+  if (kick.length) return kick
+  const urgent = match.turn >= TURN_LIMIT - 3 && match.score[otherTeam(team)] > match.score[team]
 
   const candidates = calls.filter(play => play.kind !== 'punt' && play.kind !== 'field-goal').map(play => {
     const passing = 'target' in play
@@ -58,6 +50,90 @@ export function planTurn(match: Match, team: Team, style: FootballStyle = 'balan
     const score = yards * catchChance * 0.46 + conversion * catchChance * (match.down >= 3 ? 13 : 4)
       + setupRun - deepRisk - (passing ? (1 - catchChance) * (3 + estimate.pick * 0.14) : 0)
     return { plan, score }
+  })
+  return candidates.sort((a, b) => b.score - a.score)[0]?.plan ?? []
+}
+
+function kickingPlan(match: Match, team: Team, calls: readonly Play[]): Play[] {
+  const needed = match.sticks - match.yard
+  const fieldGoal = calls.find(play => play.kind === 'field-goal')
+  const punt = calls.find(play => play.kind === 'punt')
+  const deficit = match.score[otherTeam(team)] - match.score[team]
+  const late = match.turn >= TURN_LIMIT - 3
+  const urgent = late && deficit > 0
+  if (match.rulesVersion !== PREVIOUS_RULES_VERSION && fieldGoal && late && deficit >= 1 && deficit <= 3) {
+    return [fieldGoal]
+  }
+  if (fieldGoal && !urgent && (needed > 3 || match.turn >= TURN_LIMIT - 1)) return [fieldGoal]
+  if (punt && !fieldGoal && !urgent && (needed > 2 || match.yard < 50)) return [punt]
+  return []
+}
+
+function defensePlan(match: Match, team: Team, style: FootballStyle): Command[] {
+  const options = match.athletes.filter(player => player.team === team).sort((a, b) => b.stamina - a.stamina)
+    .flatMap(player => legalCommands(match, player.id))
+  const plan: Command[] = []
+  for (const kind of defensiveCalls(match, style, match.sticks - match.yard)) {
+    const eligible = options.filter(order => order.kind === kind && !plan.some(previous => previous.athlete === order.athlete))
+    if (!eligible.length) continue
+    const first = plan.find(order => order.kind === kind)
+    const lane = first && commandTarget(match, first, [])?.y
+    if (lane !== undefined && kind !== 'blitz') {
+      const spacing = (order: Command) => Math.abs((commandTarget(match, order, [])?.y ?? lane) - lane)
+      eligible.sort((a, b) => spacing(b) - spacing(a))
+    }
+    plan.push(eligible[0])
+  }
+  return plan
+}
+
+export function planTurn(match: Match, team: Team, style: FootballStyle = 'balanced'): Command[] {
+  if (finished(match) || match.rulesVersion === PREVIOUS_RULES_VERSION) return planTurnV1(match, team, style)
+  if (match.offense !== team) return defensePlan(match, team, style)
+  const options = match.athletes.filter(player => player.team === team).sort((a, b) => b.stamina - a.stamina)
+    .flatMap(player => legalCommands(match, player.id))
+  const calls = options.filter((order): order is Play => order.athlete === match.holder)
+  const kicks = kickingPlan(match, team, calls)
+  if (kicks.length) return kicks
+
+  // Infer likely responses from public down, formation and defensive personnel.
+  const defense = defensePlan(match, otherTeam(team), 'balanced')
+  const pressure = defensePlan(match, otherTeam(team), 'pressure')
+  const shell = defensePlan(match, otherTeam(team), 'shell')
+  const needed = match.sticks - match.yard
+  const urgent = match.turn >= TURN_LIMIT - 3 && match.score[otherTeam(team)] > match.score[team]
+  const limit = Math.max(6, needed + (urgent || needed >= 12 ? 14 : 5))
+  const optionsFor = (kind: Command['kind']) => options.filter(order => order.kind === kind)
+  const protection = options.filter(order => order.kind === 'protect' && match.athletes.some(player => player.id === order.athlete && player.slot >= 2))
+  const runBlocks = optionsFor('run-block')
+  const chips = optionsFor('chip-release')
+  const evaluate = (play: Play, plan: Command[], against: Command[]) => {
+    const estimate = playEstimate(match, play, plan, against)
+    const chance = estimate.chance / 100 * (1 - estimate.sack / 100)
+    const yards = Math.min(estimate.yards, 100 - match.yard, limit)
+    const conversion = clamp((estimate.yards - needed + 4) / 7, 0, 1)
+    return yards * chance * 0.52 + conversion * chance * (match.down >= 3 ? 15 : 7)
+      - (1 - chance) * (3 + estimate.pick * 0.22)
+  }
+
+  const candidates = calls.filter(play => play.kind !== 'punt' && play.kind !== 'field-goal').flatMap(play => {
+    const passing = 'target' in play
+    const routes = passing ? options.filter(order => order.athlete === play.target) : []
+    const protect = protection.slice(0, 2)
+    const fake = play.kind === 'play-action' ? [[...runBlocks.slice(0, 1), ...protection.slice(1, 2)]] : []
+    const supports = passing ? [protect, ...fake, ...chips.map(chip => [chip, ...protect])]
+      : [runBlocks.slice(0, 2)]
+    const plans = [undefined, ...routes].flatMap(route => supports.map(support => [play, ...(route ? [route] : []),
+      ...support.filter(order => order.athlete !== route?.athlete)].slice(0, COMMAND_LIMIT)))
+    return plans.map(plan => {
+      const normal = evaluate(play, plan, defense)
+      const blitz = evaluate(play, plan, pressure)
+      const deep = evaluate(play, plan, shell)
+      const firstDownRun = !passing && match.down === 1 && !urgent ? 2.2 : 0
+      const deepRisk = play.kind === 'deep-pass' && !urgent && needed < 12 ? 1.8 : 0
+      return { plan, score: normal * 0.62 + blitz * 0.23 + deep * 0.15 + firstDownRun - deepRisk
+        - plan.slice(1).reduce((cost, order) => cost + ACTIONS[order.kind].stamina * 0.025, 0) }
+    })
   })
   return candidates.sort((a, b) => b.score - a.score)[0]?.plan ?? []
 }

@@ -104,6 +104,12 @@ for (const { name, engine, plan, required } of specs) {
     for (let seed = 0; seed < 40; seed++) {
       let match = name === 'soccer' ? engine.createMatch(seed, seed % 2, seed % 4 < 2 ? 3 : 4)
         : engine.createMatch(seed, seed % 2)
+      if (name === 'football' && seed < 2) {
+        match.yard = 85
+        match.sticks = 90
+        match.down = 4
+        match.turn = engine.TURN_LIMIT
+      }
       while (!engine.finished(match)) {
         const orders = [plan(match, 0), plan(match, 1)]
         const result = engine.resolveTurn(match, orders)

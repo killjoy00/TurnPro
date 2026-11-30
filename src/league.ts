@@ -3,9 +3,9 @@ import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
-import { planTurn as soccerAI } from './soccer-opponent.ts'
-import { planTurn as hockeyAI, type HockeyStyle } from './hockey-opponent.ts'
-import { planTurn as footballAI, type FootballStyle } from './football-opponent.ts'
+import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2 } from './soccer-opponent.ts'
+import { planTurn as hockeyAI, planTurnV1 as hockeyV1, type HockeyStyle } from './hockey-opponent.ts'
+import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 
 export const SPORTS = ['basketball', 'soccer', 'hockey', 'football'] as const
 export type Sport = typeof SPORTS[number]
@@ -44,9 +44,16 @@ export interface Fixture {
 
 export function rivalSignature(fixture: Pick<Fixture, 'rival' | 'sport'>) {
   const { rival, sport } = fixture
-  if (sport !== 'basketball' && sport !== 'soccer') return
-  if (rival === 'Breakers') return { signature: 'cut-and-finish', slot: sport === 'basketball' ? 1 : 9 } as const
-  if (rival === 'Rovers') return { signature: 'jump-lane', slot: sport === 'basketball' ? 2 : 7 } as const
+  if (sport === 'hockey') {
+    const signature = ({ Forge: 'walk-point', Breakers: 'backdoor-tip', Rovers: 'read-the-boards' } as const)[rival]
+    return { sport, signature, slot: hockey.RIVAL_SIGNATURE_SLOTS[signature] } as const
+  }
+  if (sport === 'football') {
+    const signature = ({ Forge: 'hot-read', Breakers: 'comeback', Rovers: 'chip-release' } as const)[rival]
+    return { sport, signature, slot: football.RIVAL_SIGNATURE_SLOTS[signature] } as const
+  }
+  if (rival === 'Breakers') return { sport, signature: 'cut-and-finish', slot: sport === 'basketball' ? 1 : 9 } as const
+  if (rival === 'Rovers') return { sport, signature: 'jump-lane', slot: sport === 'basketball' ? 2 : 7 } as const
 }
 
 export interface LeagueProgress {
@@ -109,7 +116,7 @@ export function rivalPair(fixture: Fixture): readonly [Rival, Rival] {
   return [home.rival, away.rival]
 }
 
-export function simulateRivals(fixture: Fixture, options?: { rulesVersion: number }): Score {
+export function simulateRivals(fixture: Fixture, options?: { rulesVersion: number; opponentPolicy?: number }): Score {
   const [home, away] = RIVALS.filter(club => club.rival !== fixture.rival)
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
@@ -125,20 +132,23 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   }
   if (fixture.sport === 'hockey') {
     let match = hockey.createMatch(seed, openingTeam)
-    while (!hockey.finished(match)) match = hockey.resolveTurn(match, [hockeyAI(match, 0, home.hockey), hockeyAI(match, 1, away.hockey)]).match
+    const plan = options?.opponentPolicy === 1 ? hockeyV1 : hockeyAI
+    while (!hockey.finished(match)) match = hockey.resolveTurn(match, [plan(match, 0, home.hockey), plan(match, 1, away.hockey)]).match
     return match.score
   }
   if (fixture.sport === 'football') {
     let match = football.createMatch(seed, openingTeam)
     if (options?.rulesVersion === football.PREVIOUS_RULES_VERSION) match.rulesVersion = football.PREVIOUS_RULES_VERSION
-    while (!football.finished(match)) match = football.resolveTurn(match, [footballAI(match, 0, home.football), footballAI(match, 1, away.football)]).match
+    const plan = options?.opponentPolicy === 1 ? footballV1 : footballAI
+    while (!football.finished(match)) match = football.resolveTurn(match, [plan(match, 0, home.football), plan(match, 1, away.football)]).match
     return match.score
   }
   let match = soccer.createMatch(seed, openingTeam, 3, away.soccer)
   if (options?.rulesVersion === soccer.PREVIOUS_RULES_VERSION) match.rulesVersion = soccer.PREVIOUS_RULES_VERSION
   match.shapes[0] = home.soccer
+  const plan = options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2 : soccerAI
   while (!soccer.finished(match)) {
-    match = soccer.resolveTurn(match, [soccerAI(match, 0), soccerAI(match, 1)]).match
+    match = soccer.resolveTurn(match, [plan(match, 0), plan(match, 1)]).match
   }
   return match.score
 }

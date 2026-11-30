@@ -25,8 +25,9 @@ export const SPECIALTIES: Record<Specialty, string> = {
   Finisher: '+2 finishing, −1 passing',
 }
 
-export const TECHNIQUES: Record<Technique, { label: string; detail: string; specialty?: Specialty; trait?: AthleticTrait }> = {
+export const TECHNIQUES: Record<Technique, { label: string; detail: string; specialty?: Specialty; trait?: AthleticTrait; branchOnly?: boolean }> = {
   'thread-pass': { label: 'Thread the pass', detail: 'Improves guarded passes.', specialty: 'Playmaker' },
+  'tempo-control': { label: 'Tempo control', detail: 'Improves short, unguarded deliveries and refunds 3 stamina when they connect.', branchOnly: true },
   'read-play': { label: 'Read the play', detail: 'Improves contests, interceptions and saves.', specialty: 'Defender' },
   'clean-look': { label: 'Clean look', detail: 'Improves uncontested shots.', specialty: 'Finisher' },
   'second-wind': { label: 'Second wind', detail: 'Recovers more stamina on turns without an order.' },
@@ -142,7 +143,7 @@ export interface ClubAthlete {
 }
 
 export interface Club extends SeasonRecord {
-  version: 8
+  version: 9
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -181,7 +182,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 8, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: 9, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -385,7 +386,8 @@ export function setStarter(club: Club, sport: Sport, slot: number, id: string): 
 }
 
 export function unlockRequirement(technique: Technique): string {
-  const { specialty, trait } = TECHNIQUES[technique]
+  const { specialty, trait, branchOnly } = TECHNIQUES[technique]
+  if (branchOnly) return 'Playmaker mastery branch'
   if (trait) return `${ATHLETIC_TRAITS[trait].name} 1 · 3 XP in this sport`
   return specialty ? `${specialty} · 6 XP in this sport` : '5 total XP across sports'
 }
@@ -395,6 +397,7 @@ export function unlocked(player: ClubAthlete, sport: Sport, technique: Technique
   const ability = TECHNIQUES[technique]
   if (!ability) return false
   if (Object.values(player.branches).includes(technique)) return true
+  if (ability.branchOnly) return false
   if (ability.trait) return physicalProfile(player)[ability.trait] >= 1 && player.xp[sport] >= 3
   return ability.specialty ? player.xp[sport] >= 6
     && (player.specialty === ability.specialty || player.mastery[ability.specialty] >= MAX_MASTERY)
@@ -517,7 +520,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     }
   })
   const league = club.league && fixture.stage === 'regular'
-    ? { ...club.league, otherResults: [...club.league.otherResults, simulateRivals(fixture, { rulesVersion: pending.rules })] } : club.league
+    ? { ...club.league, otherResults: [...club.league.otherResults, simulateRivals(fixture, { rulesVersion: pending.rules, opponentPolicy: pending.start?.opponentPolicy ?? 1 })] } : club.league
   const next = { ...club, roster, league, results: [...club.results, score], pending: null }
   const newWeek = nextFixture(next)?.week !== fixture.week
   const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0
@@ -626,7 +629,7 @@ function migrateProgression(data: Record<string, unknown>): Record<string, unkno
   }) }
 }
 
-function migrateClub(data: Record<string, unknown>): unknown {
+function migrateCamp(data: Record<string, unknown>): Record<string, unknown> {
   if (data.version === 8) return data
   const previous = migrateProgression(data)
   if (previous.version !== 7 || !Array.isArray(previous.roster)) return previous
@@ -635,6 +638,28 @@ function migrateClub(data: Record<string, unknown>): unknown {
     camp: { week: trainedWeek, sessions: typeof trainedWeek === 'number' && trainedWeek > 0 ? [{ kind: 'legacy' }] : [] },
     roster: previous.roster.map(player => record(player) ? { ...player, branches: {} } : player),
   }
+}
+
+function migrateClub(data: Record<string, unknown>): unknown {
+  if (data.version === 9) return data
+  const previous = migrateCamp(data)
+  if (previous.version !== 8 || !Array.isArray(previous.roster)) return previous
+  return { ...previous, version: 9, roster: previous.roster.map(player => {
+    if (!record(player) || !record(player.branches) || player.branches.Playmaker !== 'second-wind'
+      || !record(player.xp) || !record(player.equipped)) return player
+    const branches = { ...player.branches }
+    delete branches.Playmaker
+    const xp = player.xp
+    const totalXp = SPORTS.reduce((sum, sport) => {
+      const points = xp[sport]
+      return sum + (typeof points === 'number' ? points : 0)
+    }, 0)
+    const equipped = { ...player.equipped }
+    if (totalXp < 5) {
+      for (const sport of SPORTS) if (equipped[sport] === 'second-wind') equipped[sport] = null
+    }
+    return { ...player, branches, equipped }
+  }) }
 }
 
 function validCampEntry(input: unknown, ids: readonly string[], sports: readonly Sport[]): input is CampEntry {
@@ -659,11 +684,11 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 128_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 8 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== 9 || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')
