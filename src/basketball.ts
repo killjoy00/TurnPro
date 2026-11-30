@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
+import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 
 import {
@@ -662,6 +662,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
 
   let reacted: string | undefined
   const efficientPassers = new Set<string>()
+  let contactReward: { id: string; stamina: number } | undefined
   function passBall(passer: Athlete, target: string, kickout: boolean, allowRelay = true, lead = false) {
     const receiver = athleteById(next, target)
     const reaction = reacted === undefined ? laneReaction(next.athletes.filter(athlete => athlete.team === defense
@@ -735,13 +736,16 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const position = stepToward(hoop, shooter.position, 2 + random.next() * 6)
     const distances = next.athletes.map(athlete => distance(athlete.position, position))
     const nearest = Math.min(...distances)
-    const candidates = next.athletes
-      .map((athlete, index) => ({ athlete, distance: distances[index] }))
+    const candidates = next.athletes.map((athlete, index) => ({ athlete, distance: distances[index] }))
       .filter(candidate => candidate.distance <= nearest + 9)
-      .map(({ athlete, distance: range }) => ({ athlete, weight: (nearest + 10 - range)
-        * (0.65 + athlete.stamina * 0.0035) * (0.6 + (athlete.strength + contactBonus(athlete)) * 0.06) }))
-    let selection = random.next() * candidates.reduce((sum, candidate) => sum + candidate.weight, 0)
-    for (const { athlete, weight } of candidates) {
+    const contested = candidates.some(({ athlete }) => athlete.team === offense)
+    const weights = candidates.map(({ athlete, distance: range }) => {
+      const boxOut = contested && athlete.team === defense && commands.get(athlete.id)?.kind === 'protect'
+      const contact = athlete.strength + contactBonus(athlete) + (boxOut ? athlete.contact ?? 0 : 0)
+      return { athlete, weight: (nearest + 10 - range) * (0.65 + athlete.stamina * 0.0035) * (0.6 + contact * 0.06) }
+    })
+    let selection = random.next() * weights.reduce((sum, candidate) => sum + candidate.weight, 0)
+    for (const { athlete, weight } of weights) {
       selection -= weight
       if (selection >= 0) continue
       const offensive = athlete.team === offense
@@ -755,13 +759,24 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       if (offensive) {
         next.holder = athlete.id
         offensiveRebound = true
-      } else changePossession(full ? 'Defensive rebound.' : 'Possession changes.', athlete)
+      } else {
+        if (contested && commands.get(athlete.id)?.kind === 'protect') {
+          contactReward = { id: athlete.id, stamina: secondEffortRefund(events, athlete) }
+        }
+        changePossession(full ? 'Defensive rebound.' : 'Possession changes.', athlete)
+      }
       break
     }
   }
 
   const pressure = driving ? defendersNear(next, holder, 4).filter(athlete => !screened.has(athlete.id)) : []
-  const strength = pressure.reduce((total, defender) => total + contactBonus(defender), 0) - contactBonus(holder)
+  const guardingDriver = (defender: Athlete) => {
+    const order = commands.get(defender.id)
+    return order?.kind === 'help' || order?.kind === 'mark' && order.target === holder.id
+  }
+  const strength = pressure.reduce((total, defender) =>
+    total + contactBonus(defender) + (guardingDriver(defender) ? closeDownBonus(defender) : 0), 0)
+    - contactBonus(holder) - holdGroundBonus(holder)
   const stripChance = clamp(8 + pressure.length * 10 + fatiguePenalty(holder, 100, 0.15) + strength * 2, 8, 55)
   if (result) {
     result.pressure = pressure.length
@@ -780,6 +795,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const defender = pressure[0]
     emit('turnover', `${defender.name} strips ${holder.name} on the drive (${Math.round(stripChance)}% turnover risk).`,
       { type: 'ball', action: 'strip', from: holder.position, to: defender.position, holder: defender.id })
+    if (guardingDriver(defender)) contactReward = { id: defender.id, stamina: secondEffortRefund(events, defender) }
     changePossession('After the strip,', defender)
   } else {
     if (pressure.length > 0) emit('ball', `${holder.name} keeps control under pressure (${Math.round(stripChance)}% turnover risk).`)
@@ -818,7 +834,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const tempo = efficientPassers.has(athlete.id) ? TEMPO_CONTROL_REFUND : 0
     const delta = command ? tempo - (result?.athlete === athlete.id ? result.stamina : ACTIONS[command.kind].stamina)
       : athlete.id === reacted ? -LANE_REACTION_COST : recovery
-    athlete.stamina = clamp(athlete.stamina + delta, 0, 100)
+    const refund = contactReward?.id === athlete.id ? contactReward.stamina : 0
+    athlete.stamina = clamp(athlete.stamina + delta + refund, 0, 100)
   }
   next.randomState = random.state
   next.turn += 1

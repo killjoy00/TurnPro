@@ -1,9 +1,16 @@
-import { ACCELERATION_STAMINA } from './athletics.ts'
+import { ACCELERATION_STAMINA, SECOND_EFFORT_REFUND, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
 import type { AthleteSnapshot } from './match.ts'
 
 export const SIGNATURES = {
+  'second-effort': {
+    label: 'Second effort',
+    sports: ['basketball', 'soccer', 'hockey', 'football'],
+    specialty: 'Enforcer',
+    slot: 'Conditional',
+    detail: `Begin at ${SECOND_EFFORT_STAMINA} stamina or higher and win a defensive contest with a matching order to refund ${SECOND_EFFORT_REFUND} stamina. In football, fill the run lane and hold it to two yards or less without a first down.`,
+  },
   acceleration: {
     label: 'Acceleration',
     sports: ['basketball', 'soccer', 'hockey', 'football'],

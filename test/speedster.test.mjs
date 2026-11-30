@@ -78,10 +78,14 @@ test('older career saves get empty Speedster mastery and Footwork without changi
     v9.version = 9
     for (const player of v9.roster) {
       delete player.mastery.Speedster
-      for (const drills of Object.values(player.technical)) delete drills.footwork
+      delete player.mastery.Enforcer
+      for (const drills of Object.values(player.technical)) {
+        delete drills.footwork
+        delete drills.contact
+      }
     }
     const after = reload(v9)
-    assert.equal(after.version, 10)
+    assert.equal(after.version, 11)
     assert.equal(clubAthlete(after, 'vale').mastery.Speedster, 0)
     assert.equal(clubAthlete(after, 'vale').technical[sport].footwork, 0)
     assert.deepEqual(after.pending, v9.pending)

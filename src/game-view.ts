@@ -6,7 +6,7 @@ import {
   type AthleteSnapshot, type BaseAssignment, type MatchSnapshot, type PlanCommand, type Plans, type Team, type TurnEvent,
 } from './match.ts'
 import type { Point } from './math.ts'
-import { ACCELERATION_STAMINA } from './athletics.ts'
+import { ACCELERATION_STAMINA, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import { TECHNIQUES } from './club.ts'
 import type { LoggedTurn } from './club-fixture.ts'
@@ -690,8 +690,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (!hoops && groups.length > 1) groups.unshift('All')
     const active = plan.find(command => command.athlete === athlete.id)
     const endOfBudget = plan.length >= sport.limit(match) && !active
-    const acceleration = athlete.signature === 'acceleration'
-      ? athlete.stamina >= ACCELERATION_STAMINA ? ' · Ready' : ` · Needs ${ACCELERATION_STAMINA} STA` : ''
+    const staminaGate = athlete.signature === 'acceleration' ? ACCELERATION_STAMINA
+      : athlete.signature === 'second-effort' ? SECOND_EFFORT_STAMINA : undefined
+    const signatureReadiness = staminaGate ? athlete.stamina >= staminaGate ? ' · Ready' : ` · Needs ${staminaGate} STA` : ''
     const receiverName = receiver && findAthlete(match.athletes, receiver).name
     const instruction = athlete.team !== 0 ? 'Select a Comets athlete to give an order.'
       : endOfBudget ? 'Remove an order or select a teammate with a queued command.'
@@ -712,7 +713,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         `<button class="top-action" type="button" data-category="${group}" aria-pressed="${group === 'All' ? !category || category === 'All' : commands.every(order => sport.category!(order) === group)}" aria-label="${group === 'All' ? 'All actions' : `${group} plays`}">${group}</button>`).join('')}</div>` : ''}
       ${showAssignments && athlete.team === 0 && !active ? `<p class="base-assignment">${sport.baseAssignment(match, athlete.id).label}</p>` : ''}
       ${athlete.technique ? `<p class="practice-ability">${TECHNIQUES[athlete.technique].label} · ${TECHNIQUES[athlete.technique].detail}</p>` : ''}
-      ${athlete.signature ? `<p class="practice-ability">${SIGNATURES[athlete.signature].label}${acceleration} · ${SIGNATURES[athlete.signature].detail}</p>` : ''}
+      ${athlete.signature ? `<p class="practice-ability">${SIGNATURES[athlete.signature].label}${signatureReadiness} · ${SIGNATURES[athlete.signature].detail}</p>` : ''}
       <ul class="options" ${commands.length ? '' : 'hidden'}>${commands.map((command, index) => {
         const label = sport.label(match, command)
         const detail = sport.preview(match, command, plan)

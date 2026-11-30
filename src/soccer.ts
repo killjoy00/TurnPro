@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
+import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
@@ -489,6 +489,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
 
   let reacted: string | undefined
   const efficientPassers = new Set<string>()
+  let contactReward: { id: string; stamina: number } | undefined
   function react(passer: Footballer, reception: Point) {
     if (reacted !== undefined) return
     const action = laneReaction(opponents(next, passer).filter(player => player.slot !== 0 && !commands.has(player.id)),
@@ -557,14 +558,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   } else {
     const challenger = nearBall(next, holder, 3.4).find(player => commands.get(player.id)?.kind === 'press')
     if (challenger) {
-      const contact = contactBonus(challenger) - contactBonus(holder)
+      const contact = contactBonus(challenger) + closeDownBonus(challenger) - contactBonus(holder) - holdGroundBonus(holder)
       const chance = clamp(32 + (challenger.pace - holder.pace) * 4 + fatiguePenalty(holder, 100, 0.22)
-        + (challenger.defense ?? 0) * 3 + contact * 4, 15, 75)
+        + (challenger.defense ?? 0) * 3 + contact * 4 + (challenger.contact ?? 0) * 3, 15, 75)
       if (roll() < chance) {
         next.holder = challenger.id
         emit('turnover', `${challenger.name} wins the ball from ${holder.name} (${Math.round(chance)}% tackle chance).`,
           focusAchievement('press-recovery', challenger),
           { type: 'ball', action: 'strip', from: holder.position, to: challenger.position, holder: challenger.id })
+        contactReward = { id: challenger.id, stamina: secondEffortRefund(events, challenger) }
       } else {
         emit('ball', `${holder.name} shields the ball from ${challenger.name}.`)
       }
@@ -577,7 +579,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const command = commands.get(player.id)
     const recovery = (player.technique === 'second-wind' ? 9 : 5) + recoveryBonus(player)
     const tempo = efficientPassers.has(player.id) ? TEMPO_CONTROL_REFUND : 0
-    player.stamina = clamp(player.stamina + (command ? tempo - ACTIONS[command.kind].stamina
+    const refund = contactReward?.id === player.id ? contactReward.stamina : 0
+    player.stamina = clamp(player.stamina + (command ? tempo + refund - ACTIONS[command.kind].stamina
       : player.id === reacted ? -LANE_REACTION_COST : recovery), 0, 100)
   }
   next.randomState = random.state

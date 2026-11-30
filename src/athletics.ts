@@ -50,7 +50,29 @@ export function footballPace(player: AthleteSnapshot, movement?: AttackingMoveme
 }
 
 export function contactBonus(player: AthleteSnapshot): number {
-  return (player.athletics?.strength ?? 0) + (player.technique === 'anchor' ? 1.5 : 0)
+  return (player.athletics?.strength ?? 0) + Number(player.enforcer === true) + (player.technique === 'anchor' ? 1.5 : 0)
+}
+
+export function holdGroundBonus(player: AthleteSnapshot): number {
+  return player.technique === 'hold-ground' ? 2 : 0
+}
+
+export function closeDownBonus(player: AthleteSnapshot): number {
+  return player.technique === 'close-down' ? 2 : 0
+}
+
+export const SECOND_EFFORT_STAMINA = 60
+export const SECOND_EFFORT_REFUND = 4
+
+export function canUseSecondEffort(player: AthleteSnapshot): boolean {
+  return player.signature === 'second-effort' && player.stamina >= SECOND_EFFORT_STAMINA
+}
+
+export function secondEffortRefund(events: TurnEvent[], player: AthleteSnapshot): number {
+  if (!canUseSecondEffort(player)) return 0
+  events.push({ kind: 'movement', text: `${player.name} uses Second effort · +${SECOND_EFFORT_REFUND} STA.`,
+    ability: { signature: 'second-effort', athlete: player.id } })
+  return SECOND_EFFORT_REFUND
 }
 
 export function recoveryBonus(player: AthleteSnapshot): number {

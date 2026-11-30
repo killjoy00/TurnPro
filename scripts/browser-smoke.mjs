@@ -449,6 +449,34 @@ try {
   }
   await speedster.close()
 
+  const enforcer = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true })
+  await enforcer.goto(game)
+  const contactClub = createClub('basketball')
+  contactClub.roster.find(player => player.id === 'okafor').xp.basketball = 3
+  await enforcer.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), contactClub)
+  await enforcer.reload()
+  await enforcer.getByRole('button', { name: 'Club season' }).tap()
+  await enforcer.getByRole('button', { name: /^Okafor Defender/ }).tap()
+  const specialty = enforcer.getByRole('combobox', { name: 'Specialty for Okafor' })
+  assert.equal(await specialty.locator('option[value="Enforcer"]').evaluate(option => option.disabled), true)
+  await enforcer.getByRole('button', { name: 'Train Strength', exact: true }).tap()
+  await specialty.selectOption('Enforcer')
+  assert.match(await enforcer.locator('.athlete-traits li').filter({ hasText: 'Strength 3' }).innerText(), /1\/2 trained.*natural.*Enforcer/)
+  await enforcer.locator('[data-drills="basketball"]').tap()
+  await enforcer.getByRole('button', { name: 'Train box-out timing in Basketball' }).tap()
+  assert.match(await enforcer.locator('.sport-stats').innerText(), /Box-out timing rank 1/)
+  await enforcer.reload()
+  await enforcer.getByRole('button', { name: 'Club season' }).tap()
+  await enforcer.getByRole('button', { name: /^Okafor Enforcer/ }).tap()
+  assert.equal(await specialty.inputValue(), 'Enforcer')
+  assert.match(await enforcer.locator('.sport-stats').innerText(), /Box-out timing rank 1/)
+  assert.equal(await enforcer.evaluate(() => document.documentElement.scrollWidth), 390)
+  if (capture) {
+    await enforcer.locator('.club-athlete-header').scrollIntoViewIfNeeded()
+    await enforcer.screenshot({ path: join(capture, 'phone-enforcer-athlete-sheet.png') })
+  }
+  await enforcer.close()
+
   const goals = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   await goals.goto(game)
   await goals.getByRole('button', { name: 'Club season' }).click()

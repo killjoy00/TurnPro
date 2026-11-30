@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
+import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, closestPointOnSegment, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
@@ -439,6 +439,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const original = athleteById(match, match.holder)
   let reactingSkater: string | undefined
   let efficientPasser: string | undefined
+  let contactReward: { id: string; stamina: number } | undefined
 
   const movementStart = events.length
   for (const player of next.athletes) {
@@ -558,11 +559,12 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     }
   } else {
     const pressure = nearby(next, carrier, 4).find(player => orders.get(player.id)?.kind === 'forecheck')
-    const contact = pressure ? contactBonus(pressure) - contactBonus(carrier) : 0
-    if (pressure && roll() < 37 + fatiguePenalty(carrier, 100, 0.25) + (pressure.defense ?? 0) * 3 + contact * 4) {
+    const contact = pressure ? contactBonus(pressure) + closeDownBonus(pressure) - contactBonus(carrier) - holdGroundBonus(carrier) : 0
+    if (pressure && roll() < 37 + fatiguePenalty(carrier, 100, 0.25) + (pressure.defense ?? 0) * 3 + contact * 4 + (pressure.contact ?? 0) * 3) {
       next.holder = pressure.id
       emit('turnover', `${pressure.name} wins the puck on the forecheck.`, undefined,
         { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
+      contactReward = { id: pressure.id, stamina: secondEffortRefund(events, pressure) }
     } else {
       emit('ball', `${carrier.name} ${pressure ? `holds the puck under pressure from ${pressure.name}` : 'keeps the puck'}.`)
     }
@@ -572,7 +574,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const order = orders.get(athlete.id)
     const recovery = (athlete.technique === 'second-wind' ? 7 : 4) + recoveryBonus(athlete)
     const tempo = efficientPasser === athlete.id ? TEMPO_CONTROL_REFUND : 0
-    athlete.stamina = clamp(athlete.stamina + (order ? tempo - ACTIONS[order.kind].stamina
+    const refund = contactReward?.id === athlete.id ? contactReward.stamina : 0
+    athlete.stamina = clamp(athlete.stamina + (order ? tempo + refund - ACTIONS[order.kind].stamina
       : reactingSkater === athlete.id ? -LANE_REACTION_COST : recovery), 0, 100)
     if (next.club && athlete.team === 0) {
       const slot = athlete.slot === 5 ? 10 : next.lines[0] * 5 + athlete.slot
