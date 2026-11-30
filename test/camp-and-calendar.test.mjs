@@ -105,7 +105,7 @@ test('earlier all-sport saves preserve their schedule, current plans, and one sp
   const { camp: ignored, priority: unplanned, ...saved } = committed
   const previous = { ...saved, version: 7, trainedWeek: 1, roster: saved.roster.map(({ branches, ...player }) => player) }
   const migrated = reload(previous)
-  assert.equal(migrated.version, 9)
+  assert.equal(migrated.version, 10)
   assert.equal(seasonCalendar(migrated).length, 12)
   assert.deepEqual(campSessions(migrated), [{ kind: 'legacy' }])
   assert.deepEqual(openClubFixture(migrated).match, turn.match)

@@ -185,7 +185,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     : 'Recover stamina while your team keeps its shape.',
   previewTarget(match, command, plan) {
     return soccer.isPass(command)
-      ? soccer.previewPass(match, command, plan).destination : soccer.commandTarget(match, command)
+      ? soccer.previewPass(match, command, plan).destination : soccer.previewMovement(match, command) ?? soccer.commandTarget(match, command)
   },
   previewLine(match, command) {
     if (!soccer.isPass(command)) return
@@ -261,7 +261,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     noOrders: athlete => athlete.role === 'GK' ? 'The goalie tracks the puck and handles saves automatically.'
       : 'Recover stamina on base assignments this turn.',
     previewTarget: (match, order, plan) => order.kind === 'wall-outlet'
-      ? hockey.previewOutletTarget(match, order, plan) : hockey.commandTarget(match, order),
+      ? hockey.previewOutletTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
     previewVia: (match, order, to) => order.kind === 'wall-outlet'
       ? hockey.bankPoint(hockey.athleteById(match, order.athlete).position, to) : undefined,
     attackDirection: hockey.direction,

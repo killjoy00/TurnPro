@@ -1,5 +1,5 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
-import { contactBonus, fatiguePenalty, quickStep, recoveryBonus } from './athletics.ts'
+import { accelerates, contactBonus, fatiguePenalty, footballPace, logAcceleration, quickStep, recoveryBonus } from './athletics.ts'
 import { clamp, seededRandom, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, teamNames, validatePlans,
@@ -262,6 +262,10 @@ function laneFor(kind: Play['kind']): number {
   return 27
 }
 
+function attacksRoute(play: Play['kind'], route: Command['kind'] | undefined): boolean {
+  return play !== 'hot-read' && (route === 'slant' || route === 'go' || route === 'comeback')
+}
+
 function routeReach(kind: Play['kind'], route: Command['kind'] | undefined, receiver: Player): number {
   const base = kind === 'hot-read' ? (route === 'slant' ? 7 : 5)
     : route === 'comeback' ? (kind === 'deep-pass' ? 15 : kind === 'play-action' ? 12 : 9)
@@ -269,6 +273,7 @@ function routeReach(kind: Play['kind'], route: Command['kind'] | undefined, rece
     : kind === 'play-action' ? (route === 'slant' ? 17 : route === 'go' ? 11 : 13)
       : (route === 'slant' ? 11 : route === 'go' ? 6 : 8)
   return base + (receiver.athletics?.speed ?? 0) + (quickStep(receiver, Boolean(route)) ? 2 : 0)
+    + footballPace(receiver, attacksRoute(kind, route) ? 'route' : undefined, kind !== 'hot-read' && (route === 'slant' || route === 'go'))
 }
 
 export function commandTarget(match: Match, order: Command, plan: readonly Command[]): Point | undefined {
@@ -280,8 +285,11 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
   }
   const player = findAthlete(match.athletes, order.athlete)
   switch (order.kind) {
-    case 'inside': case 'sweep-left': case 'sweep-right':
-      return orient(match, Math.min(103, match.yard + 8), laneFor(order.kind))
+    case 'inside': return orient(match, Math.min(103, match.yard + 8), laneFor(order.kind))
+    case 'sweep-left': case 'sweep-right': {
+      const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
+      return orient(match, Math.min(103, match.yard + 8 + footballPace(runner, 'carry')), laneFor(order.kind))
+    }
     case 'chip-release':
       return orient(match, Math.min(104, match.yard + routeReach('quick-pass', order.kind, player)), formationLane(match, OFFENSE[player.slot][5]))
     case 'comeback':
@@ -299,7 +307,16 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
   }
 }
 
-export function playEstimate(match: Match, play: Play, offense: readonly Command[], defense: readonly Command[] = []) {
+interface PlayEstimate {
+  chance: number
+  yards: number
+  sack: number
+  pick: number
+  factors: string[]
+  tempo?: boolean
+}
+
+export function playEstimate(match: Match, play: Play, offense: readonly Command[], defense: readonly Command[] = []): PlayEstimate {
   const count = (orders: readonly Command[], kind: Command['kind']) => orders.filter(order => order.kind === kind).length
   const rush = count(defense, 'blitz')
   const blocks = count(offense, 'protect')
@@ -335,7 +352,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
         + FORMATIONS[match.formation ?? 'balanced'].pass, 20, 94)),
       tempo: quickTempo, yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
       pick: clamp((comeback ? 9 : deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
-      factors: [hot && rush ? 'hot read beats the rush' : '', comeback ? 'receiver breaks back underneath' : '', fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
+      factors: [attacksRoute(play.kind, route) && accelerates(receiver, 'route') ? 'receiver accelerates' : '', hot && rush ? 'hot read beats the rush' : '', comeback ? 'receiver breaks back underneath' : '', fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
         runFits ? `run fake draws ${runFits} ${runFits === 1 ? 'defender' : 'defenders'}` : '', rush ? `${rush} ${rush === 1 ? 'blitzer' : 'blitzers'}` : '', coverage ? 'defender coverage' : '', fatigue > 0 ? 'fatigue' : ''].filter(Boolean),
     }
   }
@@ -345,11 +362,10 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   }
   const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
   const lane = laneFor(play.kind)
-  const gap = defense.filter(order => order.kind === 'fill').reduce((sum, order) => {
-    const defender = findAthlete(match.athletes, order.athlete)
-    return sum + (Math.abs(DEFENSE[defender.slot][5] - lane) <= 10 ? 2.8 + (defender.defense ?? 0) * 0.3 + contactBonus(defender) * 0.6
-      + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6)
-  }, 0)
+  const fills = defense.filter(order => order.kind === 'fill').map(order => findAthlete(match.athletes, order.athlete))
+  const inLane = (defender: Player) => Math.abs(DEFENSE[defender.slot][5] - lane) <= 10
+  const gap = fills.reduce((sum, defender) => sum + (inLane(defender)
+    ? 2.8 + (defender.defense ?? 0) * 0.3 + contactBonus(defender) * 0.6 + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6), 0)
   const lead = offense.filter(order => order.kind === 'run-block').reduce((sum, order) => {
     const blocker = findAthlete(match.athletes, order.athlete)
     return sum + (Math.abs(formationLane(match, OFFENSE[blocker.slot][5]) - lane) <= 11 ? 1.8 : 0.9)
@@ -357,8 +373,11 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const fatigue = fatiguePenalty(runner, 65, 0.085)
   const running = ((runner.finishing ?? 7) - 7) * 0.55 + contactBonus(runner) * 0.8
   const fit = play.kind === 'inside' ? FORMATIONS[match.formation ?? 'balanced'].run : 0
-  return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
-    sack: 0, pick: 0, factors: [] }
+  const isSweep = play.kind === 'sweep-left' || play.kind === 'sweep-right'
+  const openEdge = isSweep && !fills.some(inLane)
+  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) : 0
+  return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
+    sack: 0, pick: 0, factors: openEdge && accelerates(runner, 'carry') ? ['runner accelerates'] : [] }
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -478,12 +497,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           receive: { athlete: quarterback.id, from: quarterback.position, to: at(-yards) } })
       advance(-yards)
     } else if (roll() < estimate.chance) {
-      if ('tempo' in estimate && estimate.tempo) {
+      if (estimate.tempo) {
         const energy = next.energy[attack].o
         energy[0] = Math.min(100, energy[0] + TEMPO_CONTROL_REFUND)
       }
       const yards = Math.min(100 - match.yard, Math.max(1, estimate.yards + Math.floor(roll() * 0.07) - 3))
       const spot = match.yard + yards
+      if (attacksRoute(play.kind, orders.get(receiver.id)?.kind)) logAcceleration(events, receiver, 'route', yards)
       emit('ball', `${quarterback.name} finds ${receiver.name} for ${yards} yards (${completion}).`,
         play.kind === 'play-action' && (spot >= match.sticks || spot >= 100)
           ? focusAchievement('fake-conversion', quarterback) : undefined,
@@ -505,6 +525,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const yards = estimate.yards + Math.floor(roll() * 0.07) - 3
     const gain = yards < 0 ? `loses ${-yards}` : `gains ${Math.min(100 - match.yard, yards)}`
     const lane = play.kind === 'sweep-left' ? 16 : play.kind === 'sweep-right' ? 38 : 27
+    if (estimate.factors.includes('runner accelerates')) logAcceleration(events, runner, 'carry', yards)
     emit('ball', `${runner.name} ${gain} yards on the ${play.kind === 'inside' ? 'inside handoff' : play.kind.replace('-', ' ')}.`,
       undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id,
         receive: { athlete: runner.id, from: runner.position, to: at(yards, lane) } })

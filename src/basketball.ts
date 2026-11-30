@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from './athletics.ts'
+import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 
 import {
@@ -311,8 +311,14 @@ function moveAthlete(athlete: Athlete, target: Point, reach: number, athletes: r
   return distance(start, athlete.position)
 }
 
-function reach(athlete: Athlete, ordered = false): number {
-  return (5 + athlete.speed * 0.65) * (0.65 + athlete.stamina * 0.0035) * movementMultiplier(athlete, ordered)
+function reach(athlete: Athlete, ordered = false, movement?: AttackingMovement): number {
+  return (5 + athlete.speed * 0.65) * (0.65 + athlete.stamina * 0.0035)
+    * movementMultiplier(athlete, ordered, movement, movement === 'route')
+}
+
+function attackingMovement(command: Command | undefined): AttackingMovement | undefined {
+  if (drives(command)) return 'carry'
+  if (command?.kind === 'cut' || command?.kind === 'cut-and-finish' || command?.kind === 'roll-screen') return 'route'
 }
 
 function matchedAthlete(match: Match, defender: Athlete): Athlete {
@@ -329,7 +335,7 @@ function driveTarget(match: Match, athlete: Athlete): Point {
     { x: clamp(sidestep.x - 8, 2, COURT.width - 2), y: sidestep.y },
   ]
   return candidates.map(point => {
-    const end = stepToward(start, point, reach(athlete, true))
+    const end = stepToward(start, point, reach(athlete, true, 'carry'))
     const obstruction = match.athletes.some(other => other.id !== athlete.id
       && distanceToSegment(other.position, start, end) < 2.3)
     const progress = distance(start, COURT.hoop) - distance(end, COURT.hoop)
@@ -337,16 +343,16 @@ function driveTarget(match: Match, athlete: Athlete): Point {
   }).sort((a, b) => b.value - a.value)[0].point
 }
 
-function movementReach(match: Match, athlete: Athlete, ordered = false) {
+function movementReach(match: Match, athlete: Athlete, ordered = false, movement?: AttackingMovement) {
   const holder = athleteById(match, match.holder)
   const transition = fullCourt(match) && (!inFrontcourt(match, holder.team, holder.position)
     || match.phase === 'transition')
-  return reach(athlete, ordered) * (transition ? 1.92 : fullCourt(match) ? 1.12 : 1)
+  return reach(athlete, ordered, movement) * (transition ? 1.92 : fullCourt(match) ? 1.12 : 1)
 }
 
 function driveRoute(match: Match, athlete: Athlete, lane?: DriveLane) {
   const start = athlete.position
-  const maximum = movementReach(match, athlete, true)
+  const maximum = movementReach(match, athlete, true, 'carry')
   const direction = fullCourt(match) && athlete.team === 1 ? -1 : 1
   const horizontal = lane === 'left' ? [-direction] : lane === 'right' ? [direction] : lane === 'middle' ? [0] : [0, -direction, direction]
   const hoop = attackingBasket(match, athlete.team)
@@ -450,7 +456,7 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
 export function projectAssignment(match: Match, player: Athlete, command?: Command): Point {
   const projected = { ...player }
   const target = assignment(match, player, command)
-  moveAthlete(projected, target, movementReach(match, player, Boolean(command)) * (command ? 1 : 0.65),
+  moveAthlete(projected, target, movementReach(match, player, Boolean(command), attackingMovement(command)) * (command ? 1 : 0.65),
     match.athletes, fullCourt(match) ? FULL_COURT.length : COURT.length)
   return projected.position
 }
@@ -578,8 +584,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const command = commands.get(athlete.id)
     const adjustment = screened.has(athlete.id) ? 0 : switches.has(athlete.id) ? 0.7 : command ? 1 : 0.65
     const from = athlete.position
-    const traveled = moveAthlete(athlete, destinations.get(athlete.id)!, movementReach(next, athlete, Boolean(command)) * adjustment, next.athletes, length)
+    const traveled = moveAthlete(athlete, destinations.get(athlete.id)!, movementReach(next, athlete, Boolean(command), attackingMovement(command)) * adjustment, next.athletes, length)
     if (traveled > 0) moves.push({ athlete: athlete.id, from, to: athlete.position })
+    logAcceleration(events, athlete, attackingMovement(command), traveled)
     if (rolls.has(athlete.id)) {
       emit('movement', traveled >= 2
         ? `${athlete.name} rolls toward the rim.` : `${athlete.name} cannot roll through the traffic.`)
@@ -603,7 +610,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const route = driveRoute(next, holder, plannedDrive.kind === 'drive' ? plannedDrive.target : undefined)
     holder.position = route.path.at(-1)!
     const effort = ACTIONS[plannedDrive.kind].stamina
-    const stamina = route.distance < 1.5 ? 6 : route.distance < movementReach(next, holder, true) * (full ? .44 : .55) ? Math.min(10, effort) : effort
+    const stamina = route.distance < 1.5 ? 6 : route.distance < movementReach(next, holder, true, 'carry') * (full ? .44 : .55) ? Math.min(10, effort) : effort
     result = { athlete: holder.id, intended: route.intended, path: route.path,
       distance: route.distance, stamina, pressure: 0, risk: 0,
       ...(route.blocker ? { blocker: route.blocker.id } : {}),
@@ -764,6 +771,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       : result.cause === 'traffic' ? `Drive blocked by teammate ${impediment}`
         : result.cause === 'boundary' ? 'Drive ran out of room' : `${holder.name} drives`
     const instruction = result.cause === 'clear' ? '' : ' Try a screen, a pass, or a different lane.'
+    logAcceleration(events, holder, 'carry', result.distance)
     events.push({ kind: 'movement', text: `${action} · ${Math.round(result.distance)} ft traveled · −${result.stamina} STA.${instruction}`,
       cue: { type: 'drive', result }, drive: result })
   }

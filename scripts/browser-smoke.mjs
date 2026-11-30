@@ -422,6 +422,33 @@ try {
   assert.deepEqual(buildErrors, [])
   await builds.close()
 
+  const speedster = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
+  await speedster.goto(game)
+  const rookie = createClub('basketball')
+  rookie.roster.find(player => player.id === 'vale').xp.basketball = 3
+  await speedster.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), rookie)
+  await speedster.reload()
+  await speedster.getByRole('button', { name: 'Club season' }).click()
+  await speedster.getByRole('button', { name: /^Vale Finisher/ }).click()
+  const job = speedster.getByRole('combobox', { name: 'Specialty for Vale' })
+  assert.equal(await job.locator('option[value="Speedster"]').evaluate(option => option.disabled), true)
+  await speedster.getByRole('button', { name: 'Train Speed', exact: true }).click()
+  await job.selectOption('Speedster')
+  assert.match(await speedster.locator('.athlete-traits li').filter({ hasText: 'Speed 3' }).innerText(), /1\/2 trained.*natural.*Speedster/)
+  await speedster.locator('[data-drills="basketball"]').click()
+  await speedster.getByRole('button', { name: 'Train cut timing in Basketball' }).click()
+  assert.match(await speedster.locator('.sport-stats').innerText(), /Cut timing rank 1/)
+  await speedster.reload()
+  await speedster.getByRole('button', { name: 'Club season' }).click()
+  await speedster.getByRole('button', { name: /^Vale Speedster/ }).click()
+  assert.equal(await job.inputValue(), 'Speedster')
+  assert.match(await speedster.locator('.sport-stats').innerText(), /Cut timing rank 1/)
+  if (capture) {
+    await speedster.locator('.club-athlete-header').scrollIntoViewIfNeeded()
+    await speedster.screenshot({ path: join(capture, 'deck-speedster-character-sheet.png') })
+  }
+  await speedster.close()
+
   const goals = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   await goals.goto(game)
   await goals.getByRole('button', { name: 'Club season' }).click()

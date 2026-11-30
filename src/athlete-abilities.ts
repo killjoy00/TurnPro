@@ -1,8 +1,16 @@
+import { ACCELERATION_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
 import type { AthleteSnapshot } from './match.ts'
 
 export const SIGNATURES = {
+  acceleration: {
+    label: 'Acceleration',
+    sports: ['basketball', 'soccer', 'hockey', 'football'],
+    specialty: 'Speedster',
+    slot: 'Conditional',
+    detail: `At ${ACCELERATION_STAMINA} stamina or higher, ordered carries and attacking routes gain 10% base movement. In football, this adds one yard to sweeps with an open edge and two to slants, go routes, and comebacks.`,
+  },
   relay: {
     label: 'One-touch relay',
     sports: ['basketball', 'soccer'],

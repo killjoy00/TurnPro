@@ -1135,3 +1135,5 @@ html[data-contrast="high"] .marker { border-width: 2px; }
     background: #142038;
   }
 }
+
+.technical-drill .drill-detail { display: block; }
