@@ -11,3 +11,15 @@ Turn Pro presents basketball as an illustrated tactics game with a compact broad
 | Resolution | Give running, dribbling, passing, shooting, catching and contact their own poses. Move athletes and the ball along the paths reported by the engine. Anchor a stopped drive or screen to its contact point, flash the basket when a shot scores, and mark the receiver at a rebound or steal. Fold the planning dock into a replay indicator while events resolve. Keep skip, playback speed and reduced motion available. |
 
 Test at desktop size and 1280×800. Check that the court and Resolve Turn fit at the same time, that the two teams remain distinguishable without relying on jersey color alone, and that the result is clear before a player opens the detailed history.
+
+## The illustrated look across sports
+
+The scoreboard and planning dock use the same layout across modes. Keep helmet, stick, kit, and line shapes specific to each sport. Field and rink proportions stay fixed when resizing. The three long surfaces rotate on phones.
+
+| Mode | Play surface | Athlete and route cues |
+| --- | --- | --- |
+| Soccer | Alternating grass bands, goal and penalty areas, two nets | Contrasting keeper kits and a labeled offside line when previewing a pass. The line uses the current ball and defender positions. |
+| Hockey | Quiet ice, shaded attack zones, rounded boards and painted creases | Sticks, angled skating, extra pads on goalies, and a distinct puck. Bank outlet previews show the board contact and arrival at the projected outlet. |
+| American football | Five-yard stripes, hashes, patterned end zones, and separate snap and first-down markers | Padded silhouettes, broad helmets and a smaller on-field scale to keep lineups legible at the snap. Pass and kick replays use an aerial arc. |
+
+Check each mode in open play and a guided drill. Check the order budget, player labels, held possession, and the path to the next action at both desktop and Steam Deck dimensions. Match tools holds drills and quick-match settings. Saved games use their original rules.

@@ -331,7 +331,7 @@ export function previewShot(match: Match, command: Command, plan: readonly Comma
   return { ...shotEstimate(match, shooter, screened, oneTimer), screened, receivingPass }
 }
 
-function bankPoint(from: Point, to: Point): Point {
+export function bankPoint(from: Point, to: Point): Point {
   return { x: (from.x + to.x) / 2, y: to.y < MID ? 1 : RINK.height - 1 }
 }
 
@@ -354,13 +354,20 @@ export function passChance(match: Match, player: Skater, receiver: Skater, banke
     + (player.passing - 7) * 2 + read, 22, 98)
 }
 
-export function previewOutlet(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]): number {
-  const player = athleteById(match, order.athlete)
+function projectedOutlet(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]) {
   const receiver = athleteById(match, order.target)
   const support = plan.find(command => command.athlete === receiver.id && command.kind === 'show-outlet')
   const position = support ? stepToward(receiver.position, outletTarget(match, receiver), movementRange(receiver, true))
     : receiver.position
-  return passChance(match, player, { ...receiver, position }, true)
+  return { ...receiver, position }
+}
+
+export function previewOutletTarget(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]): Point {
+  return projectedOutlet(match, order, plan).position
+}
+
+export function previewOutlet(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]): number {
+  return passChance(match, athleteById(match, order.athlete), projectedOutlet(match, order, plan), true)
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {

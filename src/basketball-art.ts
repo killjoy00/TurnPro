@@ -1,7 +1,7 @@
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
 
-export type BasketballPose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch'
+export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch'
 
 const skinTones = [
   ['#b87753', '#754739'], ['#d59769', '#9b5b47'], ['#e5aa7c', '#ab6e58'],
@@ -15,12 +15,12 @@ const uniforms = [
 ]
 const frames = new Map<string, HTMLCanvasElement>()
 
-export function basketballDirection(from: Point, to: Point): number {
+export function athleteDirection(from: Point, to: Point): number {
   const angle = Math.atan2(to.y - from.y, to.x - from.x)
   return (Math.round(angle / (Math.PI / 4)) + 8) % 8
 }
 
-function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, pose: BasketballPose, phase: number) {
+function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, pose: AthletePose, phase: number) {
   const key = [athlete.name, athlete.number, athlete.team, portrait, facing, pose, phase].join('/')
   const saved = frames.get(key)
   if (saved) return saved
@@ -176,7 +176,7 @@ function drawFrame(athlete: AthleteSnapshot, portrait: boolean, facing: number, 
 
 export function drawBasketballAthlete(
   canvas: HTMLCanvasElement, athlete: AthleteSnapshot, portrait = false,
-  facing = portrait ? 1 : 0, pose: BasketballPose = 'ready', phase = 0,
+  facing = portrait ? 1 : 0, pose: AthletePose = 'ready', phase = 0,
 ) {
   const art = drawFrame(athlete, portrait, facing, pose, phase)
   if (canvas.width !== art.width) canvas.width = art.width

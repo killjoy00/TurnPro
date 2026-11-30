@@ -319,98 +319,145 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.restore()
 }
 
+function arenaRail(context: CanvasRenderingContext2D, width: number, height: number, base: string, edge: string) {
+  context.fillStyle = '#132033'
+  context.fillRect(-4, -3.7, width + 8, height + 7.4)
+  context.fillStyle = base
+  context.fillRect(-2.9, -2.6, width + 5.8, height + 5.2)
+  for (const y of [-2.25, height + .75]) {
+    context.fillStyle = edge
+    for (let x = 2; x < width - 7; x += 10.5) context.fillRect(x, y, 6.3, .55)
+  }
+}
+
+function centerCircle(context: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  context.beginPath()
+  context.arc(x, y, radius, 0, Math.PI * 2)
+  context.stroke()
+  context.fillStyle = context.strokeStyle
+  context.fillRect(x - .34, y - .34, .68, .68)
+}
+
 export function drawSoccer(context: CanvasRenderingContext2D) {
   const { width, length } = PITCH
   const mid = length / 2
-  floor(context, width, length, ['#1e6c45', '#287954', '#174a39'])
-  for (let x = 0; x < width; x += 7) {
-    context.fillStyle = x % 14 === 0 ? '#cbf29818' : '#09291813'
-    context.fillRect(x, 0, 7, length)
+  for (const end of [-1, 1]) {
+    context.save()
+    context.translate(end === 1 ? width : 0, 0)
+    context.scale(end, 1)
+    context.fillStyle = '#162d3b'
+    context.fillRect(4, 4, 15, length - 8)
+    for (const row of [6, 9.5, 13]) {
+      context.fillStyle = '#294b54'
+      for (const start of [6, mid + 3]) context.fillRect(row, start, 1.8, mid - 9)
+    }
+    context.restore()
+  }
+  arenaRail(context, width, length, '#1d534d', '#55a688')
+  const strip = width / 12
+  for (let stripe = 0; stripe < 12; stripe++) {
+    context.fillStyle = stripe % 2 === 0 ? '#378265' : '#30775c'
+    context.fillRect(stripe * strip, 0, strip, length)
   }
 
-  context.strokeStyle = '#e7f1dc'
-  context.lineWidth = 0.24
-  context.strokeRect(0.25, 0.25, width - 0.5, length - 0.5)
+  context.strokeStyle = '#ecf6d6'
+  context.lineWidth = .29
+  context.strokeRect(.25, .25, width - .5, length - .5)
   context.beginPath()
-  context.moveTo(width / 2, 0)
-  context.lineTo(width / 2, length)
+  context.moveTo(width / 2, .25)
+  context.lineTo(width / 2, length - .25)
   context.stroke()
-  context.beginPath()
-  context.arc(width / 2, mid, 9.15, 0, Math.PI * 2)
-  context.stroke()
-  context.fillStyle = '#e7f1dc'
-  context.fillRect(width / 2 - .36, mid - .36, .72, .72)
-  for (const edge of [0.25, width - 0.25]) {
-    const into = edge < 1 ? 1 : -1
+  centerCircle(context, width / 2, mid, 9.15)
+  for (const edge of [.25, width - .25]) {
+    const near = edge < 1
+    const into = near ? 1 : -1
+    context.fillStyle = '#b9e49716'
+    context.fillRect(edge, mid - 20.16, into * 16.5, 40.32)
     context.strokeRect(edge, mid - 20.16, into * 16.5, 40.32)
     context.strokeRect(edge, mid - 9.16, into * 5.5, 18.32)
-    context.fillStyle = '#e7f1dc'
-    context.fillRect(edge + into * 10.75, mid - 0.32, 0.64, 0.64)
-    net(context, edge, mid - 3.66, into * 2.8, 7.32)
+    const mark = edge + into * 11
+    context.fillStyle = '#ecf6d6'
+    context.fillRect(mark - .33, mid - .33, .66, .66)
+    const arc = Math.acos(5.5 / 9.15)
+    context.beginPath()
+    context.arc(mark, mid, 9.15, near ? -arc : Math.PI - arc, near ? arc : Math.PI + arc)
+    context.stroke()
+    context.fillStyle = '#143d42'
+    context.fillRect(edge, mid - 3.66, -into * 2.4, 7.32)
+    net(context, edge, mid - 3.66, -into * 2.4, 7.32)
+  }
+  for (const [x, y, heading] of [[.25, .25, 0], [.25, length - .25, -Math.PI / 2],
+    [width - .25, .25, Math.PI / 2], [width - .25, length - .25, Math.PI]]) {
+    context.beginPath()
+    context.arc(x, y, 1.1, heading, heading + Math.PI / 2)
+    context.stroke()
   }
 }
 
 export function drawHockey(context: CanvasRenderingContext2D) {
   const { width, height } = RINK
   const mid = height / 2
-  floor(context, width, height, ['#e0f4ff', '#f4fbff', '#8eb5d1'])
-  context.strokeStyle = '#315d861d'
-  context.lineWidth = .13
+  arenaRail(context, width, height, '#2d486e', '#72adce')
+  context.save()
   context.beginPath()
-  for (let index = 0; index < 96; index++) {
-    const x = 4 + (index * 37.41) % (width - 15)
-    const y = 3 + (index * 18.39) % (height - 6)
-    context.moveTo(x, y)
-    context.quadraticCurveTo(x + 2, y - .45, x + 5.3, y + .08)
-  }
-  context.stroke()
-  context.strokeStyle = '#4b6c7c'
-  context.lineWidth = 0.38
-  context.beginPath()
-  context.roundRect(0.35, 0.35, width - 0.7, height - 0.7, 4.5)
-  context.stroke()
-  for (const x of [33, 50, 67, 5, 95]) {
-    context.strokeStyle = x === 33 || x === 67 ? '#226ea5' : '#a63840'
-    context.lineWidth = x === 5 || x === 95 ? 0.25 : 0.55
+  context.roundRect(.35, .35, width - .7, height - .7, 5)
+  context.clip()
+  context.fillStyle = '#e1f1fb'
+  context.fillRect(0, 0, width, height)
+  context.fillStyle = '#d1e6f7'
+  context.fillRect(0, 0, 33, height)
+  context.fillRect(67, 0, width - 67, height)
+  for (const x of [5, 33, 50, 67, 95]) {
+    context.strokeStyle = x === 33 || x === 67 ? '#3f68b6' : '#ae4c65'
+    context.lineWidth = x === 5 || x === 95 ? .25 : .65
+    if (x === 50) context.setLineDash([1.25, .57])
     context.beginPath()
-    context.moveTo(x, 0.4)
-    context.lineTo(x, height - 0.4)
+    context.moveTo(x, 0)
+    context.lineTo(x, height)
     context.stroke()
+    context.setLineDash([])
   }
+  context.lineWidth = .29
   for (const x of [20, 80]) {
-    for (const y of [12, 36]) circle(x, y, 5, '#b95456')
+    context.strokeStyle = '#ad5670'
+    for (const y of [12, 36]) centerCircle(context, x, y, 5)
   }
-  circle(width / 2, mid, 5, '#226ea5')
+  context.strokeStyle = '#3f68b6'
+  centerCircle(context, width / 2, mid, 5)
   for (const x of [5, 95]) {
-    context.strokeStyle = '#9a2d38'
-    net(context, x, mid - 3, x === 5 ? -1.8 : 1.8, 6)
-    context.fillStyle = '#4799c55e'
+    context.fillStyle = '#7bb4e599'
     context.beginPath()
     context.arc(x, mid, 4.1, -Math.PI / 2, Math.PI / 2, x !== 5)
     context.fill()
+    context.strokeStyle = '#963c58'
+    context.lineWidth = .4
+    net(context, x, mid - 3, x === 5 ? -2 : 2, 6)
   }
-  function circle(x: number, y: number, radius: number, color: string) {
-    context.strokeStyle = color
-    context.lineWidth = 0.27
-    context.beginPath()
-    context.arc(x, y, radius, 0, Math.PI * 2)
-    context.stroke()
-  }
+  context.restore()
+  context.strokeStyle = '#6388a6'
+  context.lineWidth = .84
+  context.beginPath()
+  context.roundRect(.35, .35, width - .7, height - .7, 5)
+  context.stroke()
 }
 
 export function drawFootball(context: CanvasRenderingContext2D, match: FootballMatch) {
   const { width, height, goal } = FIELD
-  floor(context, width, height, ['#244f48', '#287456', '#1a493b'])
-  for (const [x, color] of [[0, '#14556a'], [width - goal, '#764b38']] as const) {
+  arenaRail(context, width, height, '#38465d', '#a48a66')
+  for (let x = goal; x < width - goal; x += 10) {
+    context.fillStyle = (x / 10) % 2 ? '#396f58' : '#356650'
+    context.fillRect(x, 0, 10, height)
+  }
+  for (const [x, color] of [[0, '#355080'], [width - goal, '#89524d']] as const) {
     context.save()
     context.fillStyle = color
     context.fillRect(x, 0, goal, height)
     context.beginPath()
     context.rect(x, 0, goal, height)
     context.clip()
-    context.strokeStyle = '#ffffff20'
-    context.lineWidth = .6
-    for (let lane = -goal; lane < height; lane += 6) {
+    context.strokeStyle = '#f3e8cf27'
+    context.lineWidth = 1.25
+    for (let lane = -goal; lane < height; lane += 5.4) {
       context.beginPath()
       context.moveTo(x, lane)
       context.lineTo(x + goal, lane + goal)
@@ -418,45 +465,60 @@ export function drawFootball(context: CanvasRenderingContext2D, match: FootballM
     }
     context.restore()
   }
-  context.strokeStyle = '#dfead7'
-  context.lineWidth = 0.3
-  context.strokeRect(0.4, 0.4, width - 0.8, height - 0.8)
-  for (let x = goal; x <= width - goal; x += 5) {
-    if (x % 20 === 10 && x < width - goal) {
-      context.fillStyle = '#ffffff0b'
-      context.fillRect(x, 0, 10, height)
-    }
-    if (x % 10 === 0) {
-      context.beginPath()
-      for (const lane of [21, 33]) {
-        context.moveTo(x, lane - 0.55)
-        context.lineTo(x, lane + 0.55)
-      }
-      context.stroke()
+
+  context.strokeStyle = '#edf2d6'
+  context.lineWidth = .28
+  context.strokeRect(.3, .3, width - .6, height - .6)
+  for (let x = goal; x <= width - goal; x++) {
+    context.beginPath()
+    if (x % 5 === 0) {
+      context.moveTo(x, .3)
+      context.lineTo(x, height - .3)
     } else {
-      context.beginPath()
-      context.moveTo(x, 0)
-      context.lineTo(x, height)
-      context.stroke()
+      for (const lane of [20, 34]) {
+        context.moveTo(x, lane - .48)
+        context.lineTo(x, lane + .48)
+      }
     }
+    context.stroke()
   }
   context.save()
-  context.fillStyle = '#e6f6dfaa'
-  context.font = 'bold 2.8px system-ui'
+  context.fillStyle = '#eef1d8'
+  context.font = '800 3.15px system-ui, sans-serif'
   context.textAlign = 'center'
   for (let x = 20; x < width - goal; x += 10) {
     const label = Math.min(x - goal, width - goal - x)
     context.fillText(String(label), x, 7)
-    context.fillText(String(label), x, height - 4)
+    context.fillText(String(label), x, height - 4.6)
+  }
+  context.strokeStyle = '#ffe4a2'
+  context.lineWidth = .61
+  for (const x of [2, width - 2]) {
+    const into = x < goal ? 1 : -1
+    context.beginPath()
+    context.moveTo(x + into * 1.6, 23.8)
+    context.lineTo(x, 23.8)
+    context.lineTo(x, 30.2)
+    context.lineTo(x + into * 1.6, 30.2)
+    context.stroke()
   }
   context.restore()
+
   const lines = fieldLines(match)
-  context.lineWidth = 0.7
-  for (const [x, color] of [[lines.scrimmage, '#a6dfff'], [lines.firstDown, '#f8d87c']] as const) {
+  for (const [x, color, label] of [[lines.scrimmage, '#a6dfff', 'SNAP'], [lines.firstDown, '#ffdf87', '1ST']] as const) {
     context.beginPath()
     context.strokeStyle = color
+    context.lineWidth = .66
+    context.setLineDash(label === '1ST' ? [1.55, .71] : [])
     context.moveTo(x, 0)
     context.lineTo(x, height)
     context.stroke()
+    context.setLineDash([])
+    context.fillStyle = '#1c3044'
+    context.fillRect(x - 2.22, height + .33, 4.44, 2.05)
+    context.fillStyle = color
+    context.textAlign = 'center'
+    context.font = '900 1.38px system-ui, sans-serif'
+    context.fillText(label, x, height + 1.9)
   }
 }

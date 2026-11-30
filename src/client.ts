@@ -178,6 +178,12 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     return soccer.isPass(command)
       ? soccer.previewPass(match, command, plan).destination : soccer.commandTarget(match, command)
   },
+  previewLine(match, command) {
+    if (!soccer.isPass(command)) return
+    const player = soccer.athleteById(match, command.athlete)
+    return { x: soccer.offsideBoundary(match, player), label: 'OFFSIDE LINE' }
+  },
+  attackDirection: soccer.direction,
   opponent: soccerAI,
   resolveTurn: soccer.resolveTurn,
   draw: drawSoccer,
@@ -238,7 +244,11 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     },
     noOrders: athlete => athlete.role === 'GK' ? 'The goalie tracks the puck and handles saves automatically.'
       : 'Recover stamina on base assignments this turn.',
-    previewTarget: hockey.commandTarget,
+    previewTarget: (match, order, plan) => order.kind === 'wall-outlet'
+      ? hockey.previewOutletTarget(match, order, plan) : hockey.commandTarget(match, order),
+    previewVia: (match, order, to) => order.kind === 'wall-outlet'
+      ? hockey.bankPoint(hockey.athleteById(match, order.athlete).position, to) : undefined,
+    attackDirection: hockey.direction,
     opponent: (match, team) => hockeyAI(match, team, season?.style),
     resolveTurn: hockey.resolveTurn,
     draw: drawHockey,
@@ -303,6 +313,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     },
     noOrders: () => 'This athlete follows their base assignment and recovers stamina on this snap.',
     previewTarget: football.commandTarget,
+    attackDirection: football.direction,
     opponent: (match, team) => footballAI(match, team, season?.style),
     resolveTurn: football.resolveTurn,
     draw: drawFootball,

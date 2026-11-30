@@ -100,12 +100,19 @@ try {
   await sport.selectOption('soccer')
   assert.equal(await page.locator('.marker').count(), 22)
   assert.equal(await page.locator('#lineup button').count(), 11)
+  assert.equal(await page.locator('.marker .field-athlete').count(), 22)
+  assert.equal(await page.locator('.hooper-portrait').count(), 1)
+  assert.ok(await page.locator('.marker .field-athlete').first().evaluate(canvas =>
+    canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      .some((alpha, index) => index % 4 === 3 && alpha === 255)))
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 1 \/ 18/i)
 
+  await page.locator('#match-tools > summary').click()
   await page.getByRole('combobox', { name: 'Orders per side in the next soccer match' }).selectOption('4')
   assert.match(await page.locator('#budget').innerText(), /0 \/ 3/)
   await page.getByRole('button', { name: 'Practice a cross' }).click()
   assert.match(await page.locator('#budget').innerText(), /0 \/ 4/)
+  assert.equal(await page.locator('#orders .empty').count(), 4)
   await page.getByRole('button', { name: 'Cross to Adeyemi' }).click()
   await page.getByRole('button', { name: /Adeyemi, 100 stamina/ }).click()
   await page.getByRole('button', { name: 'Run into the middle' }).click()
@@ -113,6 +120,7 @@ try {
   const crossed = await page.locator('.timeline').innerText()
   assert.match(crossed, /Adeyemi runs/)
   assert.match(crossed, /Vale finds Adeyemi with a cross/)
+  await page.locator('#match-tools > summary').click()
   await page.getByRole('button', { name: 'Beat the press' }).click()
   const through = page.getByRole('button', { name: /Through ball to Adeyemi/ })
   assert.match(await through.innerText(), /Clear|Guarded|Crowded/)
@@ -229,6 +237,7 @@ try {
   await page.getByRole('button', { name: 'How to play' }).click()
   await page.getByRole('button', { name: 'Practice a hockey one-timer' }).click()
   assert.equal(await page.locator('.marker').count(), 12)
+  assert.equal(await page.locator('.marker .field-athlete').count(), 12)
   assert.match(await page.locator('#possession').innerText(), /Puck/)
   assert.match(await page.locator('#lineup-detail').innerText(), /Line 1/)
   await page.getByRole('button', { name: /Pass to Vale/ }).click()
@@ -478,7 +487,7 @@ try {
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
   ]) {
     await page.getByRole('combobox', { name: 'Sport', exact: true }).selectOption(sport)
-    if (sport === 'basketball') await page.locator('#match-tools > summary').click()
+    await page.locator('#match-tools > summary').click()
     await page.getByRole('button', { name: drill, exact: true }).click()
     const steps = await page.locator('#practice-checklist li').count()
     assert.ok(steps >= 2)
