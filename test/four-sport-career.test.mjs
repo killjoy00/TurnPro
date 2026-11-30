@@ -139,7 +139,7 @@ test('a version 3 club resumes the same saved fixture with new development initi
     })),
   }
   const migrated = readClub(JSON.stringify(oldSave))
-  assert.equal(migrated.version, 11)
+  assert.equal(migrated.version, 12)
   assert.deepEqual(openClubFixture(migrated).history, openClubFixture(club).history)
   assert.deepEqual(openClubFixture(migrated).match, openClubFixture(club).match)
   assert.deepEqual(migrated, club)

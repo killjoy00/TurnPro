@@ -1,7 +1,7 @@
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  availableProspects, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, fixtureLineup, keeperSlot, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, fixtureLineup, keeperSlot, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -173,7 +173,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const canDrill = canTrain && allowedSports.includes(sport) && canTrainTechnical(player, sport, skill)
           && canBookCamp(club, { kind: 'drill', athlete, sport, skill })
         return `<div class="technical-drill"><span>${DRILLS[sport][skill]} <small>${rank}/${MAX_TECHNICAL_RANK}</small>
-          ${skill === 'footwork' || skill === 'contact' ? `<small class="drill-detail">${DRILL_DETAILS[skill][sport]}</small>` : ''}</span>
+          ${skill === 'footwork' || skill === 'contact' || skill === 'timing' ? `<small class="drill-detail">${DRILL_DETAILS[skill][sport]}</small>` : ''}</span>
           ${canDrill ? `<button type="button" class="top-action" data-drill="${skill}" data-sport="${sport}"
             aria-label="Train ${DRILLS[sport][skill].toLowerCase()} in ${SPORT[sport]}">Train</button>` : ''}</div>`
       }).join('')
@@ -277,6 +277,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       </form>` : ''}
       ${priority && editable ? '<button type="button" data-action="clear-priority">Clear priority</button>' : ''}
     </div>` : ''
+    const awareness = awarenessProfile(player)
     const boostedAttribute = specialtyAttribute(player.specialty)
     const branch = player.branches[player.specialty]
     const masteryBranch = branch ? `<p class="mastery-branch" tabindex="-1"><b>${TECHNIQUES[branch].label}</b> is available in every sport.</p>`
@@ -334,7 +335,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <section class="club-panel"><h3>Roster</h3><div class="roster-list">${roster}</div></section>
       <section class="club-panel"><div class="club-athlete-header">
         <canvas class="club-athlete-portrait" aria-hidden="true"></canvas><div><h3>${info.name}</h3>
-        <p><b>Awareness ${info.awareness + player.film}</b>${player.film ? ` (+${player.film} from film)` : ''} · ${player.fatigue}% fatigue</p>
+        <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
         </div></div>
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
           <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>

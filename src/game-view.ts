@@ -6,6 +6,7 @@ import {
   type AthleteSnapshot, type BaseAssignment, type MatchSnapshot, type PlanCommand, type Plans, type Team, type TurnEvent,
 } from './match.ts'
 import type { Point } from './math.ts'
+import { CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import { TECHNIQUES } from './club.ts'
@@ -691,7 +692,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const active = plan.find(command => command.athlete === athlete.id)
     const endOfBudget = plan.length >= sport.limit(match) && !active
     const staminaGate = athlete.signature === 'acceleration' ? ACCELERATION_STAMINA
-      : athlete.signature === 'second-effort' ? SECOND_EFFORT_STAMINA : undefined
+      : athlete.signature === 'second-effort' ? SECOND_EFFORT_STAMINA
+        : athlete.signature === 'call-play' ? CALL_PLAY_STAMINA : undefined
     const signatureReadiness = staminaGate ? athlete.stamina >= staminaGate ? ' · Ready' : ` · Needs ${staminaGate} STA` : ''
     const receiverName = receiver && findAthlete(match.athletes, receiver).name
     const instruction = athlete.team !== 0 ? 'Select a Comets athlete to give an order.'

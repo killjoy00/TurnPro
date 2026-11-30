@@ -477,6 +477,33 @@ try {
   }
   await enforcer.close()
 
+  const tactician = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
+  await tactician.goto(game)
+  const filmClub = createClub('basketball')
+  const study = filmClub.roster.find(player => player.id === 'reed')
+  study.film = 1
+  study.xp.basketball = 3
+  await tactician.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), filmClub)
+  await tactician.reload()
+  await tactician.getByRole('button', { name: 'Club season' }).click()
+  const newJob = tactician.getByRole('combobox', { name: 'Specialty for Reed' })
+  assert.equal(await newJob.locator('option[value="Tactician"]').evaluate(option => option.disabled), true)
+  await tactician.getByRole('button', { name: /^Study film/ }).click()
+  await newJob.selectOption('Tactician')
+  assert.match(await tactician.locator('.club-athlete-header').innerText(), /Awareness 12 .*film.*Tactician/)
+  await tactician.locator('[data-drills="basketball"]').click()
+  await tactician.getByRole('button', { name: 'Train passing to cutters in Basketball' }).click()
+  assert.match(await tactician.locator('.sport-stats').innerText(), /Passing to cutters rank 1/)
+  await tactician.reload()
+  await tactician.getByRole('button', { name: 'Club season' }).click()
+  assert.equal(await newJob.inputValue(), 'Tactician')
+  assert.match(await tactician.locator('.sport-stats').innerText(), /Passing to cutters rank 1/)
+  if (capture) {
+    await tactician.locator('.club-athlete-header').scrollIntoViewIfNeeded()
+    await tactician.screenshot({ path: join(capture, 'deck-tactician-athlete-sheet.png') })
+  }
+  await tactician.close()
+
   const goals = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   await goals.goto(game)
   await goals.getByRole('button', { name: 'Club season' }).click()

@@ -73,10 +73,14 @@ test('a version 10 fixture retains its starting roster and every committed order
   old.version = 10
   for (const player of old.roster) {
     delete player.mastery.Enforcer
-    for (const drills of Object.values(player.technical)) delete drills.contact
+    delete player.mastery.Tactician
+    for (const drills of Object.values(player.technical)) {
+      delete drills.contact
+      delete drills.timing
+    }
   }
   const migrated = reload(old)
-  assert.equal(migrated.version, 11)
+  assert.equal(migrated.version, 12)
   assert.equal(clubAthlete(migrated, 'okafor').mastery.Enforcer, 0)
   assert.equal(clubAthlete(migrated, 'okafor').technical.football.contact, 0)
   assert.deepEqual(migrated.pending, old.pending)

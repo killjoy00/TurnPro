@@ -1,9 +1,17 @@
+import { CALL_PLAY_REFUND, CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_REFUND, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
 import type { AthleteSnapshot } from './match.ts'
 
 export const SIGNATURES = {
+  'call-play': {
+    label: 'Call the play',
+    sports: ['basketball', 'soccer', 'hockey', 'football'],
+    specialty: 'Tactician',
+    slot: 'Conditional',
+    detail: `Start at ${CALL_PLAY_STAMINA} stamina or higher. Complete a pass paired with the receiver’s matching order to refund ${CALL_PLAY_REFUND} stamina to the receiver.`,
+  },
   'second-effort': {
     label: 'Second effort',
     sports: ['basketball', 'soccer', 'hockey', 'football'],

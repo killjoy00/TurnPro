@@ -1,3 +1,4 @@
+import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
 import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
@@ -363,7 +364,7 @@ export function startsOffside(match: Match, from: Footballer, receiver: Football
   return depth(match, from.team, receiver.position) > offsideDepth(match, from)
 }
 
-export function passEstimate(match: Match, from: Footballer, target: Point, kind: Pass['kind']) {
+export function passEstimate(match: Match, from: Footballer, target: Point, kind: Pass['kind'], matched = false) {
   const range = distance(from.position, target)
   const lane = opponents(match, from).filter(player => distanceToSegment(player.position, from.position, target) <= 2.7)
     .sort((a, b) => distanceToSegment(a.position, from.position, target) - distanceToSegment(b.position, from.position, target))
@@ -376,7 +377,7 @@ export function passEstimate(match: Match, from: Footballer, target: Point, kind
   const chance = clamp(base - range * 0.55 - defenders.reduce((cost, defender) => cost + 13 + (defender.defense ?? 0) + (defender.technique === 'read-play' ? 3 : 0), 0)
     + (from.passing - 7) * 3 + ((from.awareness ?? 6) - 6) * 1.5
     + (defenders.length > 0 && from.technique === 'thread-pass' ? 12 : 0)
-    + (tempo ? 8 : 0)
+    + (tempo ? 8 : 0) + combinationBonus(from, matched)
     - fatiguePenalty(from, 65, 0.35), 14, 98)
   return { chance, defenders, range, tempo }
 }
@@ -392,28 +393,36 @@ function passArrival(match: Match, from: Footballer, position: Point, kind: Pass
   return { x: clamp(position.x + lead, 2.5, PITCH.width - 2.5), y: position.y }
 }
 
+function matchesRun(kind: Pass['kind'], order: Command | undefined, movement: number): boolean {
+  return movement >= 3 && (kind === 'switch-field' && order?.kind === 'show-wide'
+    || kind === 'through' && (order?.kind === 'run' || order?.kind === 'cut-and-finish'))
+}
+
 export function previewPass(match: Match, command: Pass, plan: readonly Command[]) {
   const from = athleteById(match, command.athlete)
   const receiver = athleteById(match, command.target)
   const ownOrder = plan.find(order => order.athlete === receiver.id)
-  const destination = passArrival(match, from, movement(match, receiver, from, ownOrder), command.kind)
+  const receivingPosition = movement(match, receiver, from, ownOrder)
+  const destination = passArrival(match, from, receivingPosition, command.kind)
+  const offside = startsOffside(match, from, receiver)
+  const matched = !offside && matchesRun(command.kind, ownOrder, distance(receiver.position, receivingPosition))
   const projected = {
     ...match,
     athletes: match.athletes.map(player => player.team === from.team
       ? player : { ...player, position: movement(match, player, from) }),
   }
-  return { ...passEstimate(projected, from, destination, command.kind), destination,
-    offside: startsOffside(match, from, receiver) }
+  return { ...passEstimate(projected, from, destination, command.kind, matched), destination, offside, matched }
 }
 
 function resolvePass(
   match: Match, initial: Match, holder: Footballer, command: Pass,
   roll: () => number, emit: (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) => void,
   react: (passer: Footballer, reception: Point) => void,
-  efficientPassers: Set<string>, showingWide = false,
+  rewards: { events: TurnEvent[]; efficientPassers: Set<string>; playRefunds: Map<string, number> }, receiverOrder?: Command,
 ): Footballer | undefined {
   const target = athleteById(match, command.target)
-  if (startsOffside(initial, athleteById(initial, holder.id), athleteById(initial, target.id))) {
+  const startPosition = athleteById(initial, target.id)
+  if (startsOffside(initial, athleteById(initial, holder.id), startPosition)) {
     const defender = nearBall(match, target, Infinity)[0]
     match.holder = defender.id
     emit('turnover', `${target.name} started beyond the defensive line. ${defender.name} takes the offside restart.`,
@@ -422,19 +431,21 @@ function resolvePass(
   }
   const reception = passArrival(match, holder, target.position, command.kind)
   if (command.kind === 'pass' || command.kind === 'through') react(holder, reception)
-  const { chance, defenders, range, tempo } = passEstimate(match, holder, reception, command.kind)
+  const matched = matchesRun(command.kind, receiverOrder, distance(startPosition.position, target.position))
+  const { chance, defenders, range, tempo } = passEstimate(match, holder, reception, command.kind, matched)
   const coverage = defenders.length ? `${defenders.map(player => player.name).join(' and ')} in the lane` : 'clear lane'
   const detail = `${Math.round(range)} m, ${coverage}, ${Math.round(chance)}% completion`
   if (roll() < chance) {
-    if (tempo) efficientPassers.add(holder.id)
+    if (tempo) rewards.efficientPassers.add(holder.id)
     const receive = target.position.x !== reception.x || target.position.y !== reception.y
       ? { athlete: target.id, from: target.position, to: reception } : undefined
     target.position = reception
     match.holder = target.id
     const delivery = command.kind === 'switch-field' ? 'a switch of play' : 'a ' + ACTIONS[command.kind].label.toLowerCase()
     emit('ball', `${holder.name} finds ${target.name} with ${delivery} (${detail}).`,
-      command.kind === 'switch-field' && showingWide ? focusAchievement('wide-switch', holder) : undefined,
+      command.kind === 'switch-field' && receiverOrder?.kind === 'show-wide' ? focusAchievement('wide-switch', holder) : undefined,
       { type: 'ball', action: 'pass', from: holder.position, to: reception, holder: target.id, ...(receive ? { receive } : {}) })
+    rewards.playRefunds.set(target.id, callPlayRefund(rewards.events, holder, target, matched))
     return target
   }
   const defender = defenders[0] ?? nearBall(match, target, Infinity)[0]
@@ -488,7 +499,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   }
 
   let reacted: string | undefined
-  const efficientPassers = new Set<string>()
+  const rewards = { events, efficientPassers: new Set<string>(), playRefunds: new Map<string, number>() }
   let contactReward: { id: string; stamina: number } | undefined
   function react(passer: Footballer, reception: Point) {
     if (reacted !== undefined) return
@@ -534,15 +545,14 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   if (ballCommand?.kind === 'shoot') {
     takeShot(holder)
   } else if (ballCommand && isPass(ballCommand)) {
-    let receiver = resolvePass(next, match, holder, ballCommand, roll, emit, react, efficientPassers,
-      commands.get(ballCommand.target)?.kind === 'show-wide')
+    let receiver = resolvePass(next, match, holder, ballCommand, roll, emit, react, rewards, commands.get(ballCommand.target))
     const nextOrder = receiver && commands.get(receiver.id)
     if (receiver && nextOrder?.kind === 'relay') {
       const target = athleteById(next, nextOrder.target)
       if (distance(receiver.position, target.position) <= 37) {
         emit('ball', `${receiver.name} relays the ball to ${target.name}.`)
         // The second pass checks the offside line when the relay starts.
-        receiver = resolvePass(next, next, receiver, { ...nextOrder, kind: 'pass' }, roll, emit, react, efficientPassers)
+        receiver = resolvePass(next, next, receiver, { ...nextOrder, kind: 'pass' }, roll, emit, react, rewards)
       } else {
         emit('ball', `${receiver.name} holds the ball because ${target.name} is beyond relay range.`)
       }
@@ -559,16 +569,20 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const challenger = nearBall(next, holder, 3.4).find(player => commands.get(player.id)?.kind === 'press')
     if (challenger) {
       const contact = contactBonus(challenger) + closeDownBonus(challenger) - contactBonus(holder) - holdGroundBonus(holder)
+      const coveredPress = challenger.technique === 'cover-press' && next.athletes.some(partner =>
+        partner.team === challenger.team && commands.get(partner.id)?.kind === 'hold'
+        && distance(partner.position, holder.position) <= 14
+        && direction(next, challenger.team) * (partner.position.x - holder.position.x) <= 0)
       const chance = clamp(32 + (challenger.pace - holder.pace) * 4 + fatiguePenalty(holder, 100, 0.22)
-        + (challenger.defense ?? 0) * 3 + contact * 4 + (challenger.contact ?? 0) * 3, 15, 75)
+        + (challenger.defense ?? 0) * 3 + contact * 4 + (challenger.contact ?? 0) * 3 + (coveredPress ? COVER_PRESS_BONUS : 0), 15, 75)
       if (roll() < chance) {
         next.holder = challenger.id
-        emit('turnover', `${challenger.name} wins the ball from ${holder.name} (${Math.round(chance)}% tackle chance).`,
+        emit('turnover', `${challenger.name} wins the ball from ${holder.name} (${Math.round(chance)}% tackle chance${coveredPress ? ' · covered press' : ''}).`,
           focusAchievement('press-recovery', challenger),
           { type: 'ball', action: 'strip', from: holder.position, to: challenger.position, holder: challenger.id })
         contactReward = { id: challenger.id, stamina: secondEffortRefund(events, challenger) }
       } else {
-        emit('ball', `${holder.name} shields the ball from ${challenger.name}.`)
+        emit('ball', `${holder.name} shields the ball from ${challenger.name}${coveredPress ? ' and the covered press' : ''}.`)
       }
     } else {
       emit('ball', `${holder.name} keeps the ball while both teams adjust their shape.`)
@@ -578,8 +592,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   for (const player of next.athletes) {
     const command = commands.get(player.id)
     const recovery = (player.technique === 'second-wind' ? 9 : 5) + recoveryBonus(player)
-    const tempo = efficientPassers.has(player.id) ? TEMPO_CONTROL_REFUND : 0
-    const refund = contactReward?.id === player.id ? contactReward.stamina : 0
+    const tempo = rewards.efficientPassers.has(player.id) ? TEMPO_CONTROL_REFUND : 0
+    const refund = (contactReward?.id === player.id ? contactReward.stamina : 0) + (rewards.playRefunds.get(player.id) ?? 0)
     player.stamina = clamp(player.stamina + (command ? tempo + refund - ACTIONS[command.kind].stamina
       : player.id === reacted ? -LANE_REACTION_COST : recovery), 0, 100)
   }
