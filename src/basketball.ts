@@ -489,7 +489,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const next = structuredClone(match)
   const random = seededRandom(match.randomState)
   const events = revealPlans(match, plans, commandLabel)
-  const emit = (kind: EventKind, text: string, cue?: PlayCue, achievement?: FocusAchievement) =>
+  const emit = (kind: Exclude<EventKind, 'score'>, text: string, cue?: PlayCue, achievement?: FocusAchievement) =>
     events.push({ kind, text, cue, ...(achievement ? { achievement } : {}) })
   const offense = possessionTeam(match)
   const defense = otherTeam(offense)
@@ -711,8 +711,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const flight: PlayCue = { type: 'ball', action: 'shot', from: shooter.position, to: hoop }
     if (random.next() * 100 < shot.chance) {
       next.score[offense] += shot.points
-      emit('score', `${shooter.name} scores ${shot.points} (${detail}).`, flight,
-        onRoll ? focusAchievement('roll-basket', shooter) : undefined)
+      events.push({ kind: 'score', team: offense, points: shot.points, cue: flight,
+        text: `${shooter.name} scores ${shot.points} (${detail}).`,
+        ...(onRoll ? { achievement: focusAchievement('roll-basket', shooter) } : {}) })
       changePossession('After the basket,')
       return
     }
@@ -734,7 +735,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         kind: 'rebound', offensive,
         ...(!offensive && commands.get(athlete.id)?.kind === 'protect'
           ? { achievement: focusAchievement('defensive-glass', athlete) } : {}),
-        cue: { type: 'ball', action: 'rebound', from: hoop, to: athlete.position, holder: athlete.id },
+        cue: { type: 'ball', action: 'rebound', from: hoop, via: position, to: athlete.position, holder: athlete.id },
         text: `${athlete.name} takes the ${offensive ? 'offensive' : 'defensive'} rebound.`,
       })
       if (offensive) {

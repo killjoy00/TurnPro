@@ -87,18 +87,23 @@ export interface DriveResult {
   cause: 'clear' | 'defender' | 'traffic' | 'boundary'
 }
 
+export type RestartKind = 'offside' | 'goal-kick' | 'kickoff' | 'halftime' | 'faceoff' | 'period'
+
 export type PlayCue =
   | { type: 'drive'; result: DriveResult }
   | { type: 'plan'; team: Team; commands: readonly PlanCommand[] }
   | { type: 'move'; moves: readonly ResolvedMove[] }
   | { type: 'contact'; athlete: string; opponent: string }
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
-      from: Point; to: Point; holder?: string; via?: Point }
-  | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string }
+      from: Point; to: Point; holder?: string; via?: Point; receive?: ResolvedMove }
+  | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string; reason?: RestartKind }
+  | { type: 'line-change'; team: Team; line: number; athletes: readonly AthleteSnapshot[] }
+  | { type: 'formation'; athletes: readonly AthleteSnapshot[]; holder: string; reason: 'next-snap' | 'halftime' | 'final' }
   | { type: 'inbound'; moves: readonly ResolvedMove[]; holder: string; from: Point; to: Point; deadBall?: boolean }
 
 export type TurnEvent = { cue?: PlayCue; achievement?: FocusAchievement; drive?: DriveResult } & (
-  | { kind: EventKind; text: string }
+  | { kind: Exclude<EventKind, 'score'>; text: string }
+  | { kind: 'score'; text: string; team: Team; points: number }
   | { kind: 'rebound'; text: string; offensive: boolean }
 )
 

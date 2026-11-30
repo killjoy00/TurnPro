@@ -12,6 +12,14 @@ Use one [four-sport build](https://github.com/killjoy00/TurnPro/actions/workflow
 
 The browser regression uses seeds 2026 and 2 in the engine and verifies the opening drive, blocked contact, lane picking, skipping, touch, and reduced motion. Test player comprehension and hardware input in person.
 
+## Field-sport replay continuity
+
+- **Soccer** Queue a through ball to a runner. Watch the ball meet the runner at the resolved reception. After a goal, watch the score update before kickoff. A goal kick and an offside restart show different labels.
+- **Hockey** Use **Call line 2** beside the lineup. It uses one order and can be canceled during planning. A fresh line takes the ice if the opponent holds the puck at the end of the turn. Check the jersey changes in the replay and after save and resume. Follow a loose puck from the shot impact to the rebound and recovery.
+- **American football** On a handoff, watch the ball reach the runner before the illustrated run. After a turnover or score, check the new offense, snap line, first-down line and ball spot. The re-spot replaces the formation in one transition.
+
+`node --test test/field-replay.test.mjs` reconstructs athlete locations and identities, the live ball, possession and score from resolved events in 120 seeded field-sport matches. Browser checks cover a scoring snap, the bench control and roster changes during replay.
+
 ## Playtest route
 
 Try the first coached play without hints beyond the game. Rotate the starting sport across testers to spread the learning effect. Take a break between sports if needed and mention breaks in your report.

@@ -48,6 +48,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   clockDetail(match: S, portrait: boolean): string
   opponentDetail(match: S): string
   lineupDetail?(match: S, portrait: boolean): string
+  teamOrder?(match: S): { command: C; label: string; hint: string } | undefined
   formation?: {
     options: Record<Formation, { name: string; detail: string }>
     current(match: S): Formation | undefined
@@ -66,6 +67,7 @@ const impactLayer = element('match-impact')
 const arena = impactLayer.parentElement!
 const lineup = element('lineup')
 const lineupDetail = element('lineup-detail')
+const teamOrder = element<HTMLButtonElement>('team-order')
 const budget = element('budget')
 const orders = element('orders')
 const actions = element('actions')
@@ -161,13 +163,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     delete scoreboard.dataset.scored
   }
 
-  function showImpact(event: TurnEvent, before: S, after: S, audioSignal: AbortSignal) {
+  function showImpact(event: TurnEvent, score: [number, number], audioSignal: AbortSignal) {
     const { kind } = event
     if (kind !== 'score' && kind !== 'save' && kind !== 'turnover') return false
     clearImpact()
     const badge = document.createElement('strong')
-    const isHome = after.score[0] !== before.score[0]
-    const points = isHome ? after.score[0] - before.score[0] : after.score[1] - before.score[1]
+    const isHome = kind === 'score' && event.team === 0
+    const points = kind === 'score' ? event.points : 0
     const labels = { basketball: points === 3 ? 'Three-pointer' : 'Bucket',
       soccer: 'Goal', hockey: 'Goal', football: points === 7 ? 'Touchdown' : points === 3 ? 'Field goal' : 'Safety' }
     badge.textContent = kind === 'score' ? `+${points} · ${labels[sport.id]}`
@@ -176,14 +178,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactLayer.append(badge)
     arena.dataset.impact = kind === 'score' && !isHome ? 'away' : kind
     if (kind === 'score') {
-      renderScore(after.score)
+      renderScore(score)
       scoreboard.dataset.scored = isHome ? 'home' : 'away'
     }
     playMatchSound(kind === 'score' ? 'score' : 'stop', sport.id, audioSignal, isHome)
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, orders, assignmentToggle, actions]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -288,7 +290,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       : { x: frame.x + point.x / sport.width * frame.w, y: frame.y + point.y / sport.height * frame.h }
   }
 
-  function drawBoard() {
+  function drawBoard(surface = match) {
     if (fullCourt()) {
       const frame = fullCourtFrame()
       const transform = new DOMMatrix([0, canvas.height * frame.down / FULL_COURT.width, canvas.width * frame.across / FULL_COURT.length,
@@ -323,12 +325,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
             canvas.width * frame.x, canvas.height * frame.y)
         }
       }
-      sport.draw(context, match)
+      sport.draw(context, surface)
     }
     context.strokeStyle = sport.id === 'soccer' || sport.id === 'football' ? '#e3fc9b'
       : sport.id === 'hockey' ? '#204e6a' : '#194f43'
     context.lineWidth = sport.id === 'basketball' ? 0.28 : 0.5
-    if (showAssignments && match.turn <= endTurn()) {
+    if (showAssignments && !playback && match.turn <= endTurn()) {
       context.save()
       context.globalAlpha = 0.55
       context.setLineDash([0.35, 0.75])
@@ -572,15 +574,29 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           style="left:${position.x * 100}%;top:${position.y * 100}%">${marker}</button>`
       }).join(''))
     }
-    lineup.innerHTML = match.athletes.filter(athlete => athlete.team === 0).map(athlete =>
+    renderLineup(match.athletes, match)
+    const onBench = match.turn <= endTurn() && !steps.length ? sport.teamOrder?.(match) : undefined
+    teamOrder.hidden = !onBench
+    if (onBench) {
+      const active = plan.find(order => order.athlete === onBench.command.athlete)
+      const queued = active?.kind === onBench.command.kind
+      teamOrder.setAttribute('aria-pressed', String(queued))
+      teamOrder.disabled = !active && plan.length >= sport.limit(match)
+      teamOrder.textContent = queued ? 'Line change queued' : onBench.label
+      teamOrder.title = onBench.hint
+    }
+    drawBoard()
+  }
+
+  function renderLineup(athletes: readonly AthleteSnapshot[], state: S) {
+    lineup.innerHTML = athletes.filter(athlete => athlete.team === 0).map(athlete =>
       `<button type="button" data-athlete="${athlete.id}" aria-pressed="${selected === athlete.id}"
          aria-label="${athlete.name}, ${athlete.stamina} stamina">
         <span class="player-line"><span>${sport.id !== 'basketball' ? athlete.role : athlete.number}</span><b>${athlete.name}</b></span>
         <span class="stamina-bar" aria-hidden="true"><i class="${athlete.stamina < 40 ? 'low' : ''}" style="width:${athlete.stamina}%"></i></span>
       </button>`).join('')
-    lineupDetail.textContent = sport.lineupDetail?.(match, isPortrait()) ?? ''
-    lineupDetail.hidden = !sport.lineupDetail
-    drawBoard()
+    lineupDetail.textContent = sport.lineupDetail?.(state, isPortrait()) ?? ''
+    element('team-strip').hidden = !sport.lineupDetail
   }
 
   function availableCommands(): C[] {
@@ -758,6 +774,19 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     else actions.querySelector<HTMLButtonElement>(`[data-command="${button.dataset.command}"]`)?.focus({ preventScroll: true })
   }
 
+  teamOrder.addEventListener('click', () => {
+    const order = sport.teamOrder?.(match)?.command
+    if (!order || teamOrder.disabled || teamOrder.hidden || playback) return
+    unlockMatchSound()
+    playMatchSound('order', sport.id, signal)
+    const queued = plan.some(command => command.athlete === order.athlete && command.kind === order.kind)
+    const rest = plan.filter(command => command.athlete !== order.athlete)
+    plan = queued ? rest : [...rest, order]
+    preview = undefined
+    renderBoard()
+    renderPlan()
+  }, { signal })
+
   for (const panel of [markers, actions]) {
     const inspect = (event: Event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>('[data-command]')
@@ -862,14 +891,24 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       preview = undefined
       drawBoard()
       try {
+        const score: [number, number] = [...starting.score]
+        let aligned = false
         await playResolution(markers, summary, resolution.events, match.athletes, match.holder, project, {
-          impact: event => showImpact(event, starting, resolution.match, playing.signal),
+          impact(event) {
+            if (event.kind === 'score') score[event.team] += event.points
+            return showImpact(event, score, playing.signal)
+          },
           sound: cue => playMatchSound(cue, sport.id, playing.signal),
           drawPose: broadcastView() ? (canvas, athlete, facing, pose, phase) =>
             paintAthlete(canvas, athlete, facing, pose, phase) : undefined,
-          readHolder(id) {
-            const receiver = starting.athletes.find(athlete => athlete.id === id)
-            if (receiver) renderPossession(receiver, starting)
+          readHolder(receiver, endsChanged) {
+            renderPossession(receiver, aligned || endsChanged ? resolution.match : starting)
+          },
+          readLineChange(athletes) { renderLineup(athletes, resolution.match) },
+          readFormation() {
+            aligned = true
+            drawBoard(resolution.match)
+            renderLineup(resolution.match.athletes, resolution.match)
           },
           ...(hoops ? {
             readStamina(id: string, cost: number) {
@@ -896,7 +935,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) {
       const outcome = resolution.events.find(event => event.kind === 'score')
         ?? resolution.events.find(event => event.kind === 'save' || event.kind === 'turnover')
-      if (outcome) showImpact(outcome, starting, match, signal)
+      if (outcome) showImpact(outcome, match.score, signal)
       else playMatchSound('commit', sport.id, signal)
     }
     if (match.turn > endTurn() && !resolution.events.some(event => event.kind === 'score')) {
