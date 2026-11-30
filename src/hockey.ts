@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from './athletics.ts'
+import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, closestPointOnSegment, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
@@ -234,7 +234,7 @@ export function legalCommands(match: Match, id: string): Command[] {
     for (let lane = 0; lane < LANES.length; lane++) options.push({ athlete: id, kind: 'skate', target: lane })
     if (depth(match, player.team, player.position) >= 64) options.push({ athlete: id, kind: 'screen' })
     if (distance(player.position, attackGoal(match, player.team)) <= 35) options.push({ athlete: id, kind: 'one-timer' })
-    if (player.signature === 'backdoor-tip' && distance(player.position, backPost(match, holder)) <= movementRange(player, true)) {
+    if (player.signature === 'backdoor-tip' && distance(player.position, backPost(match, holder)) <= movementRange(player, true, 'route')) {
       options.push({ athlete: id, kind: 'backdoor-tip' })
     }
   } else {
@@ -317,8 +317,23 @@ export function shotEstimate(match: Match, player: Skater, screened = false, one
   return { range, pressure, onTarget, save, goal: Math.round(onTarget * (100 - save) / 100) }
 }
 
-function movementRange(player: Skater, ordered = false) {
-  return (8 + player.speed) * (0.67 + player.stamina * 0.0033) * movementMultiplier(player, ordered)
+function movementRange(player: Skater, ordered = false, movement?: AttackingMovement, drilled = false) {
+  return (8 + player.speed) * (0.67 + player.stamina * 0.0033) * movementMultiplier(player, ordered, movement, drilled)
+}
+
+function attackingMovement(order: Command | undefined): AttackingMovement | undefined {
+  if (order?.kind === 'carry') return 'carry'
+  if (order?.kind === 'skate' || order?.kind === 'show-outlet' || order?.kind === 'backdoor-tip') return 'route'
+}
+
+function orderedRange(player: Skater, order?: Command) {
+  return movementRange(player, Boolean(order), attackingMovement(order), order?.kind === 'skate' && order.target !== 1)
+}
+
+export function previewSkating(match: Match, order: Command): Point | undefined {
+  if (order.kind !== 'carry' && order.kind !== 'skate' && order.kind !== 'show-outlet') return
+  const athlete = athleteById(match, order.athlete)
+  return stepToward(athlete.position, commandTarget(match, order)!, orderedRange(athlete, order))
 }
 
 export function baseAssignment(match: Match, id: string) {
@@ -397,7 +412,7 @@ export function passChance(match: Match, player: Skater, receiver: Skater, banke
 function projectedOutlet(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]) {
   const receiver = athleteById(match, order.target)
   const support = plan.find(command => command.athlete === receiver.id && command.kind === 'show-outlet')
-  const position = support ? stepToward(receiver.position, outletTarget(match, receiver), movementRange(receiver, true))
+  const position = support ? stepToward(receiver.position, outletTarget(match, receiver), orderedRange(receiver, support))
     : receiver.position
   return { ...receiver, position }
 }
@@ -432,10 +447,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const target = order && commandTarget(match, order)
     const passing = order?.kind === 'pass' || order?.kind === 'wall-outlet'
     const resting = order?.kind === 'shoot' || passing || order?.kind === 'one-timer' || before.id === original.id
-    const pace = movementRange(before, Boolean(order))
+    const pace = orderedRange(before, order)
     player.position = target && !passing && order?.kind !== 'shoot'
       ? stepToward(before.position, target, pace)
       : resting ? before.position : stepToward(before.position, assignment(match, before, original), pace * 0.4)
+    logAcceleration(events, before, attackingMovement(order), distance(before.position, player.position))
     if (order?.kind === 'backdoor-tip') emit('movement', `${player.name} skates to the back post.`)
     if (order?.kind === 'walk-point') emit('movement', `${player.name} walks the point for a new shooting lane.`)
     if (order?.kind === 'show-outlet') emit('movement', `${player.name} offers an outlet along the boards.`)

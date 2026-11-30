@@ -1,6 +1,6 @@
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
-import { contactBonus, fatiguePenalty, movementMultiplier, recoveryBonus } from './athletics.ts'
+import { contactBonus, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 import {
   COMMAND_LIMIT, TEMPO_CONTROL_REFUND, finalScore, findAthlete, otherTeam, revealPlans, resolvedMoves, teamNames, validatePlans,
@@ -277,16 +277,21 @@ function formationAssignment(match: Match, player: Footballer, holder: Footballe
   }
 }
 
-function moveRange(player: Footballer, ordered = false): number {
-  return (7 + player.pace * 0.65) * (0.65 + player.stamina * 0.0035) * movementMultiplier(player, ordered)
+function moveRange(player: Footballer, ordered = false, movement?: AttackingMovement, drilled = false): number {
+  return (7 + player.pace * 0.65) * (0.65 + player.stamina * 0.0035) * movementMultiplier(player, ordered, movement, drilled)
 }
 
 export function runDestination(match: Match, player: Footballer, lane: number): Point {
-  return stepToward(player.position, runTarget(match, player, lane), moveRange(player, true))
+  return stepToward(player.position, runTarget(match, player, lane), moveRange(player, true, 'route', lane !== 1))
+}
+
+function attackingMovement(command: Command | undefined): AttackingMovement | undefined {
+  if (command?.kind === 'carry') return 'carry'
+  if (command?.kind === 'show-wide' || command?.kind === 'run' || command?.kind === 'cut-and-finish') return 'route'
 }
 
 function movement(match: Match, player: Footballer, holder: Footballer, command?: Command): Point {
-  const speed = moveRange(player, Boolean(command))
+  const speed = moveRange(player, Boolean(command), attackingMovement(command))
   let target: Point
   let travel: number
   switch (command?.kind) {
@@ -313,6 +318,11 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
   return stepToward(player.position, {
     x: clamp(target.x, 2.5, PITCH.width - 2.5), y: clamp(target.y, 3, PITCH.length - 3),
   }, travel)
+}
+
+export function previewMovement(match: Match, command: Command): Point | undefined {
+  if (command.kind !== 'run' && command.kind !== 'cut-and-finish' && command.kind !== 'show-wide' && command.kind !== 'carry') return
+  return movement(match, athleteById(match, command.athlete), athleteById(match, match.holder), command)
 }
 
 export function baseAssignment(match: Match, id: string) {
@@ -455,6 +465,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const initial = athleteById(match, player.id)
     const command = commands.get(player.id)
     player.position = movement(match, initial, originalHolder, command)
+    logAcceleration(events, initial, attackingMovement(command), distance(initial.position, player.position))
     if (command?.kind === 'show-wide') emit('movement', `${player.name} moves toward the touchline to hold the width.`)
     if (command?.kind === 'carry' || command?.kind === 'run' || command?.kind === 'cut-and-finish' || command?.kind === 'press') {
       const meters = Math.round(distance(initial.position, player.position))

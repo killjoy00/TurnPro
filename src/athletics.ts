@@ -1,4 +1,4 @@
-import type { AthleteSnapshot } from './match.ts'
+import type { AthleteSnapshot, TurnEvent } from './match.ts'
 
 export const ATHLETIC_TRAITS = {
   speed: { name: 'Speed', detail: 'Extends movement and football routes.' },
@@ -19,8 +19,33 @@ export function quickStep(player: AthleteSnapshot, ordered: boolean): boolean {
   return ordered && player.technique === 'quick-step' && player.stamina >= 50
 }
 
-export function movementMultiplier(player: AthleteSnapshot, ordered = false): number {
-  return 1 + (player.athletics?.speed ?? 0) * 0.055 + (quickStep(player, ordered) ? 0.15 : 0)
+export type AttackingMovement = 'carry' | 'route'
+export const ACCELERATION_STAMINA = 65
+
+export function accelerates(player: AthleteSnapshot, movement: AttackingMovement | undefined): boolean {
+  return movement !== undefined && player.signature === 'acceleration' && player.stamina >= ACCELERATION_STAMINA
+}
+
+export function logAcceleration(events: TurnEvent[], player: AthleteSnapshot, movement: AttackingMovement | undefined, distance: number) {
+  if (distance <= 0 || !accelerates(player, movement)) return
+  events.push({ kind: 'movement', text: `${player.name} uses Acceleration.`,
+    ability: { signature: 'acceleration', athlete: player.id } })
+}
+
+function paceMastery(player: AthleteSnapshot, movement: AttackingMovement | undefined): boolean {
+  return movement === 'carry' && player.technique === 'first-step' || movement === 'route' && player.technique === 'lane-runner'
+}
+
+export function movementMultiplier(player: AthleteSnapshot, ordered = false, movement?: AttackingMovement, drilled = false): number {
+  const speed = (player.athletics?.speed ?? 0) + Number(player.speedster === true)
+  return 1 + speed * 0.055 + (quickStep(player, ordered) ? 0.15 : 0)
+    + (paceMastery(player, movement) ? 0.2 : 0) + (accelerates(player, movement) ? 0.1 : 0)
+    + (drilled ? (player.footwork ?? 0) * 0.05 : 0)
+}
+
+export function footballPace(player: AthleteSnapshot, movement?: AttackingMovement, drilled = false): number {
+  return Number(player.speedster === true) + (paceMastery(player, movement) ? 3 : 0)
+    + (accelerates(player, movement) ? 2 : 0) + (drilled ? player.footwork ?? 0 : 0)
 }
 
 export function contactBonus(player: AthleteSnapshot): number {

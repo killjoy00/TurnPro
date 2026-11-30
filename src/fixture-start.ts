@@ -7,6 +7,7 @@ import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
 import { DEFENSE_NAMES, type DefenseStyle } from './opponent.ts'
 import type { AthleteBuild, MatchSnapshot } from './match.ts'
 import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
+import { MAX_TECHNICAL_RANK } from './progression.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import type { Fixture } from './league.ts'
 
@@ -46,11 +47,13 @@ function safeLabel(value: unknown): value is string {
   return typeof value === 'string' && /^[\p{L}\p{N} .’'/+-]{1,45}$/u.test(value)
 }
 
-const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control']
+const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control', 'first-step', 'lane-runner']
 
 function loadout(value: Record<string, unknown>): boolean {
-  const { technique, signature, athletics } = value
-  return (technique === undefined || (typeof technique === 'string' && TECHNIQUES.includes(technique)))
+  const { technique, signature, athletics, speedster, footwork } = value
+  return (speedster === undefined || speedster === true)
+    && (footwork === undefined || Number.isInteger(footwork) && number(footwork, 1, MAX_TECHNICAL_RANK))
+    && (technique === undefined || (typeof technique === 'string' && TECHNIQUES.includes(technique)))
     && (signature === undefined || (typeof signature === 'string' && Object.hasOwn(SIGNATURES, signature)))
     && (athletics === undefined || (record(athletics)
       && Object.keys(ATHLETIC_TRAITS).every(trait => Number.isInteger(athletics[trait]) && number(athletics[trait], 0, MAX_TRAIT + 1))))
@@ -68,7 +71,7 @@ function athlete(value: unknown, id: string, team: number, basketball = false): 
 
 function build(value: unknown): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
-    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics'].includes(key))
+    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork'].includes(key))
     && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
       .every(key => number(value[key], 0, 30)) && loadout(value)
 }

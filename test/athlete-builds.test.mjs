@@ -242,8 +242,8 @@ test('appearance experience follows the current specialty across sports and even
     assert.equal(fixture.sport, sport)
     club = settleFixture(pending, [1, 0], fixture.match.athletes, [{ slot, stamina: 80, orders }])
   }
-  assert.deepEqual(clubAthlete(club, 'reed').mastery, { Playmaker: 6, Defender: 0, Finisher: 0 })
-  assert.deepEqual(clubAthlete(club, 'rowan').mastery, { Playmaker: 0, Defender: 0, Finisher: 0 })
+  assert.deepEqual(clubAthlete(club, 'reed').mastery, { Playmaker: 6, Defender: 0, Finisher: 0, Speedster: 0 })
+  assert.deepEqual(clubAthlete(club, 'rowan').mastery, { Playmaker: 0, Defender: 0, Finisher: 0, Speedster: 0 })
   club = specialize(club, 'reed', 'Defender')
   assert.equal(clubAthlete(club, 'reed').equipped.basketball, 'thread-pass')
   assert.throws(() => equip(club, 'reed', 'soccer', 'thread-pass'), /locked/)
