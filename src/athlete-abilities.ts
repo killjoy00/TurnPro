@@ -9,7 +9,7 @@ export const SIGNATURES = {
     sports: ['basketball', 'soccer', 'hockey', 'football'],
     specialty: 'Speedster',
     slot: 'Conditional',
-    detail: `At ${ACCELERATION_STAMINA} stamina or higher, ordered carries and attacking routes gain 10% base movement. In football, this adds two yards to sweeps, slants, go routes, and comebacks.`,
+    detail: `At ${ACCELERATION_STAMINA} stamina or higher, ordered carries and attacking routes gain 10% base movement. In football, this adds one yard to sweeps with an open edge and two to slants, go routes, and comebacks.`,
   },
   relay: {
     label: 'One-touch relay',

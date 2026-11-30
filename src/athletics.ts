@@ -44,8 +44,9 @@ export function movementMultiplier(player: AthleteSnapshot, ordered = false, mov
 }
 
 export function footballPace(player: AthleteSnapshot, movement?: AttackingMovement, drilled = false): number {
-  return Number(player.speedster === true) + (paceMastery(player, movement) ? 3 : 0)
-    + (accelerates(player, movement) ? 2 : 0) + (drilled ? player.footwork ?? 0 : 0)
+  const sweep = movement === 'carry'
+  return Number(player.speedster === true) + (paceMastery(player, movement) ? (sweep ? 2 : 3) : 0)
+    + (accelerates(player, movement) ? (sweep ? 1 : 2) : 0) + (drilled ? player.footwork ?? 0 : 0)
 }
 
 export function contactBonus(player: AthleteSnapshot): number {

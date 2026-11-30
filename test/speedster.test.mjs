@@ -144,12 +144,18 @@ test('football Speedster builds give different yardage for sweeps and receiver r
   const pass = { athlete: match.holder, kind: 'deep-pass', target: receiver.id }
   const route = { athlete: receiver.id, kind: 'go' }
   const yards = (play, orders = [play]) => football.playEstimate(match, play, orders).yards
+  const fill = [{ athlete: '1-d-3', kind: 'fill' }]
+  const defended = football.playEstimate(match, sweep, [sweep], fill).yards
   const base = yards(sweep), middle = yards(handoff), long = yards(pass, [pass, route])
   runner.technique = 'first-step'
   receiver.technique = 'lane-runner'
   receiver.footwork = 2
   receiver.signature = 'acceleration'
+  assert.equal(yards(sweep), base + 2)
+  runner.signature = 'acceleration'
   assert.equal(yards(sweep), base + 3)
+  assert.equal(football.playEstimate(match, sweep, [sweep], fill).yards, defended)
+  assert.ok(!football.resolveTurn(match, [[sweep], fill]).events.some(event => event.ability?.signature === 'acceleration'))
   assert.equal(yards(handoff), middle)
   assert.equal(yards(pass, [pass, route]), long + 7)
   receiver.stamina = 64

@@ -29,7 +29,7 @@ export const SPECIALTIES: Record<Specialty, string> = {
 export const TECHNIQUES: Record<Technique, { label: string; detail: string; specialty?: Specialty; trait?: AthleticTrait; branchOnly?: boolean }> = {
   'thread-pass': { label: 'Thread the pass', detail: 'Improves guarded passes.', specialty: 'Playmaker' },
   'tempo-control': { label: 'Tempo control', detail: 'Improves short, unguarded deliveries and refunds 3 stamina when they connect.', specialty: 'Playmaker', branchOnly: true },
-  'first-step': { label: 'First step', detail: '+20% base movement when driving or carrying the ball or puck. Adds three yards to football sweeps.', specialty: 'Speedster', branchOnly: true },
+  'first-step': { label: 'First step', detail: '+20% base movement when driving or carrying the ball or puck. Adds two yards to football sweeps when the edge is open.', specialty: 'Speedster', branchOnly: true },
   'lane-runner': { label: 'Lane runner', detail: '+20% base movement on off-ball cuts, runs and skates. Adds three yards on ordered receiver routes.', specialty: 'Speedster', branchOnly: true },
   'read-play': { label: 'Read the play', detail: 'Improves contests, interceptions and saves.', specialty: 'Defender' },
   'clean-look': { label: 'Clean look', detail: 'Improves uncontested shots.', specialty: 'Finisher' },

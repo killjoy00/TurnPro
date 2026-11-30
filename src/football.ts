@@ -307,7 +307,16 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
   }
 }
 
-export function playEstimate(match: Match, play: Play, offense: readonly Command[], defense: readonly Command[] = []) {
+interface PlayEstimate {
+  chance: number
+  yards: number
+  sack: number
+  pick: number
+  factors: string[]
+  tempo?: boolean
+}
+
+export function playEstimate(match: Match, play: Play, offense: readonly Command[], defense: readonly Command[] = []): PlayEstimate {
   const count = (orders: readonly Command[], kind: Command['kind']) => orders.filter(order => order.kind === kind).length
   const rush = count(defense, 'blitz')
   const blocks = count(offense, 'protect')
@@ -353,11 +362,10 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   }
   const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
   const lane = laneFor(play.kind)
-  const gap = defense.filter(order => order.kind === 'fill').reduce((sum, order) => {
-    const defender = findAthlete(match.athletes, order.athlete)
-    return sum + (Math.abs(DEFENSE[defender.slot][5] - lane) <= 10 ? 2.8 + (defender.defense ?? 0) * 0.3 + contactBonus(defender) * 0.6
-      + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6)
-  }, 0)
+  const fills = defense.filter(order => order.kind === 'fill').map(order => findAthlete(match.athletes, order.athlete))
+  const inLane = (defender: Player) => Math.abs(DEFENSE[defender.slot][5] - lane) <= 10
+  const gap = fills.reduce((sum, defender) => sum + (inLane(defender)
+    ? 2.8 + (defender.defense ?? 0) * 0.3 + contactBonus(defender) * 0.6 + (defender.technique === 'read-play' ? 0.8 : 0) : 0.6), 0)
   const lead = offense.filter(order => order.kind === 'run-block').reduce((sum, order) => {
     const blocker = findAthlete(match.athletes, order.athlete)
     return sum + (Math.abs(formationLane(match, OFFENSE[blocker.slot][5]) - lane) <= 11 ? 1.8 : 0.9)
@@ -366,9 +374,10 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const running = ((runner.finishing ?? 7) - 7) * 0.55 + contactBonus(runner) * 0.8
   const fit = play.kind === 'inside' ? FORMATIONS[match.formation ?? 'balanced'].run : 0
   const isSweep = play.kind === 'sweep-left' || play.kind === 'sweep-right'
-  const burst = isSweep ? footballPace(runner, 'carry') : 0
+  const openEdge = isSweep && !fills.some(inLane)
+  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) : 0
   return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
-    sack: 0, pick: 0, factors: isSweep && accelerates(runner, 'carry') ? ['runner accelerates'] : [] }
+    sack: 0, pick: 0, factors: openEdge && accelerates(runner, 'carry') ? ['runner accelerates'] : [] }
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -488,7 +497,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           receive: { athlete: quarterback.id, from: quarterback.position, to: at(-yards) } })
       advance(-yards)
     } else if (roll() < estimate.chance) {
-      if ('tempo' in estimate && estimate.tempo) {
+      if (estimate.tempo) {
         const energy = next.energy[attack].o
         energy[0] = Math.min(100, energy[0] + TEMPO_CONTROL_REFUND)
       }
@@ -516,7 +525,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const yards = estimate.yards + Math.floor(roll() * 0.07) - 3
     const gain = yards < 0 ? `loses ${-yards}` : `gains ${Math.min(100 - match.yard, yards)}`
     const lane = play.kind === 'sweep-left' ? 16 : play.kind === 'sweep-right' ? 38 : 27
-    if (play.kind === 'sweep-left' || play.kind === 'sweep-right') logAcceleration(events, runner, 'carry', yards)
+    if (estimate.factors.includes('runner accelerates')) logAcceleration(events, runner, 'carry', yards)
     emit('ball', `${runner.name} ${gain} yards on the ${play.kind === 'inside' ? 'inside handoff' : play.kind.replace('-', ' ')}.`,
       undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id,
         receive: { athlete: runner.id, from: runner.position, to: at(yards, lane) } })
