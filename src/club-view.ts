@@ -1,3 +1,4 @@
+import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
   availableProspects, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canTrainTechnical, clubAthlete, createClub, development, fixtureLineup, keeperSlot, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
@@ -325,8 +326,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until your goalie calls a line change.</p>' : ''}
       <div class="lineup-options">${lineup}</div></section>
       <section class="club-panel"><h3>Roster</h3><div class="roster-list">${roster}</div></section>
-      <section class="club-panel"><h3>${info.name}</h3>
+      <section class="club-panel"><div class="club-athlete-header">
+        <canvas class="club-athlete-portrait" aria-hidden="true"></canvas><div><h3>${info.name}</h3>
         <p><b>Awareness ${info.awareness + player.film}</b>${player.film ? ` (+${player.film} from film)` : ''} · ${player.fatigue}% fatigue</p>
+        </div></div>
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
           <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait)}</b>
           <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}</small>
@@ -359,6 +362,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
       </tr></thead><tbody>${rivalRows}</tbody></table></div></details>${past ? `<details class="club-panel past-seasons"><summary>Past seasons</summary><ol>${past}</ol></details>` : ''}
     ${saveControls(true)}`
+    drawAthletePortrait(container.querySelector<HTMLCanvasElement>('.club-athlete-portrait')!, info.name)
     container.querySelector('.club-status')!.textContent = message
   }
 

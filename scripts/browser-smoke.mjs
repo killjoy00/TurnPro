@@ -1,8 +1,12 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createClub, schedule } from '../src/club.ts'
 
+const capture = process.env.TURN_PRO_VISUAL_DIR
+if (capture) await mkdir(capture, { recursive: true })
 const browser = await chromium.launch()
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 
@@ -90,6 +94,7 @@ try {
   await page.getByRole('button', { name: 'Set screen' }).click()
   await page.getByRole('button', { name: /Vale, 100 stamina/ }).click()
   await page.getByRole('button', { name: 'Catch and shoot' }).click()
+  if (capture) await page.screenshot({ path: join(capture, 'basketball-queued-screen-pass.png') })
   await page.locator('#commit').click()
   assert.match(await page.locator('.timeline').first().innerText(), /Vale catches and shoots/)
   assert.match(await page.locator('#practice-checklist').innerText(), /Practice play resolved/)

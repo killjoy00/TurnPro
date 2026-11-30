@@ -82,7 +82,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind !== 'shoot') return ''
     const shot = basketball.shotEstimate(match, basketball.athleteById(match, command.athlete))
-    return `${shot.points} pt · ~${shot.chance}% now · `
+    return `${shot.points} pt · ${Math.round(shot.range)} ft · ${shot.pressure ? 'contested' : 'open'} · ~${shot.chance}% · `
   },
   noOrders: () => 'Recover stamina on base assignments this turn.',
   previewRoute(match, command, plan) {
@@ -91,6 +91,9 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   },
   previewTarget(match, command, plan) {
     if (command.kind === 'drive') return basketball.previewDrive(match, command, plan)?.intended.at(-1)
+    if (command.kind === 'shoot' || command.kind === 'catch-shoot') {
+      return basketball.attackingBasket(match, basketball.athleteById(match, command.athlete).team)
+    }
     if (command.kind === 'screen') {
       const holder = basketball.athleteById(match, match.holder)
       return match.athletes.filter(player => player.team !== holder.team && distance(player.position, holder.position) <= 8)
@@ -156,6 +159,12 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   legalCommands: soccer.legalCommands,
   label: soccer.commandLabel,
   stamina: command => soccer.ACTIONS[command.kind].stamina,
+  category(command) {
+    if (soccer.isPass(command) || command.kind === 'relay') return 'Pass'
+    if (command.kind === 'shoot') return 'Shoot'
+    if (command.kind === 'run' || command.kind === 'carry' || command.kind === 'show-wide') return 'Move'
+    return command.kind === 'cut-and-finish' ? 'Support' : 'Defend'
+  },
   preview(match, command, plan) {
     const player = soccer.athleteById(match, command.athlete)
     if (command.kind === 'shoot') {
@@ -227,6 +236,12 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     legalCommands: hockey.legalCommands,
     label: hockey.commandLabel,
     stamina: order => hockey.ACTIONS[order.kind].stamina,
+    category(order) {
+      if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point') return 'Shoot'
+      if (order.kind === 'skate' || order.kind === 'carry') return 'Move'
+      return order.kind === 'guard' || order.kind === 'forecheck' ? 'Defend' : 'Support'
+    },
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
@@ -297,6 +312,12 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     legalCommands: football.legalCommands,
     label: football.commandLabel,
     stamina: order => football.ACTIONS[order.kind].stamina,
+    category(order) {
+      if (['slant', 'go'].includes(order.kind)) return 'Routes'
+      if (['protect', 'run-block', 'chip-release'].includes(order.kind)) return 'Protection'
+      if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
+      return 'Plays'
+    },
     preview(match, order, plan) {
       if (order.kind === 'chip-release') return 'Partial protection and a short outlet · '
       if ('target' in order || order.kind === 'field-goal') {

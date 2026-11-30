@@ -4,7 +4,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import { clubAthlete, createClub, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, upgradeClubFixture } from '../src/club-fixture.ts'
-import { planTurn as basketballAI, planTurnV1 as basketballV1 } from '../src/opponent.ts'
+import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2 } from '../src/opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1 } from '../src/soccer-opponent.ts'
 
 const sports = [
@@ -87,9 +87,15 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, 2)
+    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? 3 : 2)
     const earlierSave = openClubFixture(readClub(JSON.stringify(old)))
     assert.deepEqual(earlierSave.opponent(earlierSave.match, 0), earlier(earlierSave.match, 0, earlierSave.defense))
+    if (name === 'basketball') {
+      const previous = structuredClone(active)
+      previous.pending.start.opponentPolicy = 2
+      const saved = openClubFixture(readClub(JSON.stringify(previous)))
+      assert.deepEqual(saved.opponent(saved.match, 1), basketballV2(saved.match, 1, saved.defense))
+    }
     const modern = openClubFixture(readClub(JSON.stringify(active)))
     assert.deepEqual(modern.opponent(modern.match, 0), plan(modern.match, 0, modern.defense))
     delete old.pending.start
@@ -104,3 +110,57 @@ for (const data of sports) {
       'jump-lane')
   })
 }
+
+function fullCourtAt(positions, team = 0) {
+  const match = basketball.createMatch(0, team)
+  match.phase = 'half-court'
+  match.frontcourt = true
+  delete match.inboundFrom
+  const slots = Object.fromEntries(positions.map((point, index) => {
+    const home = index < 5 ? team : 1 - team
+    const rotated = team === 0 ? point : [basketball.FULL_COURT.width - point[0], basketball.FULL_COURT.length - point[1]]
+    return [`${home}-${index % 5}`, rotated]
+  }))
+  place(basketball, match, slots)
+  return match
+}
+
+test('full-court AI uses a relay finisher and defensive denial in both directions', () => {
+  const positions = [[46,46],[23,11],[43,35],[33,19],[5,17],[15,39],[19,15],[18,39],[47,29],[14,27]]
+  for (const team of [0, 1]) {
+    const match = fullCourtAt(positions, team)
+    Object.assign(basketball.athleteById(match, `${team}-2`), { signature: 'relay', passing: 12 })
+    basketball.athleteById(match, `${team}-1`).signature = 'cut-and-finish'
+    const attack = basketballAI(match, team)
+    const defense = basketballAI(match, 1 - team)
+    assert.deepEqual(attack.map(order => order.kind), ['pass', 'relay', 'cut-and-finish'])
+    assert.deepEqual(basketballAI({ ...match, randomState: match.randomState + 1 }, team), attack)
+    assert.equal(defense.find(order => order.kind === 'deny')?.target, `${team}-1`)
+    const { events } = basketball.resolveTurn(match, team === 0 ? [attack, []] : [[], attack])
+    assert.ok(events.some(event => /cuts, catches and shoots/.test(event.text)))
+  }
+})
+
+test('full-court AI reserves lane readers and avoids a threatened delivery', () => {
+  const reserve = fullCourtAt([[26,38],[38,33],[44,11],[21,43],[30,13],[28,37],[3,41],[45,43],[37,25],[42,11]])
+  basketball.athleteById(reserve, '1-4').signature = 'jump-lane'
+  const defense = basketballAI(reserve, 1)
+  assert.ok(basketballV2(reserve, 1).some(order => order.athlete === '1-4'))
+  assert.ok(!defense.some(order => order.athlete === '1-4'))
+  assert.ok(jumped(basketball.resolveTurn(reserve, [[{ athlete: '0-0', kind: 'pass', target: '0-2' }], defense])))
+
+  const counter = fullCourtAt([[44,42],[28,37],[10,31],[19,9],[35,25],[37,9],[10,11],[4,29],[46,21],[18,21]])
+  basketball.athleteById(counter, '1-4').signature = 'jump-lane'
+  const reply = basketballAI(counter, 1)
+  assert.ok(jumped(basketball.resolveTurn(counter, [basketballV2(counter, 0), reply])))
+  assert.ok(!jumped(basketball.resolveTurn(counter, [basketballAI(counter, 0), reply])))
+})
+
+test('full-court defenses have distinct switch, help, and stay orders', () => {
+  const match = fullCourtAt([[25,22],[9,22],[41,29],[18,33],[32,34],[22,24],[20,25],[29,21],[24,16],[28,12]])
+  for (const [style, kind] of [['balanced','protect'],['pressure','deny'],['switch','switch'],['help','help'],['stay','stay']]) {
+    const reply = basketballAI(match, 1, style)
+    assert.ok(reply.some(order => order.kind === kind), style)
+    assert.doesNotThrow(() => basketball.resolveTurn(match, [[], reply]))
+  }
+})

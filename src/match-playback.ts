@@ -1,3 +1,4 @@
+import { setMarkerDepth } from './match-marker-layout.ts'
 import type { AthleteSnapshot, ResolvedMove, TurnEvent } from './match.ts'
 import type { Point } from './math.ts'
 import type { SoundCue } from './match-sound.ts'
@@ -18,6 +19,8 @@ export async function playResolution(
   const markers = new Map([...board.querySelectorAll<HTMLElement>('[data-athlete]')]
     .map(marker => [marker.dataset.athlete!, marker]))
   const broadcast = Boolean(feedback.drawPose)
+  const tags = new Map([...board.querySelectorAll<HTMLElement>('[data-tag-for]')]
+    .map(tag => [tag.dataset.tagFor!, tag]))
   const basketball = board.closest('.basketball') !== null
   const hockey = board.closest('.hockey') !== null
   const football = board.closest('.football') !== null
@@ -96,7 +99,7 @@ export async function playResolution(
     }
   }
 
-  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart', name = '', detail = '') {
+  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart' | 'advance', name = '', detail = '') {
     if (!broadcast || signal.aborted) return
     const mark = document.createElement('span')
     mark.className = 'court-signal'
@@ -135,9 +138,28 @@ export async function playResolution(
     }
   }
 
-  function travel(element: HTMLElement, from: Point, to: Point, duration: number) {
+  async function travel(element: HTMLElement, from: Point, to: Point, duration: number) {
     Object.assign(element.style, location(to))
-    return animate(element, [location(from), location(to)], duration)
+    if (!broadcast || !element.matches('.marker')) return animate(element, [location(from), location(to)], duration)
+    const start = project(from)
+    const end = project(to)
+    const began = performance.now()
+    let frame = 0
+    const sortByFeet = (now: number) => {
+      const time = Math.min(1, (now - began) / (duration / speed))
+      setMarkerDepth(element, { x: end.x, y: start.y + (end.y - start.y) * (1 - (1 - time) ** 2) })
+      if (time < 1 && !signal.aborted) frame = requestAnimationFrame(sortByFeet)
+    }
+    const tag = tags.get(element.dataset.athlete!)
+    if (tag) Object.assign(tag.style, location(to))
+    sortByFeet(began)
+    try {
+      const frames = [location(from), location(to)]
+      await Promise.all([animate(element, frames, duration), tag && animate(tag, frames, duration)])
+    } finally {
+      cancelAnimationFrame(frame)
+      setMarkerDepth(element, end)
+    }
   }
 
   async function trace(from: Point, to: Point, duration: number) {
@@ -169,6 +191,12 @@ export async function playResolution(
       board.querySelector('[data-carrier]')?.removeAttribute('data-carrier')
       const receiving = markers.get(next)
       if (receiving) receiving.dataset.carrier = 'true'
+      for (const [id, tag] of tags) {
+        const player = players.get(id)!
+        const named = id === next || markers.get(id)?.getAttribute('aria-pressed') === 'true'
+        tag.classList.toggle('named', named)
+        tag.textContent = named ? `${player.number} ${player.name}` : player.number
+      }
     }
     feedback.readHolder?.(next)
   }
@@ -212,7 +240,11 @@ export async function playResolution(
     board.classList.remove('dribble-active')
     if (signal.aborted) return
     feedback.readStamina?.(result.athlete, result.stamina)
-    if (!sprite || result.cause === 'clear') return
+    if (!sprite) return
+    if (result.cause === 'clear') {
+      if (broadcast && result.distance > 0) await courtSignal(result.path.at(-1)!, 'advance', `Drive · ${Math.round(result.distance)} ft`)
+      return
+    }
     feedback.sound('contact')
     const defender = result.blocker && markers.get(result.blocker)
     const point = result.path.at(-1)!
@@ -249,7 +281,12 @@ export async function playResolution(
       for (const { athlete } of event.cue.commands) markers.get(athlete)?.classList.add('revealed')
     }
     feedback.sound('commit')
-    await pause(broadcast ? 245 : 390)
+    if (football && broadcast) {
+      const protection = plans.flatMap(event => event.cue?.type === 'plan' ? event.cue.commands : [])
+        .filter(order => ['protect', 'run-block', 'chip-release', 'fill'].includes(order.kind))
+      const holds = () => pause(245)
+      await Promise.all(protection.length ? protection.map(order => inPose(order.athlete, 'brace', holds)) : [holds()])
+    } else await pause(broadcast ? 245 : 390)
     for (const marker of markers.values()) marker.classList.remove('revealed')
 
     for (const event of events) {
@@ -275,7 +312,7 @@ export async function playResolution(
           Object.assign(ball.style, location(cue.from))
           await inPose(cue.holder, 'catch', () => travel(ball, cue.from, cue.to, 260),
             athleteDirection(project(cue.to), project(cue.from)))
-          if (broadcast) await courtSignal(cue.to, 'restart')
+          if (broadcast) await courtSignal(cue.to, 'restart', 'Inbound', players.get(cue.holder)?.name)
           ballAt = cue.to
         }
       }
@@ -319,6 +356,9 @@ export async function playResolution(
         if (source && pose) source.classList.remove(pose)
         if (holder) updateHolder(holder)
         await playerTravel
+        if (broadcast && !signal.aborted && hockey && cue.via && cue.action === 'pass') {
+          await courtSignal(cue.via, 'restart', 'Off the boards')
+        }
         if (broadcast && !signal.aborted && holder) {
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
@@ -370,7 +410,12 @@ export async function playResolution(
         for (const move of cue.moves) {
           positions.set(move.athlete, move.to)
           const marker = markers.get(move.athlete)
-          if (marker) Object.assign(marker.style, location(move.to))
+          if (marker) {
+            Object.assign(marker.style, location(move.to))
+            if (broadcast) setMarkerDepth(marker, project(move.to))
+          }
+          const tag = tags.get(move.athlete)
+          if (tag) Object.assign(tag.style, location(move.to))
         }
         holder = cue.holder
         updateHolder(holder)
