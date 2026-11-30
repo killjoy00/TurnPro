@@ -1,3 +1,4 @@
+import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import * as basketball from './basketball.ts'
@@ -14,12 +15,17 @@ import { chooseMasteryBranch, equip, equipSignature, learnSignature, nextFixture
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
-import { teamNames, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
+import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
 import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
+
+function combinationDetail(passer: AthleteSnapshot, matched: boolean): string {
+  if (canCallPlay(passer, matched)) return ` · matched play · +${CALL_PLAY_REFUND} STA to receiver on completion`
+  return combinationBonus(passer, matched) ? ' · matched play' : ''
+}
 
 const basketballView: SportView<basketball.Match, basketball.Command> = {
   id: 'basketball',
@@ -74,8 +80,9 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
       const destination = basketball.projectAssignment(match, receiver, support)
       const lane = match.athletes.filter(player => player.team !== passer.team
         && distanceToSegment(player.position, passer.position, destination) <= 3)
-      const chance = basketball.passCompletion(passer, distance(passer.position, destination), lane)
-      return `~${Math.round(chance)}% now${command.kind === 'lead' ? ' · lead a runner' : ''} · `
+      const matched = basketball.matchesCut(support, distance(receiver.position, destination))
+      const chance = basketball.passCompletion(passer, distance(passer.position, destination), lane, matched)
+      return `~${Math.round(chance)}% now${command.kind === 'lead' ? ' · lead a runner' : ''}${combinationDetail(passer, matched)} · `
     }
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
@@ -176,7 +183,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
       const pass = soccer.previewPass(match, command, plan)
       if (pass.offside) return 'Offside · '
       const lane = pass.defenders.length === 0 ? 'Clear' : pass.defenders.length === 1 ? 'Guarded' : 'Crowded'
-      return `${lane}${command.kind === 'switch-field' ? ' landing' : ''} · ~${Math.round(pass.chance)}% · `
+      return `${lane}${command.kind === 'switch-field' ? ' landing' : ''} · ~${Math.round(pass.chance)}%${combinationDetail(player, pass.matched)} · `
     }
     return ''
   },
@@ -245,7 +252,10 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
-      if (order.kind === 'wall-outlet') return `Board route · ~${Math.round(hockey.previewOutlet(match, order, plan))}% · `
+      if (order.kind === 'wall-outlet') {
+        const outlet = hockey.previewOutletRead(match, order, plan)
+        return `Board route · ~${Math.round(outlet.chance)}%${combinationDetail(athlete, outlet.matched)} · `
+      }
       if (order.kind === 'pass') {
         const receiver = hockey.athleteById(match, order.target)
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
@@ -331,7 +341,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
-          : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd · `
+          : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd${combinationDetail(match.athletes.find(player => player.id === order.athlete)!, reading.matched === true)} · `
       }
       if (order.kind === 'inside' || order.kind === 'sweep-left' || order.kind === 'sweep-right') {
         return `~${football.playEstimate(match, order, plan).yards} yd base · `

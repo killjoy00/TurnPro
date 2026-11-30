@@ -1,3 +1,4 @@
+import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { accelerates, canUseSecondEffort, closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, footballPace, logAcceleration, quickStep, recoveryBonus } from './athletics.ts'
 import { clamp, seededRandom, type Point } from './math.ts'
@@ -314,6 +315,7 @@ interface PlayEstimate {
   pick: number
   factors: string[]
   tempo?: boolean
+  matched?: boolean
   runStop?: string
 }
 
@@ -335,13 +337,18 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       + (runFits > 0 && count(offense, 'run-block') > 0 ? 5 : 0)
     const lane = formationLane(match, OFFENSE[receiver.slot][5])
     const outlet = route === 'chip-release'
-    const coverage = defense.filter(order => order.kind === (!outlet && !comeback && (deep || fake) ? 'cover-deep' : 'cover-short')).reduce((sum, order) => {
-      const defender = findAthlete(match.athletes, order.athlete)
+    const shortCoverage = outlet || comeback || !(deep || fake)
+    const cover = defense.filter(order => order.kind === (shortCoverage ? 'cover-short' : 'cover-deep'))
+      .map(order => findAthlete(match.athletes, order.athlete))
+    const coveringLane = (defender: Player) => Math.abs(DEFENSE[defender.slot][5] - lane) <= 17
+    const coverage = cover.reduce((sum, defender) => {
       const technique = defender.technique === 'read-play' ? 0.4 : 0
-      return sum + (Math.abs(DEFENSE[defender.slot][5] - lane) <= 17 ? 1 : 0.5) + (defender.defense ?? 0) * 0.1 + technique
+      return sum + (coveringLane(defender) ? 1 : 0.5) + (defender.defense ?? 0) * 0.1 + technique
     }, 0)
     const pressure = Math.max(0, rush + (deep || fake ? 1 : 0) - blocks - chips * 0.6 - (hot ? 1.5 : 0))
     const fit = comeback || (deep ? route === 'go' : route === 'slant' || (!fake && outlet))
+    const matched = play.kind === 'quick-pass' && route === 'slant' || deep && route === 'go'
+    const coveredPress = shortCoverage && rush > 0 && cover.some(defender => defender.technique === 'cover-press' && coveringLane(defender))
     const fatigue = Math.max(fatiguePenalty(receiver, 70, 0.32), fatiguePenalty(passer, 70, 0.32))
     const talent = ((passer.passing ?? 7) - 7) * 2 + ((passer.awareness ?? 7) - 7) * 1.7 + ((receiver.finishing ?? 7) - 7) * 1.5
     const quickTempo = !deep && !fake && coverage === 0 && passer.technique === 'tempo-control'
@@ -350,11 +357,12 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0)
     return {
       chance: Math.round(clamp((deep ? 56 : fake ? 61 : hot ? 67 : 74) + (fit ? 13 : 0) + deception + underneathWindow - pressure * 9 - coverage * 12 - fatigue + talent + matchup
-        + FORMATIONS[match.formation ?? 'balanced'].pass, 20, 94)),
-      tempo: quickTempo, yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
+        + FORMATIONS[match.formation ?? 'balanced'].pass + combinationBonus(passer, matched)
+        - (coveredPress ? COVER_PRESS_BONUS : 0), 20, 94)),
+      ...(matched ? { matched } : {}), tempo: quickTempo, yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
       pick: clamp((comeback ? 9 : deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
       factors: [attacksRoute(play.kind, route) && accelerates(receiver, 'route') ? 'receiver accelerates' : '', hot && rush ? 'hot read beats the rush' : '', comeback ? 'receiver breaks back underneath' : '', fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
-        runFits ? `run fake draws ${runFits} ${runFits === 1 ? 'defender' : 'defenders'}` : '', rush ? `${rush} ${rush === 1 ? 'blitzer' : 'blitzers'}` : '', coverage ? 'defender coverage' : '', fatigue > 0 ? 'fatigue' : ''].filter(Boolean),
+        runFits ? `run fake draws ${runFits} ${runFits === 1 ? 'defender' : 'defenders'}` : '', rush ? `${rush} ${rush === 1 ? 'blitzer' : 'blitzers'}` : '', coverage ? 'defender coverage' : '', fatigue > 0 ? 'fatigue' : '', coveredPress ? 'blitz backed by short coverage' : ''].filter(Boolean),
     }
   }
   if (play.kind === 'field-goal') {
@@ -516,6 +524,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           ? focusAchievement('fake-conversion', quarterback) : undefined,
         { type: 'ball', action: 'pass', from: quarterback.position, to: at(yards, lane), holder: receiver.id,
           receive: { athlete: receiver.id, from: receiver.position, to: at(yards, lane) } })
+      const refund = callPlayRefund(events, quarterback, receiver, estimate.matched === true)
+      if (refund) {
+        const energy = next.energy[attack].o
+        energy[receiver.slot] = Math.min(100, energy[receiver.slot] + refund)
+      }
       advance(yards)
     } else if (roll() < estimate.pick) {
       const spot = Math.min(100, match.yard + estimate.yards)

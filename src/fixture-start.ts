@@ -47,12 +47,13 @@ function safeLabel(value: unknown): value is string {
   return typeof value === 'string' && /^[\p{L}\p{N} .’'/+-]{1,45}$/u.test(value)
 }
 
-const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control', 'first-step', 'lane-runner', 'hold-ground', 'close-down']
+const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control', 'first-step', 'lane-runner', 'hold-ground', 'close-down', 'combination-play', 'cover-press']
 
 function loadout(value: Record<string, unknown>): boolean {
-  const { technique, signature, athletics, speedster, footwork, enforcer, contact } = value
+  const { technique, signature, athletics, speedster, footwork, enforcer, contact, timing } = value
   return (speedster === undefined || speedster === true)
     && (enforcer === undefined || enforcer === true)
+    && (timing === undefined || Number.isInteger(timing) && number(timing, 1, MAX_TECHNICAL_RANK))
     && (contact === undefined || Number.isInteger(contact) && number(contact, 1, MAX_TECHNICAL_RANK))
     && (footwork === undefined || Number.isInteger(footwork) && number(footwork, 1, MAX_TECHNICAL_RANK))
     && (technique === undefined || (typeof technique === 'string' && TECHNIQUES.includes(technique)))
@@ -73,7 +74,7 @@ function athlete(value: unknown, id: string, team: number, basketball = false): 
 
 function build(value: unknown): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
-    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact'].includes(key))
+    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
     && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
       .every(key => number(value[key], 0, 30)) && loadout(value)
 }

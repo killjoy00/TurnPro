@@ -1,3 +1,4 @@
+import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { LANE_REACTION_COST } from './athlete-abilities.ts'
 import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
@@ -391,7 +392,7 @@ export function boardReader(match: Match, passer: Skater, receiver: Skater, assi
   }).sort((a, b) => a.gap - b.gap || a.athlete.id.localeCompare(b.athlete.id))[0]
 }
 
-function passEstimate(match: Match, player: Skater, receiver: Skater, banked: boolean) {
+function passEstimate(match: Match, player: Skater, receiver: Skater, banked: boolean, matched = false) {
   const bank = banked ? bankPoint(player.position, receiver.position) : undefined
   const blockers = passLane(match, player, receiver, bank)
   const range = bank ? distance(player.position, bank) + distance(bank, receiver.position)
@@ -401,7 +402,7 @@ function passEstimate(match: Match, player: Skater, receiver: Skater, banked: bo
   const chance = clamp(106 - range * 0.7 - (banked ? 5 : 0)
     - blockers.reduce((cost, defender) => cost + 15 + (defender.defense ?? 0) + (defender.technique === 'read-play' ? 4 : 0), 0)
     + (player.passing - 7) * 2 + read
-    + (tempo ? 8 : 0), 22, 98)
+    + (tempo ? 8 : 0) + combinationBonus(player, matched), 22, 98)
   return { chance, tempo }
 }
 
@@ -421,8 +422,15 @@ export function previewOutletTarget(match: Match, order: Extract<Command, { kind
   return projectedOutlet(match, order, plan).position
 }
 
+export function previewOutletRead(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]) {
+  const start = athleteById(match, order.target)
+  const receiver = projectedOutlet(match, order, plan)
+  const matched = distance(start.position, receiver.position) >= 3
+  return { ...passEstimate(match, athleteById(match, order.athlete), receiver, true, matched), matched }
+}
+
 export function previewOutlet(match: Match, order: Extract<Command, { kind: 'wall-outlet' }>, plan: readonly Command[]): number {
-  return passChance(match, athleteById(match, order.athlete), projectedOutlet(match, order, plan), true)
+  return previewOutletRead(match, order, plan).chance
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -439,6 +447,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const original = athleteById(match, match.holder)
   let reactingSkater: string | undefined
   let efficientPasser: string | undefined
+  let playReward: { id: string; stamina: number } | undefined
   let contactReward: { id: string; stamina: number } | undefined
 
   const movementStart = events.length
@@ -535,7 +544,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         cue: { type: 'move', moves: [{ athlete: reader.athlete.id, from, to: reader.point }] },
       })
     }
-    const { chance, tempo } = passEstimate(next, carrier, receiver, banked)
+    const finish = orders.get(receiver.id)?.kind
+    const matched = banked && finish === 'show-outlet' && distance(athleteById(match, receiver.id).position, receiver.position) >= 3
+    const { chance, tempo } = passEstimate(next, carrier, receiver, banked, matched)
     if (roll() < chance) {
       if (tempo) efficientPasser = carrier.id
       next.holder = receiver.id
@@ -544,7 +555,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         : `${carrier.name} finds ${receiver.name} (${Math.round(chance)}% completion).`,
       banked && orders.get(receiver.id)?.kind === 'show-outlet' ? focusAchievement('bank-breakout', carrier) : undefined,
       { type: 'ball', action: 'pass', from: carrier.position, to: receiver.position, holder: receiver.id, via: bank })
-      const finish = orders.get(receiver.id)?.kind
+      playReward = { id: receiver.id, stamina: callPlayRefund(events, carrier, receiver, matched) }
       if (finish === 'backdoor-tip' && distance(receiver.position, backPost(match, original)) <= 2) {
         events.push({ kind: 'ball', text: `${receiver.name} redirects the puck from the back post.`,
           ability: { signature: 'backdoor-tip', athlete: receiver.id } })
@@ -560,9 +571,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   } else {
     const pressure = nearby(next, carrier, 4).find(player => orders.get(player.id)?.kind === 'forecheck')
     const contact = pressure ? contactBonus(pressure) + closeDownBonus(pressure) - contactBonus(carrier) - holdGroundBonus(carrier) : 0
-    if (pressure && roll() < 37 + fatiguePenalty(carrier, 100, 0.25) + (pressure.defense ?? 0) * 3 + contact * 4 + (pressure.contact ?? 0) * 3) {
+    const coveredPress = pressure?.technique === 'cover-press' && next.athletes.some(partner =>
+      partner.team === pressure.team && orders.get(partner.id)?.kind === 'guard'
+      && distance(partner.position, carrier.position) <= 16
+      && direction(next, pressure.team) * (partner.position.x - carrier.position.x) <= 0)
+    if (pressure && roll() < 37 + fatiguePenalty(carrier, 100, 0.25) + (pressure.defense ?? 0) * 3 + contact * 4 + (pressure.contact ?? 0) * 3 + (coveredPress ? COVER_PRESS_BONUS : 0)) {
       next.holder = pressure.id
-      emit('turnover', `${pressure.name} wins the puck on the forecheck.`, undefined,
+      emit('turnover', `${pressure.name} wins the puck on the ${coveredPress ? 'covered ' : ''}forecheck.`, undefined,
         { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
       contactReward = { id: pressure.id, stamina: secondEffortRefund(events, pressure) }
     } else {
@@ -574,7 +589,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const order = orders.get(athlete.id)
     const recovery = (athlete.technique === 'second-wind' ? 7 : 4) + recoveryBonus(athlete)
     const tempo = efficientPasser === athlete.id ? TEMPO_CONTROL_REFUND : 0
-    const refund = contactReward?.id === athlete.id ? contactReward.stamina : 0
+    const refund = (contactReward?.id === athlete.id ? contactReward.stamina : 0)
+      + (playReward?.id === athlete.id ? playReward.stamina : 0)
     athlete.stamina = clamp(athlete.stamina + (order ? tempo + refund - ACTIONS[order.kind].stamina
       : reactingSkater === athlete.id ? -LANE_REACTION_COST : recovery), 0, 100)
     if (next.club && athlete.team === 0) {

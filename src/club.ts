@@ -25,11 +25,14 @@ export const SPECIALTIES: Record<Specialty, string> = {
   Finisher: '+2 finishing, −1 passing',
   Speedster: '+1 effective Speed, −1 passing and finishing',
   Enforcer: '+1 effective Strength, −1 passing',
+  Tactician: '+1 Awareness, −2 finishing',
 }
 
 export const TECHNIQUES: Record<Technique, { label: string; detail: string; specialty?: Specialty; trait?: AthleticTrait; branchOnly?: boolean }> = {
   'thread-pass': { label: 'Thread the pass', detail: 'Improves guarded passes.', specialty: 'Playmaker' },
   'tempo-control': { label: 'Tempo control', detail: 'Improves short, unguarded deliveries and refunds 3 stamina when they connect.', specialty: 'Playmaker', branchOnly: true },
+  'combination-play': { label: 'Combination play', detail: '+6 percentage points on a pass paired with a matching order from the receiver.', specialty: 'Tactician', branchOnly: true },
+  'cover-press': { label: 'Cover the press', detail: 'Strengthens an ordered challenge or passing-lane denial when another ordered defender covers nearby.', specialty: 'Tactician', branchOnly: true },
   'hold-ground': { label: 'Hold ground', detail: '+2 contact when protecting possession from a strip, tackle, or forecheck. Helps an inside football run through a filled gap.', specialty: 'Enforcer', branchOnly: true },
   'close-down': { label: 'Close down', detail: '+2 contact when ordered to help or mark the driver, press, forecheck, or fill the correct football gap.', specialty: 'Enforcer', branchOnly: true },
   'first-step': { label: 'First step', detail: '+20% base movement when driving or carrying the ball or puck. Adds two yards to football sweeps when the edge is open.', specialty: 'Speedster', branchOnly: true },
@@ -149,7 +152,7 @@ export interface ClubAthlete {
 }
 
 export interface Club extends SeasonRecord {
-  version: 11
+  version: 12
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -188,7 +191,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 11, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: 12, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -312,11 +315,13 @@ export function specialtyAttribute(specialty: Specialty): AthleticTrait | undefi
 }
 
 export function specialtyRequirement(specialty: Specialty): string {
+  if (specialty === 'Tactician') return `${MAX_FILM_BONUS} film-study sessions`
   const trait = specialtyAttribute(specialty)
   return trait ? `${SPECIALTY_ATTRIBUTE_MINIMUM} natural or trained ${ATHLETIC_TRAITS[trait].name}` : ''
 }
 
 export function canSpecialize(player: ClubAthlete, specialty: Specialty): boolean {
+  if (specialty === 'Tactician') return player.film >= MAX_FILM_BONUS
   const trait = specialtyAttribute(specialty)
   return !trait || physicalProfile(player)[trait] >= SPECIALTY_ATTRIBUTE_MINIMUM
 }
@@ -481,6 +486,10 @@ export function physicalProfile(player: ClubAthlete): Athletics {
   return { ...player.athletics, [trait]: player.athletics[trait] + 1 }
 }
 
+export function awarenessProfile(player: ClubAthlete) {
+  return { natural: profile(player.id).awareness, film: player.film, job: Number(player.specialty === 'Tactician') }
+}
+
 export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athletics = physicalProfile(player)): AthleteBuild {
   const entry = profile(player.id)
   const trained = development(player, sport)
@@ -488,9 +497,11 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   const drills = player.technical[sport]
   const pass = player.specialty === 'Playmaker' ? 2
     : player.specialty === 'Finisher' || player.specialty === 'Speedster' || player.specialty === 'Enforcer' ? -1 : 0
-  const finish = player.specialty === 'Finisher' ? 2 : player.specialty === 'Enforcer' ? 0 : -1
+  const finish = player.specialty === 'Finisher' ? 2
+    : player.specialty === 'Enforcer' ? 0 : player.specialty === 'Tactician' ? -2 : -1
+  const awareness = awarenessProfile(player)
   const result: AthleteBuild = {
-    name: entry.name, stamina: 100 - player.fatigue, awareness: entry.awareness + player.film,
+    name: entry.name, stamina: 100 - player.fatigue, awareness: awareness.natural + awareness.film + awareness.job,
     passing: clamp(4 + skill + pass, 2, 12) + drills.passing, finishing: clamp(4 + skill + finish, 2, 12) + drills.finishing,
     defense: (player.specialty === 'Defender' ? 2 : 0) + (sport === 'hockey' || sport === 'football' ? trained : 0) + drills.defense,
     keeping: entry.keeper ? 6 + skill : 0,
@@ -498,6 +509,7 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   if (player.specialty === 'Speedster') result.speedster = true
   if (player.specialty === 'Enforcer') result.enforcer = true
   if (drills.contact) result.contact = drills.contact
+  if (drills.timing) result.timing = drills.timing
   if (drills.footwork) result.footwork = drills.footwork
   if (player.equipped[sport]) result.technique = player.equipped[sport]
   if (player.signature[sport]) result.signature = player.signature[sport]
@@ -703,7 +715,7 @@ function migrateSpeedster(data: Record<string, unknown>): Record<string, unknown
   }) }
 }
 
-function migrateClub(data: Record<string, unknown>): unknown {
+function migrateEnforcer(data: Record<string, unknown>): Record<string, unknown> {
   if (data.version === 11) return data
   const previous = migrateSpeedster(data)
   if (previous.version !== 10 || !Array.isArray(previous.roster)) return previous
@@ -712,6 +724,18 @@ function migrateClub(data: Record<string, unknown>): unknown {
     const technical = Object.fromEntries(Object.entries(player.technical).map(([sport, drills]) =>
       [sport, record(drills) ? { contact: 0, ...drills } : drills]))
     return { ...player, technical, mastery: { Enforcer: 0, ...player.mastery } }
+  }) }
+}
+
+function migrateClub(data: Record<string, unknown>): unknown {
+  if (data.version === 12) return data
+  const previous = migrateEnforcer(data)
+  if (previous.version !== 11 || !Array.isArray(previous.roster)) return previous
+  return { ...previous, version: 12, roster: previous.roster.map(player => {
+    if (!record(player) || !record(player.technical) || !record(player.mastery)) return player
+    const technical = Object.fromEntries(Object.entries(player.technical).map(([sport, drills]) =>
+      [sport, record(drills) ? { timing: 0, ...drills } : drills]))
+    return { ...player, technical, mastery: { Tactician: 0, ...player.mastery } }
   }) }
 }
 
@@ -737,11 +761,11 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 128_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 11 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== 12 || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')
