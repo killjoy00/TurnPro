@@ -79,7 +79,7 @@ test('version 11 saves initialize the new progression without altering their act
     for (const drills of Object.values(player.technical)) delete drills.timing
   }
   const migrated = reload(old)
-  assert.equal(migrated.version, 14)
+  assert.equal(migrated.version, 15)
   assert.equal(clubAthlete(migrated, 'reed').mastery.Tactician, 0)
   assert.equal(clubAthlete(migrated, 'reed').technical.football.timing, 0)
   assert.deepEqual(migrated.pending, old.pending)

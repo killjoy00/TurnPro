@@ -1,10 +1,11 @@
-import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
+import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
 import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
 import { DEFENSE_NAMES, type DefenseStyle } from './opponent.ts'
+import { prospectSeason } from './prospects.ts'
 import type { AthleteBuild, MatchSnapshot } from './match.ts'
 import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
 import { MAX_TECHNICAL_RANK } from './progression.ts'
@@ -72,10 +73,10 @@ function athlete(value: unknown, id: string, team: number, basketball = false): 
     && loadout(value)
 }
 
-function build(value: unknown): value is AthleteBuild {
+function build(value: unknown, id: string): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
-    ['name', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
-    && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
+    ['name', 'clubId', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
+    && value.clubId === (prospectSeason(id) ? id : undefined) && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
       .every(key => number(value[key], 0, 30)) && loadout(value)
 }
 
@@ -83,8 +84,9 @@ function values(value: unknown, length: number, check: (entry: unknown) => boole
   return Array.isArray(value) && value.length === length && value.every(check)
 }
 
-function clubLineup(value: unknown, hockey: boolean): boolean {
-  return record(value) && values(value.lineup, 11, build)
+function clubLineup(value: unknown, starters: string[], hockey: boolean): boolean {
+  return record(value) && Array.isArray(value.lineup) && value.lineup.length === 11
+    && value.lineup.every((player, slot) => build(player, starters[slot]))
     && values(value.orders, 11, orders => orders === 0)
     && (!hockey || values(value.played, 11, played => played === false))
 }
@@ -92,7 +94,7 @@ function clubLineup(value: unknown, hockey: boolean): boolean {
 export function validFixtureStart(value: unknown, fixture: Fixture, rules: number, roster: readonly string[]): value is FixtureStart {
   if (!record(value) || value.version !== FIXTURE_START_V1
     || value.sport !== fixture.sport || !record(value.match) || !Array.isArray(value.starters)) return false
-  const { match } = value
+  const { match, starters } = value
   const sport = fixture.sport
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
@@ -112,6 +114,9 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       const slot = index % size
       const id = sport === 'football' ? `${team}-${team === 0 ? 'o' : 'd'}-${slot}` : `${team}-${slot}`
       if (!athlete(player, id, team, sport === 'basketball') || (sport !== 'basketball' && player.slot !== slot)) return false
+      const starter = starters[sport === 'hockey' && slot === 5 ? 10 : slot]
+      const expectedId = team === 0 && prospectSeason(starter) ? starter : undefined
+      if (player.clubId !== expectedId) return false
       switch (sport) {
         case 'basketball': return point(player.home) && number(player.speed, 0, 30) && number(player.strength, 0, 30)
           && number(player.passing, 0, 30) && number(player.shooting, 0, 30)
@@ -137,13 +142,14 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
       && (match.homeTactics === undefined || isHockeyTactics(match.homeTactics)) && match.lineChangePending === undefined
-      && clubLineup(match.club, true) && values(match.lines, 2, line => line === 0)
+      && clubLineup(match.club, starters, true) && values(match.lines, 2, line => line === 0)
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
     case 'football': return (rules === FOOTBALL_RULES || rules === PREVIOUS_FOOTBALL_RULES)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)
       && match.offense === 0 && match.down === 1 && number(match.yard, 1, 99)
+      && (match.homeScheme === undefined || isDefensiveScheme(match.homeScheme))
       && number(match.sticks, match.yard, 100) && (match.formation === undefined || isFormation(match.formation))
-      && clubLineup(match.club, false) && values(match.energy, 2, team => record(team)
+      && clubLineup(match.club, starters, false) && values(match.energy, 2, team => record(team)
         && values(team.o, 11, stamina => number(stamina)) && values(team.d, 11, stamina => number(stamina)))
   }
 }

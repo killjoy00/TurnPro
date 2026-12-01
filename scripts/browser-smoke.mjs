@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { createClub, schedule } from '../src/club.ts'
+import { availableProspects, createClub, schedule } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
+import * as football from '../src/football.ts'
 
 const capture = process.env.TURN_PRO_VISUAL_DIR
 if (capture) await mkdir(capture, { recursive: true })
@@ -216,10 +217,30 @@ try {
   assert.match(await page.locator('.past-seasons').innerText(), /Season 1 · Basketball & soccer/)
   await page.getByRole('combobox', { name: 'Basketball ability for Reed' }).selectOption('thread-pass')
   await page.getByRole('combobox', { name: 'Soccer ability for Reed' }).selectOption('second-wind')
+  const secondSeason = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
+  const [,, prospect] = availableProspects(secondSeason)
+  await page.getByRole('heading', { name: 'Season 2 prospect class' }).waitFor()
+  assert.equal(await page.locator('[data-recruit]').count(), 4)
+  const recruitCard = page.locator('.recruits > div').filter({ hasText: prospect.name })
+  assert.match(await recruitCard.innerText(), /Basketball potential.*Up to \+5 skill/)
+  if (capture) {
+    await recruitCard.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(capture, 'season-two-prospect-class.png') })
+  }
+  await page.getByRole('button', { name: `Sign ${prospect.name}` }).click()
+  assert.equal(await page.locator('[data-recruit]').count(), 0)
+  assert.match(await page.locator('.club-athlete-header').innerText(), /Season 2 prospect class/)
+  await page.getByRole('button', { name: 'Train Basketball' }).click()
+  assert.match(await page.locator('.sport-stats').innerText(), /Basketball · 3 XP.*High potential/s)
+  await page.locator('select[data-slot="1"]').selectOption(prospect.id)
   await page.getByRole('button', { name: 'Play fixture' }).click()
   assert.match(await page.locator('.practice-ability').innerText(), /Thread the pass/)
   assert.deepEqual(errors, [])
-
+  assert.ok((await page.locator('#lineup').innerText()).includes(prospect.name))
+  await page.locator('#commit').click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  assert.ok((await page.locator('#lineup').innerText()).includes(prospect.name))
   await page.getByRole('button', { name: 'Back to club' }).click()
   const qualifier = createClub('both')
   qualifier.results = schedule('both').map(() => [2, 0])
@@ -632,6 +653,37 @@ try {
   await goals.getByRole('button', { name: 'Commit snap' }).click()
   assert.match(await goals.locator('.timeline').first().innerText(), /line up in Bunch right/)
   assert.match(await goals.locator('.timeline').first().innerText(), /go route pulls coverage from the cross/)
+  let defensiveFixture = beginClubFixture(createClub('football'))
+  const startAtMidfield = defensiveFixture.pending.start
+  startAtMidfield.match = football.setFormation({ ...startAtMidfield.match, yard: 50, sticks: 60 }, 'power')
+  let defensiveSnap = openClubFixture(defensiveFixture).match
+  while (defensiveSnap.offense === 0 && defensiveSnap.turn < 6) {
+    const reply = [1, 2, 5].map(slot => ({ athlete: `1-d-${slot}`, kind: 'fill' }))
+    const result = football.resolveTurn(defensiveSnap, [[], reply])
+    defensiveFixture = saveClubTurn(defensiveFixture, [], result.match, defensiveSnap.formation ?? 'balanced', reply, result.events)
+    defensiveSnap = result.match
+  }
+  assert.equal(defensiveSnap.offense, 1)
+  await goals.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), defensiveFixture)
+  await goals.setViewportSize({ width: 390, height: 844 })
+  await goals.reload()
+  await goals.getByRole('button', { name: 'Continue saved fixture' }).click()
+  const scheme = goals.getByRole('combobox', { name: 'Defensive scheme', exact: true })
+  assert.equal(await formations.isVisible(), false)
+  await scheme.selectOption('two-high')
+  assert.match(await goals.locator('#football-defense-detail').innerText(), /Short throws and inside runs/)
+  assert.equal(await goals.evaluate(() => document.documentElement.scrollWidth), 390)
+  if (capture) {
+    await scheme.scrollIntoViewIfNeeded()
+    await goals.screenshot({ path: join(capture, 'phone-football-two-high.png') })
+  }
+  await goals.getByRole('button', { name: 'Commit snap' }).click()
+  const schemeLog = await goals.locator('.timeline').first().innerText()
+  assert.match(schemeLog, /defend in Two-high shell/)
+  await goals.reload()
+  await goals.getByRole('button', { name: 'Continue saved fixture' }).click()
+  assert.equal(await scheme.inputValue(), 'two-high')
+  assert.equal(await goals.locator('.timeline').first().innerText(), schemeLog)
   await goals.close()
 
   const mobile = await browser.newPage({

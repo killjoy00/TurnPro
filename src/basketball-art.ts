@@ -17,10 +17,10 @@ export function athleteDirection(from: Point, to: Point): number {
 }
 
 function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, phase: number) {
-  const key = [athlete.name, athlete.number, athlete.team, facing, pose, phase].join('/')
+  const key = [(athlete.clubId ?? athlete.name), athlete.number, athlete.team, facing, pose, phase].join('/')
   const saved = frames.get(key)
   if (saved) return saved
-  const identity = appearanceFor(athlete.name)
+  const identity = appearanceFor(athlete.name, athlete.clubId)
   const canvas = document.createElement('canvas')
   canvas.width = 120
   canvas.height = 170

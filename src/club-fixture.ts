@@ -96,8 +96,11 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
     history.push({ turn: match.turn, score: next.match.score, events: next.events })
     match = next.match
   }
-  if (pending.focus && creditFocus({ id: pending.focus.id }, history.flatMap(turn => turn.events)).athlete !== pending.focus.athlete) {
-    throw new Error('The match focus does not match the saved plays.')
+  if (pending.focus) {
+    const earned = creditFocus({ id: pending.focus.id }, history.flatMap(turn => turn.events))
+    if (earned.athlete !== pending.focus.athlete || earned.athleteId !== pending.focus.athleteId) {
+      throw new Error('The match focus does not match the saved plays.')
+    }
   }
   return { match, history, opponentPlans, opponent }
 }
@@ -128,7 +131,9 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
   const opponent = (match: football.Match, team: Team) => plan(match, team, start.style)
   return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, football.resolveTurn, (match, index) => {
     const formation = pending.formations?.[index]
-    return formation ? football.setFormation(match, formation) : match
+    const scheme = pending.footballSchemes?.[index]
+    const aligned = formation ? football.setFormation(match, formation) : match
+    return scheme && scheme !== aligned.homeScheme ? football.setDefensiveScheme(aligned, scheme) : aligned
   }) }
 }
 
@@ -167,8 +172,15 @@ export function saveClubTurn(
     if (!events) throw new Error('Resolved events are required to record a match focus.')
     next.pending.focus = creditFocus(pending.focus, events)
   }
-  if (fixture.sport === 'football' && (formation || pending.formations)) {
-    next.pending.formations = [...(pending.formations ?? pending.turns.map(() => null)), formation ?? null]
+  if (fixture.sport === 'football') {
+    if (formation || pending.formations) {
+      next.pending.formations = [...(pending.formations ?? pending.turns.map(() => null)), formation ?? null]
+    }
+    const scheme = (match as football.Match).homeScheme
+    if (scheme !== undefined && !football.isDefensiveScheme(scheme)) throw new Error('This turn has an invalid defensive scheme.')
+    if (scheme || pending.footballSchemes) {
+      next.pending.footballSchemes = [...(pending.footballSchemes ?? pending.turns.map(() => null)), scheme ?? null]
+    }
   }
   if (fixture.sport === 'soccer') {
     const tactics = (match as soccer.Match).homeTactics

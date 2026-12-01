@@ -1,6 +1,6 @@
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
-import { creditFocus, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
+import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
@@ -11,7 +11,7 @@ import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
-import { chooseMasteryBranch, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
+import { chooseMasteryBranch, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
@@ -365,6 +365,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     resolveTurn: football.resolveTurn,
     draw: drawFootball,
     baseAssignment: football.baseAssignment,
+    defensiveScheme: { options: football.DEFENSIVE_SCHEMES, current: football.currentDefensiveScheme, set: football.setDefensiveScheme },
     formation: { options: football.FORMATIONS, current: match => match.offense === 0 ? (match.formation ?? 'balanced') : undefined,
       set: football.setFormation },
     clockDetail: match => `Q${football.quarter(match)} · ${football.downLabel(match)}`,
@@ -516,15 +517,23 @@ function enterFixture(focus?: FocusId) {
     const milestones = next.roster.flatMap((athlete, index) => {
       const before = previous.roster[index]
       const startingSlot = starting?.starters.indexOf(athlete.id) ?? -1
-      if (starting && startingSlot !== -1 && earned && earned.athlete === fixtureAthleteName(starting, startingSlot)) {
+      if (starting && startingSlot !== -1 && earned && focusMatchesAthlete(earned, fixtureAthleteName(starting, startingSlot) ?? '', athlete.id)) {
         const { skill } = MATCH_FOCUSES[earned.id]
         const trained = athlete.technical[session.sport][skill] > before.technical[session.sport][skill]
         reward = `${earned.athlete} gained ${FOCUS_XP} XP${trained ? ` and +1 ${DRILLS[session.sport][skill].toLowerCase()}` : ''}.`
       }
+      const info = profile(athlete.id)
       const role = athlete.specialty
       const rank = specialtyRank(athlete.mastery[role])
-      if (rank === specialtyRank(before.mastery[role])) return []
-      return [`${profile(athlete.id).name} · ${role} · ${rank}${athlete.mastery[role] === MAX_MASTERY ? ' · Branch ready' : ''}`]
+      const progress = development(athlete, session.sport)
+      const milestones = []
+      if (rank !== specialtyRank(before.mastery[role])) {
+        milestones.push(`${info.name} · ${role} · ${rank}${athlete.mastery[role] === MAX_MASTERY ? ' · Branch ready' : ''}`)
+      }
+      if (info.potential === session.sport && progress > 3 && progress > development(before, session.sport)) {
+        milestones.push(`${info.name} reached +${progress} skill in ${session.sport}.`)
+      }
+      return milestones
     })
     if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
     return { milestones, focus: earned, reward }

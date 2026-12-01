@@ -1,3 +1,4 @@
+import { prospectSeason } from './prospects.ts'
 import type { Sport } from './league.ts'
 import type { AthleteSnapshot, Team, TurnEvent } from './match.ts'
 
@@ -23,8 +24,8 @@ export const MATCH_FOCUSES = {
 } as const
 
 export type FocusId = keyof typeof MATCH_FOCUSES
-export interface MatchFocus { id: FocusId; athlete?: string }
-export interface FocusAchievement { id: FocusId; team: Team; athlete: string }
+export interface MatchFocus { id: FocusId; athlete?: string; athleteId?: string }
+export interface FocusAchievement { id: FocusId; team: Team; athlete: string; athleteId?: string }
 
 export function isFocusForSport(value: unknown, sport: Sport): value is FocusId {
   return typeof value === 'string' && Object.hasOwn(MATCH_FOCUSES, value)
@@ -32,11 +33,16 @@ export function isFocusForSport(value: unknown, sport: Sport): value is FocusId 
 }
 
 export function focusAchievement(id: FocusId, athlete: AthleteSnapshot): FocusAchievement {
-  return { id, team: athlete.team, athlete: athlete.name }
+  return { id, team: athlete.team, athlete: athlete.name, ...(athlete.clubId ? { athleteId: athlete.clubId } : {}) }
 }
 
 export function creditFocus(focus: MatchFocus, events: readonly TurnEvent[]): MatchFocus {
   if (focus.athlete) return focus
-  const found = events.find(event => event.achievement?.id === focus.id && event.achievement.team === 0)
-  return found?.achievement ? { ...focus, athlete: found.achievement.athlete } : focus
+  const achievement = events.find(event => event.achievement?.id === focus.id && event.achievement.team === 0)?.achievement
+  if (!achievement) return focus
+  return { ...focus, athlete: achievement.athlete, ...(achievement.athleteId ? { athleteId: achievement.athleteId } : {}) }
+}
+
+export function focusMatchesAthlete(focus: MatchFocus | undefined, name: string, id: string): boolean {
+  return focus?.athlete === name && (prospectSeason(id) ? focus.athleteId === id : focus.athleteId === undefined)
 }

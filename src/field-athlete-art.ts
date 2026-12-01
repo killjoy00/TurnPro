@@ -26,7 +26,7 @@ export function drawFieldAthlete(
   canvas: HTMLCanvasElement, sport: FieldSport, athlete: AthleteSnapshot,
   facing: number, pose: AthletePose, phase = 0,
 ) {
-  const key = [sport, athlete.name, athlete.role, athlete.team, facing, pose, phase].join('/')
+  const key = [sport, (athlete.clubId ?? athlete.name), athlete.role, athlete.team, facing, pose, phase].join('/')
   let art = frames.get(key)
   if (!art) {
     art = makeFrame(sport, athlete, facing, pose, phase)
@@ -45,7 +45,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   art.width = 100
   art.height = 122
   const ctx = art.getContext('2d')!
-  const identity = appearanceFor(athlete.name)
+  const identity = appearanceFor(athlete.name, athlete.clubId)
   const skate = sport === 'hockey'
   const pads = sport === 'football'
   const keeper = athlete.role === 'GK'
