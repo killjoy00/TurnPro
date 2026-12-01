@@ -16,6 +16,7 @@ export interface BaseAssignment {
 }
 
 export interface AthleteBuild {
+  clubId?: string
   name: string
   stamina: number
   awareness: number
@@ -40,6 +41,7 @@ export interface Appearance {
 }
 
 export interface AthleteSnapshot {
+  clubId?: string
   id: string
   team: Team
   number: string

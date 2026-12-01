@@ -80,7 +80,7 @@ test('a version 10 fixture retains its starting roster and every committed order
     }
   }
   const migrated = reload(old)
-  assert.equal(migrated.version, 14)
+  assert.equal(migrated.version, 15)
   assert.equal(clubAthlete(migrated, 'okafor').mastery.Enforcer, 0)
   assert.equal(clubAthlete(migrated, 'okafor').technical.football.contact, 0)
   assert.deepEqual(migrated.pending, old.pending)

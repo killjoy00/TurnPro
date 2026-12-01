@@ -1,3 +1,4 @@
+import { prospectSeason } from './prospects.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
@@ -126,7 +127,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const data = profile(entry.id)
       return `<button class="roster-entry" data-athlete="${entry.id}" aria-pressed="${entry.id === athlete}">
         <b>${data.name}</b><span>${entry.specialty}${data.keeper ? ' · GK' : ''}</span>
-        <small>${entry.fatigue}% fatigue</small></button>`
+        <small>${entry.fatigue}% fatigue${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''}</small></button>`
     }).join('')
     const current = club.lineups[lineupSport]
     const keeper = keeperSlot(lineupSport)
@@ -141,7 +142,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const skill = baseSkill(data, lineupSport) + development(entry, lineupSport)
         const role = roleName(lineupSport, slot)
         const fit = roleProgress(lineupSport, role, entry.roleStarts[lineupSport][role] ?? 0)
-        return `<option value="${entry.id}" ${entry.id === id ? 'selected' : ''}>${data.name} · Skill ${skill}${fit.level ? ` · +${fit.level} ${fit.rating}` : ''} · ${ATHLETIC_TRAITS[data.naturalTrait].name} · ${entry.fatigue}% fatigue</option>`
+        return `<option value="${entry.id}" ${entry.id === id ? 'selected' : ''}>${data.name}${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''} · Skill ${skill}${fit.level ? ` · +${fit.level} ${fit.rating}` : ''} · ${ATHLETIC_TRAITS[data.naturalTrait].name} · ${entry.fatigue}% fatigue</option>`
       }).join('')
       return `<label class="lineup-choice"><span>${label}</span><select data-slot="${slot}" aria-label="${label} starter, slot ${slot + 1}" ${editable ? '' : 'disabled'}>${choices}</select></label>`
     }).join('')
@@ -203,6 +204,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${SITUATIONAL_DRILLS.map(skill => stat[skill]
           ? `<small>${DRILLS[sport][skill]} rank ${stat[skill]} · ${DRILL_DETAILS[skill][sport]}</small>` : '').join('')}
         ${roles}
+        ${info.potential === sport ? '<small>High potential · +4 skill at 12 XP · +5 at 15 XP</small>' : ''}
         <label class="lineup-choice">Passive <select data-ability="${sport}" aria-label="${SPORT[sport]} ability for ${info.name}" ${editable ? '' : 'disabled'}>
           <option value="">No ability equipped</option>${options}
         </select></label>
@@ -211,9 +213,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }).join('')
     const prospects = availableProspects(club)
     const sign = prospects.length && editable
-      ? `<section class="club-panel"><h3>Recruit one athlete this season</h3><div class="recruits">${prospects.map(entry =>
+      ? `<section class="club-panel"><h3>${club.season > 1 ? `Season ${club.season} prospect class` : 'Recruit one athlete this season'}</h3>
+        ${club.season > 1 ? '<p class="muted">Sign one athlete. Compare current ratings with long-term potential.</p>' : ''}<div class="recruits">${prospects.map(entry =>
         `<div><b>${entry.name}</b><p>${entry.specialty} · ${ATHLETIC_TRAITS[entry.naturalTrait].name} · Awareness ${entry.awareness}${entry.keeper ? ' · Goalkeeper' : ''}</p>
-        <p>${allowedSports.map(sport => `${SPORT[sport]} ${baseSkill(entry, sport)}`).join(' · ')}</p>
+        <p>${(club.season > 1 ? SPORTS : allowedSports).map(sport => `${SPORT[sport]} ${baseSkill(entry, sport)}`).join(' · ')}</p>
+        ${entry.potential ? `<p class="scout-potential"><b>${SPORT[entry.potential]} potential</b> · Up to +5 skill through sport XP.</p>`
+          : club.season > 1 ? '<p>Ready now · Standard development</p>' : ''}
         <button data-recruit="${entry.id}">Sign ${entry.name}</button></div>`).join('')}</div></section>` : ''
     const headline = fixture
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
@@ -330,11 +335,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${allowedSports.map(sport => `<button data-lineup="${sport}" aria-pressed="${lineupSport === sport}">${SPORT[sport]}</button>`).join('')}
       </div>
       ${lineupSport === 'football' ? '<p class="muted league-rule">Each athlete plays both listed positions and shares one stamina pool.</p>'
-        : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until your goalie calls a line change.</p>' : ''}
+        : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until you call a line change.</p>' : ''}
       <div class="lineup-options">${lineup}</div></section>
       <section class="club-panel"><h3>Roster</h3><div class="roster-list">${roster}</div></section>
       <section class="club-panel"><div class="club-athlete-header">
         <canvas class="club-athlete-portrait" aria-hidden="true"></canvas><div><h3>${info.name}</h3>
+        ${prospectSeason(info.id) ? `<p class="muted">Season ${prospectSeason(info.id)} prospect class</p>` : ''}
         <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
         </div></div>
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
@@ -374,7 +380,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
       </tr></thead><tbody>${rivalRows}</tbody></table></div></details>${past ? `<details class="club-panel past-seasons"><summary>Past seasons</summary><ol>${past}</ol></details>` : ''}
     ${saveControls(true)}`
-    drawAthletePortrait(container.querySelector<HTMLCanvasElement>('.club-athlete-portrait')!, info.name)
+    drawAthletePortrait(container.querySelector<HTMLCanvasElement>('.club-athlete-portrait')!, info.name, false,
+      prospectSeason(info.id) ? info.id : undefined)
     container.querySelector('.club-status')!.textContent = message
   }
 

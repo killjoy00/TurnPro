@@ -14,7 +14,7 @@ import type { LoggedTurn } from './club-fixture.ts'
 import { trackMatch } from './playtest.ts'
 import { playResolution } from './match-playback.ts'
 import { playMatchSound, unlockMatchSound } from './match-sound.ts'
-import type { Formation } from './football.ts'
+import type { DefensiveScheme, Formation } from './football.ts'
 import { athleteDirection, drawBasketballAthlete, type AthletePose } from './basketball-art.ts'
 import { drawFieldAthlete } from './field-athlete-art.ts'
 import { FULL_COURT } from './basketball.ts'
@@ -61,6 +61,11 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
     defense: Record<string, { name: string; detail: string }>
     current(match: S): { attack: string; defense: string }
     set(match: S, tactics: unknown): S
+  }
+  defensiveScheme?: {
+    options: Record<DefensiveScheme, { name: string; detail: string }>
+    current(match: S): DefensiveScheme | undefined
+    set(match: S, scheme: unknown): S
   }
   formation?: {
     options: Record<Formation, { name: string; detail: string }>
@@ -144,6 +149,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const formationPanel = element('formation-panel')
   const formationSelect = element<HTMLSelectElement>('formation-select')
   const formationDetail = element('formation-detail')
+  const defensiveSchemePanel = element('football-defense-panel')
+  const defensiveSchemeSelect = element<HTMLSelectElement>('football-defense')
+  const defensiveSchemeDetail = element('football-defense-detail')
+  const defensiveScheme = sport.defensiveScheme
+  defensiveSchemePanel.hidden = true
   const benchPanel = element<HTMLDetailsElement>('bench-panel')
   const benchLines = element('bench-lines')
   const benchCall = element<HTMLButtonElement>('bench-call')
@@ -209,7 +219,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -270,6 +280,15 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       match = picker.set(match, formationSelect.value as Formation)
       plan = plan.filter(order => sport.legalCommands(match, order.athlete).some(command =>
         command.kind === order.kind && command.target === order.target))
+      preview = undefined
+      render()
+    }, { signal })
+  }
+  if (defensiveScheme) {
+    defensiveSchemeSelect.replaceChildren(...Object.entries(defensiveScheme.options).map(([id, option]) => new Option(option.name, id)))
+    defensiveSchemeSelect.addEventListener('change', () => {
+      if (!defensiveScheme.current(match) || match.turn > endTurn() || steps.length || playback) return
+      match = defensiveScheme.set(match, defensiveSchemeSelect.value)
       preview = undefined
       render()
     }, { signal })
@@ -746,6 +765,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         formationDetail.textContent = sport.formation.options[activeFormation].detail
       }
     }
+    if (defensiveScheme) {
+      const scheme = defensiveScheme.current(match)
+      defensiveSchemePanel.hidden = !scheme || match.turn > endTurn() || Boolean(steps.length)
+      if (scheme) {
+        defensiveSchemeSelect.value = scheme
+        defensiveSchemeDetail.textContent = defensiveScheme.options[scheme].detail
+      }
+    }
     if (tacticsPicker) {
       tacticsPanel.hidden = Boolean(steps.length) || match.turn > endTurn()
       const tactics = tacticsPicker.current(match)
@@ -822,7 +849,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)} STA</small>
         </button></li>`
       }).join('')}</ul>`
-    drawAthletePortrait(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete.name, athlete.team === 1)
+    drawAthletePortrait(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete.name, athlete.team === 1, athlete.clubId)
     checklist.hidden = !steps.length && !coached
     const nextStep = steps.find(step => !stepReady(step))
     checklist.innerHTML = coached

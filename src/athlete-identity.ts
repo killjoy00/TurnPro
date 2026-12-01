@@ -37,17 +37,18 @@ function createAppearance([skin, color, hair, stature, build, headband = false]:
   return { complexion, shade, hair, hairColor: hairColors[color], stature, build, headband }
 }
 
-export function appearanceFor(name: string) {
-  const existing = profiles.get(name)
+export function appearanceFor(name: string, clubId?: string) {
+  const key = clubId ? `club/${clubId}` : name
+  const existing = profiles.get(key)
   if (existing) return existing
   // Legacy fixtures already store names. A shared fallback gives every generated rival a stable profile.
-  const seed = [...name].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261)
-  const design = Object.hasOwn(designs, name) ? designs[name] : [
+  const seed = [...key].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261)
+  const design = !clubId && Object.hasOwn(designs, name) ? designs[name] : [
     seed % complexions.length, (seed >>> 5) % hairColors.length, hairShapes[(seed >>> 9) % hairShapes.length],
     .93 + ((seed >>> 14) % 14) / 100, .9 + ((seed >>> 19) % 21) / 100, (seed & 7) === 0,
   ] as const
   const profile = createAppearance(design)
-  profiles.set(name, profile)
+  profiles.set(key, profile)
   return profile
 }
 
@@ -97,11 +98,11 @@ export function drawAthleteHead(ctx: CanvasRenderingContext2D, center: Point, lo
   }
 }
 
-export function drawAthletePortrait(canvas: HTMLCanvasElement, name: string, away = false) {
+export function drawAthletePortrait(canvas: HTMLCanvasElement, name: string, away = false, clubId?: string) {
   canvas.width = 96
   canvas.height = 96
   const ctx = canvas.getContext('2d')!
-  const identity = appearanceFor(name)
+  const identity = appearanceFor(name, clubId)
   ctx.scale(2.32, 2.32)
   ctx.fillStyle = away ? '#593752' : '#233d61'
   ctx.fillRect(0, 0, 42, 42)
