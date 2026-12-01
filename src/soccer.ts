@@ -188,7 +188,7 @@ export function currentTactics(match: Match): SoccerTactics {
   return match.homeTactics ?? { attack: 'balanced', defense: match.shapes[0] }
 }
 
-export function setTactics(match: Match, tactics: SoccerTactics): Match {
+export function setTactics(match: Match, tactics: unknown): Match {
   if (finished(match) || !isSoccerTactics(tactics)) throw new Error('Choose valid team tactics during a soccer match.')
   return { ...match, homeTactics: { ...tactics } }
 }

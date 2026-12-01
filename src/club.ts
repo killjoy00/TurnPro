@@ -5,6 +5,7 @@ import { clamp } from './math.ts'
 import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
 import type { Appearance, AthleteBuild, PlanCommand, Technique } from './match.ts'
 import { isSoccerTactics, PREVIOUS_RULES_VERSION as ORIGINAL_SOCCER_RULES, type SoccerTactics } from './soccer.ts'
+import { isHockeyTactics, type HockeyTactics } from './hockey.ts'
 import { isFormation, type Formation } from './football.ts'
 import {
   canChooseBranch, emptyProgression, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
@@ -152,7 +153,7 @@ export interface ClubAthlete {
 }
 
 export interface Club extends SeasonRecord {
-  version: 13
+  version: 14
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -165,6 +166,7 @@ export interface Club extends SeasonRecord {
     turns: PlanCommand[][]
     formations?: (Formation | null)[]
     soccerTactics?: (SoccerTactics | null)[]
+    hockeyTactics?: (HockeyTactics | null)[]
     opponentPlans?: (PlanCommand[] | null)[]
     athletics?: Athletics[]
     start?: FixtureStart
@@ -192,7 +194,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 13, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: 14, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -741,9 +743,10 @@ function migrateTactician(data: Record<string, unknown>): Record<string, unknown
 }
 
 function migrateClub(data: Record<string, unknown>): unknown {
-  if (data.version === 13) return data
+  if (data.version === 14) return data
+  if (data.version === 13) return { ...data, version: 14 }
   const previous = migrateTactician(data)
-  return previous.version === 12 ? { ...previous, version: 13 } : previous
+  return previous.version === 12 ? { ...previous, version: 14 } : previous
 }
 
 function validCampEntry(input: unknown, ids: readonly string[], sports: readonly Sport[]): input is CampEntry {
@@ -768,11 +771,11 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 128_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 13 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== 14 || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')
@@ -850,6 +853,9 @@ export function readClub(raw: string): Club {
       || (club.pending.soccerTactics !== undefined && (upcoming.sport !== 'soccer' || !starting
         || !Array.isArray(club.pending.soccerTactics) || club.pending.soccerTactics.length !== club.pending.turns.length
         || club.pending.soccerTactics.some(tactics => tactics !== null && !isSoccerTactics(tactics))))
+      || (club.pending.hockeyTactics !== undefined && (upcoming.sport !== 'hockey' || !starting
+        || !Array.isArray(club.pending.hockeyTactics) || club.pending.hockeyTactics.length !== club.pending.turns.length
+        || club.pending.hockeyTactics.some(tactics => tactics !== null && !isHockeyTactics(tactics))))
       || (club.pending.opponentPlans !== undefined && (!Array.isArray(club.pending.opponentPlans)
         || club.pending.opponentPlans.length !== club.pending.turns.length
         || club.pending.opponentPlans.some(plan => plan !== null && !validPlan(plan))))

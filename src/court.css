@@ -973,11 +973,11 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px;
 }
 .tactical-broadcast .formation-panel p { margin: 0; }
-.tactical-broadcast .soccer-tactics:not([hidden]) { display: grid; }
-#soccer-tactics-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
-#soccer-tactics-controls .soccer-tactic-choice { display: grid; gap: 2px; }
-#soccer-tactics-controls select { min-height: 34px; }
-#soccer-tactics-controls .assignment-toggle { margin: 0; min-height: 34px; }
+.tactical-broadcast .team-tactics:not([hidden]) { display: grid; }
+#team-tactics-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+#team-tactics-controls .team-tactic-choice { display: grid; gap: 2px; }
+#team-tactics-controls select { min-height: 34px; }
+#team-tactics-controls .assignment-toggle { margin: 0; min-height: 34px; }
 .tactical-broadcast:not(.basketball) .orders .order-slot { min-width: 0; }
 .tactical-broadcast:not(.basketball) .orders .order-slot > span { overflow-wrap: anywhere; }
 .tactical-broadcast .court-signal[data-cue="goal"] { border-color: var(--field-accent); }
@@ -1108,6 +1108,15 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 #team-order[aria-pressed="true"] { border-color: #9fddfa; color: #d6f2ff; background: #243f61; }
 
 .broadcast-playing #team-order { visibility: hidden; }
+.bench-panel:not([hidden]) { padding: 5px 8px; background: #142038; color: #dbeaf7; font-size: .76rem; }
+.bench-panel summary { width: fit-content; cursor: pointer; font-weight: 700; }
+.bench-panel p { margin: 5px 0; }
+.bench-panel button[aria-pressed="true"] { border-color: #9fddfa; background: #243f61; }
+.bench-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bench-lines h3 { font-size: .76rem; margin: 6px 0 2px; }
+.bench-lines ul { margin: 0; padding: 0; list-style: none; }
+.bench-lines li { display: flex; justify-content: space-between; gap: 5px; }
+.bench-lines strong { color: #bfeaf6; white-space: nowrap; }
 
 .tactical-broadcast .court-choice.field-receiver {
   transform: translate(30%, -108%);

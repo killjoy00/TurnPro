@@ -87,7 +87,7 @@ test('older career saves get empty Speedster mastery and Footwork without changi
       }
     }
     const after = reload(v9)
-    assert.equal(after.version, 13)
+    assert.equal(after.version, 14)
     assert.equal(clubAthlete(after, 'vale').mastery.Speedster, 0)
     assert.equal(clubAthlete(after, 'vale').technical[sport].footwork, 0)
     assert.deepEqual(after.pending, v9.pending)

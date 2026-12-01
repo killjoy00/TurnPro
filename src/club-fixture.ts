@@ -119,7 +119,10 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
   if (start.sport === 'hockey') {
     const plan = start.opponentPolicy === OPPONENT_POLICY_V4 ? hockeyAI : hockeyV1
     const opponent = (match: hockey.Match, team: Team) => plan(match, team, start.style)
-    return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, hockey.resolveTurn) }
+    return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, hockey.resolveTurn, (match, index) => {
+      const tactics = pending.hockeyTactics?.[index]
+      return tactics ? hockey.setTactics(match, tactics) : match
+    }) }
   }
   const plan = start.opponentPolicy === OPPONENT_POLICY_V4 ? footballAI : footballV1
   const opponent = (match: football.Match, team: Team) => plan(match, team, start.style)
@@ -172,6 +175,13 @@ export function saveClubTurn(
     if (tactics !== undefined && !soccer.isSoccerTactics(tactics)) throw new Error('This turn has invalid soccer tactics.')
     if (tactics || pending.soccerTactics) {
       next.pending.soccerTactics = [...(pending.soccerTactics ?? pending.turns.map(() => null)), tactics ? { ...tactics } : null]
+    }
+  }
+  if (fixture.sport === 'hockey') {
+    const tactics = (match as hockey.Match).homeTactics
+    if (tactics !== undefined && !hockey.isHockeyTactics(tactics)) throw new Error('This turn has invalid hockey tactics.')
+    if (tactics || pending.hockeyTactics) {
+      next.pending.hockeyTactics = [...(pending.hockeyTactics ?? pending.turns.map(() => null)), tactics ? { ...tactics } : null]
     }
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next

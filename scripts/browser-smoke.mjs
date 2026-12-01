@@ -6,6 +6,7 @@ import { chromium } from 'playwright'
 import { createClub, schedule } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import * as soccer from '../src/soccer.ts'
+import * as hockey from '../src/hockey.ts'
 
 const capture = process.env.TURN_PRO_VISUAL_DIR
 if (capture) await mkdir(capture, { recursive: true })
@@ -552,6 +553,35 @@ try {
   assert.equal(await attackShape.inputValue(), 'wide')
   assert.equal(await defenseShape.inputValue(), 'compact')
   assert.equal(await tacticsPage.locator('.timeline').first().innerText(), shapeLog)
+  const hockeyClub = beginClubFixture(createClub('hockey'))
+  const initialHockey = openClubFixture(hockeyClub)
+  await tacticsPage.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), hockeyClub)
+  await tacticsPage.reload()
+  await tacticsPage.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  await attackShape.selectOption('stretch')
+  await defenseShape.selectOption('slot')
+  const bench = tacticsPage.getByText('Hockey bench', { exact: true })
+  await bench.tap()
+  assert.equal(await tacticsPage.locator('#bench-lines li').count(), 10)
+  assert.match(await tacticsPage.locator('#bench-lines').innerText(), /Line 1 · On ice.*Line 2 · Bench/s)
+  for (const player of hockey.lineupLines(initialHockey.match).flatMap(line => line.skaters)) {
+    assert.ok((await tacticsPage.locator('#bench-lines').innerText()).includes(player.name))
+  }
+  await tacticsPage.getByRole('button', { name: 'Schedule line change', exact: true }).tap()
+  assert.match(await tacticsPage.locator('#budget').innerText(), /1 \/ 3/)
+  assert.equal(await tacticsPage.evaluate(() => document.documentElement.scrollWidth), 390)
+  if (capture) await tacticsPage.screenshot({ path: join(capture, 'phone-hockey-bench.png') })
+  await tacticsPage.locator('#commit').tap()
+  assert.match(await tacticsPage.locator('.timeline').first().innerText(), /Stretch the rink with the puck and Protect the slot/)
+  const savedHockey = await tacticsPage.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
+  assert.deepEqual(savedHockey.pending.opponentPlans[0], initialHockey.opponent(initialHockey.match, 1))
+  await tacticsPage.reload()
+  await tacticsPage.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  assert.equal(await attackShape.inputValue(), 'stretch')
+  await bench.tap()
+  await tacticsPage.getByRole('button', { name: 'Cancel scheduled change', exact: true }).tap()
+  await tacticsPage.locator('#commit').tap()
+  assert.match(await tacticsPage.locator('.timeline').first().innerText(), /cancel their scheduled line change/)
   await tacticsPage.close()
 
   const goals = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
@@ -580,6 +610,28 @@ try {
   await goals.getByRole('button', { name: 'Back to club' }).click()
   await goals.locator('[data-drills="football"]').click()
   assert.match(await goals.locator('.technical-options').last().innerText(), /Passing 1\/2/)
+  await goals.getByRole('button', { name: 'Quick match' }).click()
+  await goals.getByRole('combobox', { name: 'Sport', exact: true }).selectOption('football')
+  const formations = goals.getByRole('combobox', { name: 'Offensive formation' })
+  await formations.selectOption('bunch')
+  await goals.getByRole('button', { name: 'Pass plays', exact: true }).click()
+  const shallow = goals.locator('#actions [data-kind="cross-pass"][data-target="0-o-8"]')
+  await shallow.click()
+  assert.match(await goals.locator('#orders').innerText(), /Shallow pass to Okafor/)
+  await formations.selectOption('balanced')
+  assert.match(await goals.locator('#budget').innerText(), /0 \/ 3/)
+  await formations.selectOption('bunch')
+  await goals.getByRole('button', { name: 'Pass plays', exact: true }).click()
+  await shallow.click()
+  await goals.locator('#lineup [data-athlete="0-o-8"]').click()
+  await goals.locator('#actions [data-kind="shallow-cross"]').click()
+  await goals.locator('#lineup [data-athlete="0-o-9"]').click()
+  await goals.locator('#actions [data-kind="go"]').click()
+  assert.match(await goals.locator('#budget').innerText(), /3 \/ 3/)
+  if (capture) await goals.screenshot({ path: join(capture, 'football-bunch-right.png') })
+  await goals.getByRole('button', { name: 'Commit snap' }).click()
+  assert.match(await goals.locator('.timeline').first().innerText(), /line up in Bunch right/)
+  assert.match(await goals.locator('.timeline').first().innerText(), /go route pulls coverage from the cross/)
   await goals.close()
 
   const mobile = await browser.newPage({
