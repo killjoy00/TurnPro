@@ -199,6 +199,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     const player = soccer.athleteById(match, command.athlete)
     return { x: soccer.offsideBoundary(match, player), label: 'OFFSIDE LINE' }
   },
+  soccerTactics: { attack: soccer.ATTACK_SHAPES, defense: soccer.DEFENSE_SHAPES, current: soccer.currentTactics, set: soccer.setTactics },
   attackDirection: soccer.direction,
   opponent: soccerAI,
   resolveTurn: soccer.resolveTurn,

@@ -80,17 +80,16 @@ export function beginClubFixture(club: Club, focus?: FocusId): Club {
 function replay<S extends VersionedMatch, C extends PlanCommand>(
   pending: NonNullable<Club['pending']>, initial: S, opponent: (match: S, team: Team) => C[],
   resolve: (match: S, plans: Plans<C>) => { match: S; events: TurnEvent[] },
-  setFormation?: (match: S, formation: football.Formation) => S,
+  prepareTurn?: (match: S, index: number) => S,
 ) {
   if (pending.rules !== initial.rulesVersion) throw new Error('This fixture uses a different rules version.')
   let match = structuredClone(initial)
   const history: LoggedTurn[] = []
   const opponentPlans: C[][] = []
   for (const [index, orders] of pending.turns.entries()) {
-    const formation = pending.formations?.[index]
-    if (formation && setFormation) match = setFormation(match, formation)
     const stored = pending.opponentPlans?.[index] as C[] | null | undefined
     if (stored == null && pending.start) throw new Error('A committed opponent plan is missing.')
+    match = prepareTurn?.(match, index) ?? match
     const reply = stored ?? opponent(match, 1)
     opponentPlans.push(reply.map(order => ({ ...order })))
     const next = resolve(match, [orders as C[], reply])
@@ -112,7 +111,10 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
   }
   if (start.sport === 'soccer') {
     const opponent = start.opponentPolicy === OPPONENT_POLICY_V1 ? soccerV1 : start.opponentPolicy === OPPONENT_POLICY_V2 ? soccerV2 : soccerAI
-    return { sport: start.sport, ...replay(pending, start.match, opponent, soccer.resolveTurn) }
+    return { sport: start.sport, ...replay(pending, start.match, opponent, soccer.resolveTurn, (match, index) => {
+      const tactics = pending.soccerTactics?.[index]
+      return tactics ? soccer.setTactics(match, tactics) : match
+    }) }
   }
   if (start.sport === 'hockey') {
     const plan = start.opponentPolicy === OPPONENT_POLICY_V4 ? hockeyAI : hockeyV1
@@ -121,7 +123,10 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
   }
   const plan = start.opponentPolicy === OPPONENT_POLICY_V4 ? footballAI : footballV1
   const opponent = (match: football.Match, team: Team) => plan(match, team, start.style)
-  return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, football.resolveTurn, football.setFormation) }
+  return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, football.resolveTurn, (match, index) => {
+    const formation = pending.formations?.[index]
+    return formation ? football.setFormation(match, formation) : match
+  }) }
 }
 
 export function upgradeClubFixture(club: Club): Club {
@@ -161,6 +166,13 @@ export function saveClubTurn(
   }
   if (fixture.sport === 'football' && (formation || pending.formations)) {
     next.pending.formations = [...(pending.formations ?? pending.turns.map(() => null)), formation ?? null]
+  }
+  if (fixture.sport === 'soccer') {
+    const tactics = (match as soccer.Match).homeTactics
+    if (tactics !== undefined && !soccer.isSoccerTactics(tactics)) throw new Error('This turn has invalid soccer tactics.')
+    if (tactics || pending.soccerTactics) {
+      next.pending.soccerTactics = [...(pending.soccerTactics ?? pending.turns.map(() => null)), tactics ? { ...tactics } : null]
+    }
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
   if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match))
