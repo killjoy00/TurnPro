@@ -115,3 +115,21 @@ test('a club can build the move from kickoff and restore every committed turn un
   }
   assert.ok(delivered)
 })
+
+test('solo teams build a cutback from a normal kickoff with both managers choosing their own orders', () => {
+  let match = soccer.createMatch(28, 0, 3, 'press')
+  let joined = false
+  let cutbackReached = false
+  while (!soccer.finished(match)) {
+    const plans = [planTurn(match, 0), planTurn(match, 1)]
+    if (plans.flat().some(order => order.kind === 'overlap' && !order.target)) joined = true
+    const turn = soccer.resolveTurn(match, plans)
+    if (turn.events.some(event => /finds .* with a cutback/.test(event.text))) {
+      assert.ok(joined)
+      cutbackReached = true
+      break
+    }
+    match = turn.match
+  }
+  assert.ok(cutbackReached)
+})
