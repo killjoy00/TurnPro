@@ -67,13 +67,24 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V4, style: fixture.football }
 }
 
-export function beginClubFixture(club: Club, focus?: FocusId): Club {
+export interface BasketballBenchChoice { slot: number; reserve: string }
+
+export function beginClubFixture(club: Club, focus?: FocusId, bench?: BasketballBenchChoice): Club {
   const fixture = nextFixture(club)
   if (!fixture) throw new Error('This season is complete.')
   if (focus !== undefined && !isFocusForSport(focus, fixture.sport)) throw new Error('Choose a focus for this sport.')
   const rules = RULES[fixture.sport]
   const started = startFixture(club, rules)
   const start = captureStart(started, fixture, rules, false)
+  if (bench) {
+    if (start.sport !== 'basketball' || !Number.isInteger(bench.slot) || bench.slot < 0 || bench.slot >= 5
+      || start.starters.includes(bench.reserve) || (club.priority && club.priority.fixture > club.results.length
+        && club.priority.athlete === bench.reserve)) throw new Error('Choose an available sixth player and a position.')
+    const build = (id: string) => ratings(clubAthlete(club, id), 'basketball', bench.slot)
+    start.match.rotation = { slot: bench.slot, players: [build(start.starters[bench.slot]), build(bench.reserve)],
+      active: 0, turns: [0, 0], orders: [0, 0] }
+    start.starters.push(bench.reserve)
+  }
   return { ...started, pending: { rules, turns: [], start, opponentPlans: [], ...(focus ? { focus: { id: focus } } : {}) } }
 }
 
@@ -197,6 +208,18 @@ export function saveClubTurn(
     }
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
+  if (fixture.sport === 'basketball' && (match as basketball.Match).rotation) {
+    const game = match as basketball.Match
+    const rotation = game.rotation!
+    const played = game.athletes.filter(player => player.team === 0).flatMap((player, slot) => {
+      if (slot !== rotation.slot) return [{ slot, stamina: player.stamina,
+        orders: next.pending.turns.filter(plan => plan.some(order => order.athlete === player.id)).length }]
+      return rotation.players.flatMap((build, i) => rotation.turns[i] ? [{
+        slot: i === 0 ? slot : 5, stamina: build.stamina, orders: rotation.orders[i],
+      }] : [])
+    })
+    return settleFixture(next, game.score, game.athletes, played)
+  }
   if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match))
   if (fixture.sport === 'football') return settleFixture(next, match.score, match.athletes, football.clubAppearances(match as football.Match))
   return settleFixture(next, match.score, match.athletes)

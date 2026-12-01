@@ -1,3 +1,4 @@
+import type { BasketballBenchChoice } from './club-fixture.ts'
 import { prospectSeason } from './prospects.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -22,7 +23,7 @@ import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueT
 export interface ClubView {
   getClub(): Club | null
   update(club: Club): void
-  start(focus?: FocusId): void
+  start(focus?: FocusId, bench?: BasketballBenchChoice): void
   recruit(id: string): void
   train(id: string, focus: TrainingFocus): void
   chooseBranch(id: string, branch: Technique): void
@@ -69,6 +70,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let athlete = 'reed'
   let message = ''
   let choosingSeason = false
+  let benchChoice: BasketballBenchChoice | undefined
   let chosenFocus: FocusId | '' | undefined
   let lastDrillSport: Sport | undefined
 
@@ -127,6 +129,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const canTrain = editable && campLeft > 0
     const campTraining = (focus: TrainingFocus) => canTrain && canBookCamp(club, { kind: 'training', athlete, focus })
     const rotation = fixture && fixtureLineup(club, fixture)
+    const benchOptions = fixture?.sport === 'basketball' && rotation && editable ? club.roster.filter(entry =>
+      !rotation.starters.includes(entry.id) && !(club.priority && club.priority.fixture > club.results.length && entry.id === club.priority.athlete)) : []
     const priority = club.priority
     const later = games.flatMap((game, index) => fixture && game.week === fixture.week && index > club.results.length
       ? [{ game, index }] : [])
@@ -344,6 +348,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${startingStamina.length ? `<p class="muted club-readiness">Next lineup · Avg stamina ${averageStamina} · ${tired} of ${startingStamina.length} below 65</p>` : ''}
       ${scoutedSignature ? `<p class="muted"><b>Rival signature · ${SIGNATURES[scoutedSignature].label}</b>
         <br>${SIGNATURES[scoutedSignature].detail}</p>` : ''}
+      ${benchOptions.length && rotation ? `<details class="basketball-rotation" ${benchChoice ? 'open' : ''}><summary>Set a bench rotation</summary>
+        <p>Choose a sixth player. At an inbound, spend one order to switch these two athletes.</p>
+        <label>Sixth player <select id="sixth-player"><option value="">Starting five only</option>${benchOptions.map(entry =>
+          `<option value="${entry.id}" ${benchChoice?.reserve === entry.id ? 'selected' : ''}>${profile(entry.id).name} · ${100 - entry.fatigue} STA</option>`).join('')}</select></label>
+        <label>Shares the floor spot with <select id="rotation-slot">${rotation.starters.map((id, i) =>
+          `<option value="${i}" ${benchChoice?.slot === i ? 'selected' : ''}>${ROLES.basketball[i]} · ${profile(id).name}</option>`).join('')}</select></label></details>` : ''}
       ${focusPicker}
       <div class="club-actions">${fixture ? `<button class="primary" data-action="play">${club.pending ? 'Resume fixture' : 'Play fixture'}</button>`
         : '<button data-action="new">Start another season</button>'}</div>
@@ -427,7 +437,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const data = button.dataset
     if (data.action === 'play') {
       const focus = container.querySelector<HTMLSelectElement>('#fixture-focus')?.value
-      controller.start(focus ? focus as FocusId : undefined)
+      const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')?.value
+      const slot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')?.value)
+      controller.start(focus ? focus as FocusId : undefined, reserve ? { reserve, slot } : undefined)
       return
     }
     message = ''
@@ -506,6 +518,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
     if (input.closest('[data-priority]')) return
+    if (input.closest('.basketball-rotation')) {
+      const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')!.value
+      const slot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')!.value)
+      benchChoice = { reserve, slot }
+      return
+    }
     message = ''
     try {
       if (input instanceof HTMLInputElement && input.files?.[0]) {
@@ -515,6 +533,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         athlete = 'reed'
         lineupSport = startingTab(controller.getClub())
         choosingSeason = false
+        benchChoice = undefined
         message = 'Club save loaded.'
       } else if (input.id === 'fixture-focus') {
         chosenFocus = input.value as FocusId | ''

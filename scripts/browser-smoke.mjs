@@ -725,6 +725,7 @@ try {
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 320)
   for (const [sport, drill, outcome] of [
     ['basketball', 'Practice the pick-and-roll', /catches on the roll and shoots/],
+    ['basketball', 'Practice the pick-and-pop', /catches on the pop and shoots from three/],
     ['soccer', 'Practice switching play', /switch of play/],
     ['hockey', 'Practice a bank breakout', /banks the puck along the boards/],
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
