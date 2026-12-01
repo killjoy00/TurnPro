@@ -73,6 +73,12 @@
           <p id="lineup-detail" class="lineup-detail"></p>
           <button id="team-order" class="top-action" type="button" aria-pressed="false" hidden></button>
         </div>
+        <details id="bench-panel" class="bench-panel" hidden>
+          <summary>Hockey bench</summary>
+          <div id="bench-lines" class="bench-lines"></div>
+          <p id="bench-status" aria-live="polite"></p>
+          <button id="bench-call" class="top-action" type="button" aria-pressed="false" aria-describedby="bench-status"></button>
+        </details>
         <div id="lineup" class="lineup" aria-label="Comets lineup"></div>
       </section>
       <aside aria-labelledby="plan-title" class="plan">
@@ -95,18 +101,18 @@
           <select id="formation-select" aria-describedby="formation-detail"></select>
           <p id="formation-detail" aria-live="polite"></p>
         </div>
-        <div id="soccer-tactics" class="formation-panel soccer-tactics" role="group" aria-label="Soccer team shape" hidden>
-          <div id="soccer-tactics-controls">
-            <div class="soccer-tactic-choice">
-              <label for="soccer-attack">In possession</label>
-              <select id="soccer-attack" aria-describedby="soccer-tactics-detail"></select>
+        <div id="team-tactics" class="formation-panel team-tactics" role="group" hidden>
+          <div id="team-tactics-controls">
+            <div class="team-tactic-choice">
+              <label for="team-attack">In possession</label>
+              <select id="team-attack" aria-describedby="team-tactics-detail"></select>
             </div>
-            <div class="soccer-tactic-choice">
-              <label for="soccer-defense">Without possession</label>
-              <select id="soccer-defense" aria-describedby="soccer-tactics-detail"></select>
+            <div class="team-tactic-choice">
+              <label for="team-defense">Without possession</label>
+              <select id="team-defense" aria-describedby="team-tactics-detail"></select>
             </div>
           </div>
-          <p id="soccer-tactics-detail" aria-live="polite"></p>
+          <p id="team-tactics-detail" aria-live="polite"></p>
         </div>
         <div id="orders" class="orders" aria-label="Queued commands"></div>
         <button type="button" id="assignment-toggle" class="top-action assignment-toggle" aria-pressed="false">Base assignments</button>

@@ -199,7 +199,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     const player = soccer.athleteById(match, command.athlete)
     return { x: soccer.offsideBoundary(match, player), label: 'OFFSIDE LINE' }
   },
-  soccerTactics: { attack: soccer.ATTACK_SHAPES, defense: soccer.DEFENSE_SHAPES, current: soccer.currentTactics, set: soccer.setTactics },
+  teamTactics: { attack: soccer.ATTACK_SHAPES, defense: soccer.DEFENSE_SHAPES, current: soccer.currentTactics, set: soccer.setTactics },
   attackDirection: soccer.direction,
   opponent: soccerAI,
   resolveTurn: soccer.resolveTurn,
@@ -252,6 +252,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     },
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
+      if (order.kind === 'schedule-change') return 'Next change window · '
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
       if (order.kind === 'wall-outlet') {
         const outlet = hockey.previewOutletRead(match, order, plan)
@@ -280,6 +281,11 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     resolveTurn: hockey.resolveTurn,
     draw: drawHockey,
     baseAssignment: hockey.baseAssignment,
+    teamTactics: { attack: hockey.ATTACK_SHAPES, defense: hockey.DEFENSE_SHAPES, current: hockey.currentTactics, set: hockey.setTactics },
+    bench(match) {
+      return { lines: hockey.lineupLines(match), pending: Boolean(match.lineChangePending),
+        command: hockey.legalCommands(match, '0-5').find(order => order.kind === 'schedule-change' || order.kind === 'cancel-change') }
+    },
     opponentDetail: match => `Line ${match.lines[1] + 1}`,
     lineupDetail: match => `On ice · Line ${match.lines[0] + 1} · Reserve ${hockey.reserveStamina(match, 0)}% stamina`,
     teamOrder(match) {
@@ -330,7 +336,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     label: football.commandLabel,
     stamina: order => football.ACTIONS[order.kind].stamina,
     category(order) {
-      if (['slant', 'go', 'comeback'].includes(order.kind)) return 'Routes'
+      if (['slant', 'shallow-cross', 'go', 'comeback'].includes(order.kind)) return 'Routes'
       if (['protect', 'run-block', 'chip-release'].includes(order.kind)) return 'Protection'
       if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
       if ('target' in order) return 'Pass'
@@ -342,11 +348,12 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
-          : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd${combinationDetail(match.athletes.find(player => player.id === order.athlete)!, reading.matched === true)} · `
+          : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : order.kind === 'cross-pass' ? 'Short route under coverage · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd${combinationDetail(match.athletes.find(player => player.id === order.athlete)!, reading.matched === true)} · `
       }
       if (order.kind === 'inside' || order.kind === 'sweep-left' || order.kind === 'sweep-right') {
         return `~${football.playEstimate(match, order, plan).yards} yd base · `
       }
+      if (order.kind === 'shallow-cross') return 'Supports a shallow pass · '
       if (order.kind === 'slant') return 'Supports a quick pass · '
       if (order.kind === 'go') return 'Supports a deep pass · '
       return ''

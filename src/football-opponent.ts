@@ -9,6 +9,7 @@ function defensiveCalls(match: Match, style: FootballStyle, needed: number): Com
   if (match.down === 4 && match.yard >= 58 && needed >= 4) return ['rush-kick', 'fill', 'cover-short']
   if (match.formation === 'power') return ['fill', 'fill', style === 'pressure' ? 'blitz' : 'cover-short']
   if (match.formation === 'spread') return [style === 'pressure' ? 'blitz' : 'cover-deep', 'cover-deep', 'cover-short']
+  if (match.formation === 'bunch' && style === 'balanced') return ['blitz', 'cover-short', 'cover-short']
   if (style === 'pressure') return ['blitz', 'blitz', 'cover-short']
   if (style === 'shell') return ['cover-deep', 'cover-deep', 'fill']
   return needed >= 8 ? ['blitz', 'cover-deep', 'cover-short'] : ['fill', 'fill', 'cover-short']

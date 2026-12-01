@@ -18,6 +18,28 @@ const LINE = [
   ['C', 47, 24], ['LW', 47, 10], ['RW', 47, 38], ['LD', 33, 15], ['RD', 33, 33],
 ] as const
 
+export const ATTACK_SHAPES = {
+  balanced: { name: 'Balanced', detail: 'Skaters keep their usual support lanes.' },
+  cycle: { name: 'Puck support', detail: 'Wings come closer and defenders trail the puck for shorter passes.' },
+  stretch: { name: 'Stretch the rink', detail: 'Wings spread toward the boards and push up for longer outlets.' },
+} as const
+export const DEFENSE_SHAPES = {
+  balanced: { name: 'Balanced', detail: 'Skaters cover their usual lanes.' },
+  forecheck: { name: 'High forecheck', detail: 'Forwards step up to challenge the breakout. Space opens behind them.' },
+  slot: { name: 'Protect the slot', detail: 'Skaters drop and narrow around the middle. The boards are easier to use.' },
+} as const
+
+export interface HockeyTactics {
+  attack: keyof typeof ATTACK_SHAPES
+  defense: keyof typeof DEFENSE_SHAPES
+}
+
+export function isHockeyTactics(value: unknown): value is HockeyTactics {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 2
+    && 'attack' in value && typeof value.attack === 'string' && Object.hasOwn(ATTACK_SHAPES, value.attack)
+    && 'defense' in value && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_SHAPES, value.defense)
+}
+
 const NAMES = [
   [
     ['Reed', 'Vale', 'Okafor', 'Blake', 'Diaz'],
@@ -47,6 +69,8 @@ export interface Match extends MatchSnapshot {
   randomState: number
   openingTeam: Team
   athletes: Skater[]
+  homeTactics?: HockeyTactics
+  lineChangePending?: true
   awaySignature?: RivalSignature
   lines: [Line, Line]
   bench: [[number[], number[]], [number[], number[]]]
@@ -54,7 +78,7 @@ export interface Match extends MatchSnapshot {
 }
 
 export type Command =
-  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'backdoor-tip' | 'forecheck' | 'guard' | 'change' | 'show-outlet' }
+  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'backdoor-tip' | 'forecheck' | 'guard' | 'change' | 'schedule-change' | 'cancel-change' | 'show-outlet' }
   | { athlete: string; kind: 'pass'; target: string }
   | { athlete: string; kind: 'wall-outlet'; target: string }
   | { athlete: string; kind: 'skate'; target: number }
@@ -70,6 +94,8 @@ export const ACTIONS = {
   forecheck: { label: 'Forecheck', stamina: 13 },
   guard: { label: 'Guard the slot', stamina: 7 },
   change: { label: 'Call line change', stamina: 0 },
+  'schedule-change': { label: 'Schedule line change', stamina: 0 },
+  'cancel-change': { label: 'Cancel scheduled change', stamina: 0 },
   pass: { label: 'Pass to', stamina: 7 },
   'wall-outlet': { label: 'Bank outlet to', stamina: 10 },
   'show-outlet': { label: 'Show at the boards', stamina: 8 },
@@ -189,6 +215,30 @@ export function finished(match: Match): boolean {
   return match.turn > TURN_LIMIT
 }
 
+export function currentTactics(match: Match): HockeyTactics {
+  return match.homeTactics ?? { attack: 'balanced', defense: 'balanced' }
+}
+
+export function setTactics(match: Match, value: unknown): Match {
+  if (finished(match) || !isHockeyTactics(value)) throw new Error('Choose valid team tactics during a hockey match.')
+  return { ...match, homeTactics: { attack: value.attack, defense: value.defense } }
+}
+
+export function lineupLines(match: Match) {
+  return ([0, 1] as const).map(line => ({
+    number: line + 1,
+    active: match.lines[0] === line,
+    skaters: LINE.map(([role], slot) => {
+      if (match.lines[0] === line) {
+        const { name, stamina } = bySlot(match, 0, slot)
+        return { role, name, stamina }
+      }
+      return { role, name: match.club?.lineup[line * 5 + slot].name ?? NAMES[0][line][slot],
+        stamina: match.bench[0][line][slot] }
+    }),
+  }))
+}
+
 function opponents(match: Match, team: Team): Skater[] {
   return match.athletes.filter(player => player.team !== team)
 }
@@ -229,6 +279,7 @@ export function legalCommands(match: Match, id: string): Command[] {
     }
   } else if (player.slot === 5) {
     options.push({ athlete: id, kind: 'change' })
+    if (player.team === 0) options.push({ athlete: id, kind: match.lineChangePending ? 'cancel-change' : 'schedule-change' })
   } else if (player.team === holder.team) {
     if (player.slot < 3 && depth(match, player.team, holder.position) <= 34
       && distance(player.position, outletTarget(match, player)) >= 4) options.push({ athlete: id, kind: 'show-outlet' })
@@ -300,9 +351,23 @@ function assignment(match: Match, athlete: Skater, holder: Skater): Point {
     return { x: own.x + 2 * direction(match, athlete.team), y: MID + clamp((holder.position.y - MID) * 0.2, -4, 4) }
   }
   const [, x, y] = LINE[athlete.slot]
-  const base = orient(match, athlete.team, {
-    x: x + (athlete.team === holder.team ? 12 : 0), y,
-  })
+  const attacking = athlete.team === holder.team
+  const tactics = athlete.team === 0 ? match.homeTactics : undefined
+  let advance = attacking ? 12 : 0
+  let width = 1
+  if (attacking && tactics?.attack === 'cycle') {
+    advance -= 5
+    width = 0.72
+  } else if (attacking && tactics?.attack === 'stretch') {
+    advance += athlete.slot < 3 ? 8 : 0
+    width = athlete.slot < 3 ? 1.42 : 1
+  } else if (!attacking && tactics?.defense === 'forecheck') {
+    advance += athlete.slot < 3 ? 11 : 2
+  } else if (!attacking && tactics?.defense === 'slot') {
+    advance -= 8
+    width = 0.6
+  }
+  const base = orient(match, athlete.team, { x: x + advance, y: MID + (y - MID) * width })
   return { x: clamp(base.x + (holder.position.x - 50) * 0.48, 4, 96), y: base.y }
 }
 
@@ -341,8 +406,13 @@ export function baseAssignment(match: Match, id: string) {
   const player = athleteById(match, id)
   const holder = athleteById(match, match.holder)
   if (player.id === holder.id) return { label: 'Hold the puck' }
+  const attacking = player.team === holder.team
+  const tactics = player.team === 0 ? currentTactics(match) : undefined
+  const label = player.slot === 5 ? 'Track the puck in goal'
+    : attacking ? (tactics && tactics.attack !== 'balanced' ? ATTACK_SHAPES[tactics.attack].name : 'Support the puck carrier')
+    : tactics && tactics.defense !== 'balanced' ? DEFENSE_SHAPES[tactics.defense].name : 'Keep defensive shape'
   return {
-    label: player.slot === 5 ? 'Track the puck in goal' : player.team === holder.team ? 'Support the puck carrier' : 'Keep defensive shape',
+    label,
     target: stepToward(player.position, assignment(match, player, holder), movementRange(player) * 0.4),
   }
 }
@@ -450,6 +520,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   let playReward: { id: string; stamina: number } | undefined
   let contactReward: { id: string; stamina: number } | undefined
 
+  if (match.homeTactics) {
+    const { attack, defense } = match.homeTactics
+    emit('plan', `${teamNames(match)[0]} set ${ATTACK_SHAPES[attack].name} with the puck and ${DEFENSE_SHAPES[defense].name} without it.`)
+  }
   const movementStart = events.length
   for (const player of next.athletes) {
     const before = athleteById(match, player.id)
@@ -603,11 +677,22 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const active = next.lines[team]
     const reserve = otherTeam(active)
     next.bench[team][reserve] = next.bench[team][reserve].map(value => Math.min(value + 13, 100))
-    if (orders.get(`${team}-5`)?.kind !== 'change') continue
-    if (athleteById(next, next.holder).team === team) {
-      emit('movement', `${teamNames(next)[team]} keep their line on while they have the puck.`)
+    const call = orders.get(`${team}-5`)?.kind
+    const home = team === 0
+    if (home && call === 'schedule-change') next.lineChangePending = true
+    if (home && call === 'cancel-change') {
+      delete next.lineChangePending
+      emit('movement', `${teamNames(next)[team]} cancel their scheduled line change.`)
+    }
+    const scheduled = home && next.lineChangePending
+    if (call !== 'change' && !scheduled) continue
+    const intermission = next.turn % PERIOD_TURNS === 0 && next.turn < TURN_LIMIT
+    if (athleteById(next, next.holder).team === team && !(scheduled && intermission)) {
+      if (call === 'schedule-change') emit('movement', `${teamNames(next)[team]} schedule line ${reserve + 1} for the next change window.`)
+      else if (call === 'change') emit('movement', `${teamNames(next)[team]} keep their line on while they have the puck.`)
       continue
     }
+    if (home) delete next.lineChangePending
     next.lines[team] = reserve
     next.athletes = next.athletes.map(athlete => {
       if (athlete.team !== team || athlete.slot === 5) return athlete
@@ -622,6 +707,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   next.turn += 1
   next.randomState = random.state
   if (finished(next)) {
+    delete next.lineChangePending
     emit('finish', finalScore(next))
   } else if ((next.turn - 1) % PERIOD_TURNS === 0) {
     const taking = period(next) === 2 ? otherTeam(next.openingTeam) : next.openingTeam
