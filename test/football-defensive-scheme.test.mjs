@@ -54,7 +54,7 @@ test('club replay retains a defense scheme across unit changes and a return to B
   assert.ok(steps.some(step => step.events.some(event => /defend in Balanced/.test(event.text))))
   assert.deepEqual(openClubFixture(club).history.map(turn => turn.events), steps.map(step => step.events))
   const legacy = reload({ ...beginClubFixture(createClub('football')), version: 14 })
-  assert.equal(legacy.version, 15)
+  assert.equal(legacy.version, 16)
   assert.equal(legacy.pending.footballSchemes, undefined)
   const bad = { ...club, pending: { ...club.pending, footballSchemes: club.pending.footballSchemes.map(() => 'unknown') } }
   assert.throws(() => reload(bad), /current fixture/)

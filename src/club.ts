@@ -14,7 +14,7 @@ import {
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
 import {
-  BETWEEN_WEEK_RECOVERY, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
+  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
   type Fixture, type LeagueProgress, type Score, type SeasonMode, type SeasonRecord, type Sport,
 } from './league.ts'
 
@@ -143,7 +143,7 @@ export interface ClubAthlete {
 }
 
 export interface Club extends SeasonRecord {
-  version: 15
+  version: 16
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -185,7 +185,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 15, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: 16, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -194,11 +194,11 @@ export function createClub(mode: SeasonMode): Club {
 
 export function nextSeason(club: Club, mode: SeasonMode): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
-  const { calendar, ...previous } = club
+  const { calendar, honorLineups, ...previous } = club
   return {
     ...previous, mode, season: club.season + 1,
-    history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(calendar ? { calendar } : {}) }],
-    results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [] }, pending: null,
+    history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}), ...(calendar ? { calendar } : {}) }],
+    results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club) }, pending: null,
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null,
     roster: club.roster.map(player => ({ ...player, fatigue: Math.max(0, player.fatigue - 30) })),
@@ -534,7 +534,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
   const starters = pending.start?.starters ?? fixtureLineup(club, fixture).starters
   const onField = players.filter(player => player.team === 0)
   const played = appearances ?? onField.map(({ stamina }, slot) => ({
-    slot, stamina, orders: pending.turns.filter(turn => turn.some(order => order.athlete === `0-${slot}`)).length,
+    slot: sport === 'hockey' && slot === 5 ? 10 : slot, stamina, orders: pending.turns.filter(turn => turn.some(order => order.athlete === `0-${slot}`)).length,
   }))
   const roster = club.roster.map(player => {
     const appearance = played.find(({ slot }) => starters[slot] === player.id)
@@ -556,9 +556,17 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
       roleStarts: { ...player.roleStarts, [fixture.sport]: { ...starts, [role]: Math.min(MAX_ROLE_STARTS, (starts[role] ?? 0) + 1) } },
     }
   })
-  const league = club.league && fixture.stage === 'regular'
-    ? { ...club.league, otherResults: [...club.league.otherResults, simulateRivals(fixture, { rulesVersion: pending.rules, opponentPolicy: pending.start?.opponentPolicy ?? 1 })] } : club.league
+  let league = club.league
+  if (league && fixture.stage === 'regular') {
+    const other = simulateRivals(fixture, {
+      rulesVersion: pending.rules, opponentPolicy: pending.start?.opponentPolicy ?? 1, alternateDefenses: league.alternateDefenses,
+    })
+    league = { ...league, otherResults: [...league.otherResults, other] }
+  }
   const next = { ...club, roster, league, results: [...club.results, score], pending: null }
+  if (fixtureHonor(fixture, score)) {
+    next.honorLineups = { ...club.honorLineups, [club.results.length]: played.map(appearance => starters[appearance.slot]) }
+  }
   const newWeek = nextFixture(next)?.week !== fixture.week
   const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0
   if (newWeek || next.priority?.fixture === club.results.length) next.priority = null
@@ -589,14 +597,30 @@ function seasonValid(input: unknown, season: number, complete = false): input is
   const leagueFixtures = fixtures.filter(fixture => fixture.stage === 'regular')
   const fitsSport = (score: Score, fixture?: Fixture) => Boolean(fixture && (fixture.sport === 'football' || score.every(value => value <= 54)))
   const regular = fixtures.length
-  if (input.league === null) return input.results.length === regular && input.results.every((score, index) => fitsSport(score, fixtures[index]))
+  if (input.league === null) return input.honorLineups === undefined && input.results.length === regular && input.results.every((score, index) => fitsSport(score, fixtures[index]))
   const league = input.league
   if (!record(league) || !integer(league.seedOffset, 0, 0xffffffff) || !Array.isArray(league.otherResults)
     || !league.otherResults.every((score, index) => isScore(score) && fitsSport(score, leagueFixtures[index]))
     || league.otherResults.length !== fixtures.slice(0, input.results.length).filter(fixture => fixture.stage === 'regular').length
     || input.results.length > regular + seasonSports(input.mode).length) return false
+  const alternates = league.alternateDefenses
+  if (alternates !== undefined && (!record(alternates) || Object.entries(alternates).some(([sport, teams]) =>
+    !SPORTS.includes(sport as Sport) || !Array.isArray(teams) || new Set(teams).size !== teams.length
+    || teams.some(team => !RIVALS.some(base => base.rival === team))))) return false
   const fullSchedule = seasonSchedule(input as unknown as SeasonRecord, season)
   if (!input.results.every((score, index) => fitsSport(score, fullSchedule[index]))) return false
+  if (input.honorLineups !== undefined) {
+    if (!record(input.honorLineups)) return false
+    const results = input.results as Score[]
+    for (const [key, ids] of Object.entries(input.honorLineups)) {
+      const index = Number(key)
+      if (String(index) !== key || !integer(index, 0, results.length - 1)) return false
+      const fixture = fullSchedule[index]
+      const max = fixture.sport === 'basketball' ? 5 : 11
+      if (!fixtureHonor(fixture, results[index]) || !Array.isArray(ids) || !ids.length || ids.length > max
+        || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || (prospectSeason(id) ?? 1) > season)) return false
+    }
+  }
   const total = fullSchedule.length
   return complete ? input.results.length === total : input.results.length <= total
 }
@@ -736,10 +760,10 @@ function migrateTactician(data: Record<string, unknown>): Record<string, unknown
 }
 
 function migrateClub(data: Record<string, unknown>): unknown {
-  if (data.version === 15) return data
-  if (data.version === 13 || data.version === 14) return { ...data, version: 15 }
+  if (data.version === 16) return data
+  if (data.version === 13 || data.version === 14 || data.version === 15) return { ...data, version: 16 }
   const previous = migrateTactician(data)
-  return previous.version === 12 ? { ...previous, version: 15 } : previous
+  return previous.version === 12 ? { ...previous, version: 16 } : previous
 }
 
 function validCampEntry(input: unknown, ids: readonly string[], sports: readonly Sport[]): input is CampEntry {
@@ -764,11 +788,11 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 512_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 15 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== 16 || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')
@@ -826,6 +850,9 @@ export function readClub(raw: string): Club {
     throw new Error('The lineups in this save are invalid.')
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
+  const rosterIds = new Set(ids)
+  if ([...club.history, club].some(season => Object.values(season.honorLineups ?? {}).some(lineup =>
+    lineup.some(id => !rosterIds.has(id))))) throw new Error('A career honor names an unknown athlete.')
   const fixtures = seasonSchedule(club, club.season)
   const current = fixtures[club.results.length]
   const camp = club.camp
