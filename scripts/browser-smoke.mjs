@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createClub, schedule } from '../src/club.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
+import * as soccer from '../src/soccer.ts'
 
 const capture = process.env.TURN_PRO_VISUAL_DIR
 if (capture) await mkdir(capture, { recursive: true })
@@ -503,6 +505,54 @@ try {
     await tactician.screenshot({ path: join(capture, 'deck-tactician-athlete-sheet.png') })
   }
   await tactician.close()
+
+  const tacticsPage = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true })
+  let soccerClub = beginClubFixture(createClub('soccer'))
+  const firstSoccer = openClubFixture(soccerClub)
+  const buildup = [
+    { athlete: '0-6', kind: 'through', target: '0-10' },
+    { athlete: '0-10', kind: 'run', target: 2 },
+    { athlete: '0-7', kind: 'run', target: 1 },
+  ]
+  const firstReply = firstSoccer.opponent(firstSoccer.match, 1)
+  const soccerFirstTurn = soccer.resolveTurn(firstSoccer.match, [buildup, firstReply])
+  soccerClub = saveClubTurn(soccerClub, buildup, soccerFirstTurn.match, undefined, firstReply, soccerFirstTurn.events)
+  const secondSoccer = openClubFixture(soccerClub)
+  const newShape = { attack: 'wide', defense: 'compact' }
+  const lastRevealedReply = secondSoccer.opponent(secondSoccer.match, 1)
+  assert.notDeepEqual(secondSoccer.opponent(soccer.setTactics(secondSoccer.match, newShape), 1), lastRevealedReply)
+  await tacticsPage.goto(game)
+  await tacticsPage.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), soccerClub)
+  await tacticsPage.reload()
+  await tacticsPage.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  const attackShape = tacticsPage.getByRole('combobox', { name: 'In possession', exact: true })
+  const defenseShape = tacticsPage.getByRole('combobox', { name: 'Without possession', exact: true })
+  const defender = tacticsPage.locator('#markers [data-athlete="0-1"]')
+  const startingSpot = await defender.getAttribute('style')
+  await attackShape.selectOption('wide')
+  await defenseShape.selectOption('compact')
+  await tacticsPage.getByRole('button', { name: 'Base assignments' }).tap()
+  assert.match(await defender.getAttribute('aria-label'), /Protect the middle/)
+  assert.equal(await defender.getAttribute('style'), startingSpot)
+  assert.match(await tacticsPage.locator('#budget').innerText(), /0 \/ 3/)
+  assert.equal(await tacticsPage.evaluate(() => document.documentElement.scrollWidth), 390)
+  if (capture) {
+    await attackShape.scrollIntoViewIfNeeded()
+    await tacticsPage.screenshot({ path: join(capture, 'phone-soccer-team-tactics.png') })
+  }
+  await tacticsPage.locator('#commit').tap()
+  assert.match(await tacticsPage.locator('.timeline').first().innerText(), /Wide buildup in possession · Compact defense/)
+  const savedSoccer = await tacticsPage.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
+  assert.deepEqual(savedSoccer.pending.opponentPlans[1], lastRevealedReply)
+  assert.deepEqual(savedSoccer.pending.soccerTactics, [null, newShape])
+  const shapeLog = await tacticsPage.locator('.timeline').first().innerText()
+  await attackShape.selectOption('central')
+  await tacticsPage.reload()
+  await tacticsPage.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  assert.equal(await attackShape.inputValue(), 'wide')
+  assert.equal(await defenseShape.inputValue(), 'compact')
+  assert.equal(await tacticsPage.locator('.timeline').first().innerText(), shapeLog)
+  await tacticsPage.close()
 
   const goals = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   await goals.goto(game)

@@ -37,12 +37,34 @@ export interface Footballer extends AthleteSnapshot {
 export type Budget = 3 | 4
 export type DefenseShape = 'balanced' | 'press' | 'compact'
 export const SHAPE_NAMES: Record<DefenseShape, string> = { balanced: 'Balanced', press: 'High press', compact: 'Compact defense' }
+export const ATTACK_SHAPES = {
+  balanced: { name: 'Balanced', detail: 'Keep familiar passing angles across the pitch.' },
+  wide: { name: 'Wide buildup', detail: 'Stretch outlets toward both touchlines and expose space in the middle.' },
+  central: { name: 'Central overload', detail: 'Bring outlets inside for shorter passes and leave less support out wide.' },
+} as const
+export const DEFENSE_SHAPES = {
+  balanced: { name: SHAPE_NAMES.balanced, detail: 'Hold a standard defensive line.' },
+  press: { name: SHAPE_NAMES.press, detail: 'Step the line forward and leave space behind it. Order a press to challenge for the ball.' },
+  compact: { name: SHAPE_NAMES.compact, detail: 'Drop deeper and protect the middle while conceding space out wide.' },
+} as const
+export interface SoccerTactics {
+  attack: keyof typeof ATTACK_SHAPES
+  defense: DefenseShape
+}
+
+export function isSoccerTactics(value: unknown): value is SoccerTactics {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const { attack, defense } = value as Record<string, unknown>
+  return Object.keys(value).length === 2 && typeof attack === 'string' && Object.hasOwn(ATTACK_SHAPES, attack)
+    && typeof defense === 'string' && Object.hasOwn(DEFENSE_SHAPES, defense)
+}
 export interface Match extends MatchSnapshot {
   rulesVersion: number
   athletes: Footballer[]
   openingTeam: Team
   commandLimit: Budget
   shapes: [DefenseShape, DefenseShape]
+  homeTactics?: SoccerTactics
   randomState: number
 }
 
@@ -162,6 +184,15 @@ export function finished(match: Match): boolean {
   return match.turn > TURN_LIMIT
 }
 
+export function currentTactics(match: Match): SoccerTactics {
+  return match.homeTactics ?? { attack: 'balanced', defense: match.shapes[0] }
+}
+
+export function setTactics(match: Match, tactics: SoccerTactics): Match {
+  if (finished(match) || !isSoccerTactics(tactics)) throw new Error('Choose valid team tactics during a soccer match.')
+  return { ...match, homeTactics: { ...tactics } }
+}
+
 function opponents(match: Match, player: Footballer): Footballer[] {
   return match.athletes.filter(candidate => candidate.team !== player.team)
 }
@@ -269,9 +300,12 @@ function formationAssignment(match: Match, player: Footballer, holder: Footballe
   }
   const dx = clamp((holder.position.x - MIDFIELD.x) * 0.36, -17, 17)
   const dy = clamp((holder.position.y - MIDFIELD.y) * 0.26, -7, 7)
-  const shape = player.team === holder.team ? 'balanced' : match.shapes[player.team]
-  const shift = shape === 'press' ? 7 : shape === 'compact' ? -9 : 0
-  const width = shape === 'compact' ? 0.7 : 1
+  const defending = player.team !== holder.team
+  const tactics = player.team === 0 ? currentTactics(match) : undefined
+  const defense = defending ? tactics?.defense ?? match.shapes[player.team] : 'balanced'
+  const attack = defending ? 'balanced' : tactics?.attack ?? 'balanced'
+  const shift = defense === 'press' ? 7 : defense === 'compact' ? -9 : attack === 'central' && player.slot >= 5 ? 3 : 0
+  const width = defense === 'compact' ? 0.7 : attack === 'wide' ? 1.28 : attack === 'central' ? 0.65 : 1
   return {
     x: home.x + dx + direction(match, player.team) * shift,
     y: MIDFIELD.y + (home.y - MIDFIELD.y) * width + (holdLine ? 0 : dy),
@@ -329,9 +363,12 @@ export function previewMovement(match: Match, command: Command): Point | undefin
 export function baseAssignment(match: Match, id: string) {
   const player = athleteById(match, id)
   const holder = athleteById(match, match.holder)
+  const tactics = player.team === 0 ? currentTactics(match) : undefined
+  const support = tactics?.attack === 'wide' ? 'Stretch the buildup' : tactics?.attack === 'central' ? 'Offer an inside outlet' : 'Support possession'
+  const cover = tactics?.defense === 'press' ? 'Step the line forward' : tactics?.defense === 'compact' ? 'Protect the middle' : 'Hold defensive shape'
   return {
     label: player.id === holder.id ? 'Shield the ball' : player.slot === 0 ? 'Track the ball in goal'
-      : player.team === holder.team ? 'Support possession' : 'Hold defensive shape',
+      : player.team === holder.team ? support : cover,
     target: movement(match, player, holder),
   }
 }
@@ -467,6 +504,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
+  if (match.homeTactics) {
+    const { attack, defense } = match.homeTactics
+    emit('plan', `${teamNames(match)[0]} team shape · ${ATTACK_SHAPES[attack].name} in possession · ${DEFENSE_SHAPES[defense].name} without the ball.`)
+  }
   const commands = new Map(plans.flat().map(command => [command.athlete, command]))
   const originalHolder = athleteById(match, match.holder)
   const holder = athleteById(next, match.holder)

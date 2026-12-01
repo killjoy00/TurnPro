@@ -15,6 +15,7 @@ import { trackMatch } from './playtest.ts'
 import { playResolution } from './match-playback.ts'
 import { playMatchSound, unlockMatchSound } from './match-sound.ts'
 import type { Formation } from './football.ts'
+import type { SoccerTactics } from './soccer.ts'
 import { athleteDirection, drawBasketballAthlete, type AthletePose } from './basketball-art.ts'
 import { drawFieldAthlete } from './field-athlete-art.ts'
 import { FULL_COURT } from './basketball.ts'
@@ -51,6 +52,12 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   opponentDetail(match: S): string
   lineupDetail?(match: S, portrait: boolean): string
   teamOrder?(match: S): { command: C; label: string; hint: string } | undefined
+  soccerTactics?: {
+    attack: Record<SoccerTactics['attack'], { name: string; detail: string }>
+    defense: Record<SoccerTactics['defense'], { name: string; detail: string }>
+    current(match: S): SoccerTactics
+    set(match: S, tactics: SoccerTactics): S
+  }
   formation?: {
     options: Record<Formation, { name: string; detail: string }>
     current(match: S): Formation | undefined
@@ -133,6 +140,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const formationPanel = element('formation-panel')
   const formationSelect = element<HTMLSelectElement>('formation-select')
   const formationDetail = element('formation-detail')
+  const soccerTacticsPanel = element('soccer-tactics')
+  const soccerTacticsControls = element('soccer-tactics-controls')
+  const attackShape = element<HTMLSelectElement>('soccer-attack')
+  const defenseShape = element<HTMLSelectElement>('soccer-defense')
+  const tacticsDetail = element('soccer-tactics-detail')
   const assignmentToggle = element<HTMLButtonElement>('assignment-toggle')
   let showAssignments = false
   assignmentToggle.setAttribute('aria-pressed', 'false')
@@ -187,7 +199,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, soccerTacticsPanel, orders, assignmentToggle, actions]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -206,6 +218,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) playback?.abort()
   }, { signal })
   let match = season?.match ?? sport.create(2026, nextBudget())
+  const tacticsPicker = sport.soccerTactics
+  let opponentPlanningBase: S | undefined
   let track = trackMatch(sport.id, season ? 'club fixture' : 'quick match')
   const endTurn = () => sport.turns?.(match) ?? sport.turnLimit
   const fullCourt = () => sport.fullCourt?.(match) ?? false
@@ -246,6 +260,27 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       match = picker.set(match, formationSelect.value as Formation)
       render()
     }, { signal })
+  }
+  soccerTacticsPanel.hidden = !tacticsPicker
+  if (tacticsPicker) {
+    attackShape.replaceChildren(...Object.entries(tacticsPicker.attack).map(([id, option]) => new Option(option.name, id)))
+    defenseShape.replaceChildren(...Object.entries(tacticsPicker.defense).map(([id, option]) => new Option(option.name, id)))
+    function changeTactics() {
+      if (!tacticsPicker || match.turn > endTurn() || steps.length || playback) return
+      const choices = { attack: attackShape.value, defense: defenseShape.value } as SoccerTactics
+      const original = opponentPlanningBase ?? match
+      const starting = tacticsPicker.current(original)
+      if (starting.attack === choices.attack && starting.defense === choices.defense) {
+        opponentPlanningBase = undefined
+        match = original
+      } else {
+        opponentPlanningBase = original
+        match = tacticsPicker.set(original, choices)
+      }
+      render()
+    }
+    attackShape.addEventListener('change', changeTactics, { signal })
+    defenseShape.addEventListener('change', changeTactics, { signal })
   }
   commit.innerHTML = `${fullCourt() ? 'Resolve turn' : `Commit ${turnName.toLowerCase()}`} <span aria-hidden="true">→</span>`
 
@@ -510,7 +545,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       }))
     }
     if (broadcast && matchTools.hidden) {
-      toolsMenu.append(practice, assignmentToggle, defensePanel, budgetPreset)
+      toolsMenu.append(practice, defensePanel, budgetPreset)
       matchTools.hidden = false
     } else if (!broadcast && !matchTools.hidden) {
       practiceAnchor.after(practice)
@@ -519,6 +554,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       defenseAnchor.after(defensePanel)
       matchTools.open = false
       matchTools.hidden = true
+    }
+    if (broadcast) {
+      const destination = tacticsPicker && match.turn <= endTurn() && !steps.length ? soccerTacticsControls : toolsMenu
+      if (assignmentToggle.parentElement !== destination) destination.append(assignmentToggle)
     }
     if (hoops) element('court-title').textContent = fullCourt() ? 'Full court' : 'Half court'
     const holder = findAthlete(match.athletes, match.holder)
@@ -655,6 +694,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         formationSelect.value = activeFormation
         formationDetail.textContent = sport.formation.options[activeFormation].detail
       }
+    }
+    if (tacticsPicker) {
+      soccerTacticsPanel.hidden = Boolean(steps.length) || match.turn > endTurn()
+      const tactics = tacticsPicker.current(match)
+      attackShape.value = tactics.attack
+      defenseShape.value = tactics.defense
+      const detail = `${tacticsPicker.attack[tactics.attack].detail} ${tacticsPicker.defense[tactics.defense].detail}`
+      if (tacticsDetail.textContent !== detail) tacticsDetail.textContent = detail
     }
     budget.textContent = `${plan.length} / ${sport.limit(match)} commands`
     const visibleOrders = broadcastView() && match.turn <= endTurn()
@@ -910,7 +957,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const turn = match.turn
     const starting = match
     const practicing = steps.length > 0
-    const opponent = (season?.opponent ?? sport.opponent)(match, 1)
+    // A soccer opponent plans from the last revealed shape while the user previews a new one.
+    const opponent = (season?.opponent ?? sport.opponent)(opponentPlanningBase ?? match, 1)
     const attemptedDrive = plan.find(order => order.kind === 'drive')
     const projectedDrive = attemptedDrive ? sport.previewRoute?.(match, attemptedDrive, plan) : undefined
     const resolution = sport.resolveTurn(match, [plan, opponent])
@@ -976,6 +1024,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       if (restoreFocus) commit.focus({ preventScroll: true })
     }
     match = resolution.match
+    opponentPlanningBase = undefined
     if (motion.matches) {
       const outcome = resolution.events.find(event => event.kind === 'score')
         ?? resolution.events.find(event => event.kind === 'save' || event.kind === 'turnover')
@@ -1031,6 +1080,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     guidedMatch = false
     guidedStep = undefined
     match = next
+    opponentPlanningBase = undefined
     track = trackMatch(sport.id, practiceSteps.length ? 'practice' : 'quick match')
     selected = selectPlayer()
     plan = []

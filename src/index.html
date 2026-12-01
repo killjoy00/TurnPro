@@ -95,6 +95,19 @@
           <select id="formation-select" aria-describedby="formation-detail"></select>
           <p id="formation-detail" aria-live="polite"></p>
         </div>
+        <div id="soccer-tactics" class="formation-panel soccer-tactics" role="group" aria-label="Soccer team shape" hidden>
+          <div id="soccer-tactics-controls">
+            <div class="soccer-tactic-choice">
+              <label for="soccer-attack">In possession</label>
+              <select id="soccer-attack" aria-describedby="soccer-tactics-detail"></select>
+            </div>
+            <div class="soccer-tactic-choice">
+              <label for="soccer-defense">Without possession</label>
+              <select id="soccer-defense" aria-describedby="soccer-tactics-detail"></select>
+            </div>
+          </div>
+          <p id="soccer-tactics-detail" aria-live="polite"></p>
+        </div>
         <div id="orders" class="orders" aria-label="Queued commands"></div>
         <button type="button" id="assignment-toggle" class="top-action assignment-toggle" aria-pressed="false">Base assignments</button>
         <div id="actions" class="actions"></div>

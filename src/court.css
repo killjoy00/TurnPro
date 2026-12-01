@@ -973,6 +973,11 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px;
 }
 .tactical-broadcast .formation-panel p { margin: 0; }
+.tactical-broadcast .soccer-tactics:not([hidden]) { display: grid; }
+#soccer-tactics-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+#soccer-tactics-controls .soccer-tactic-choice { display: grid; gap: 2px; }
+#soccer-tactics-controls select { min-height: 34px; }
+#soccer-tactics-controls .assignment-toggle { margin: 0; min-height: 34px; }
 .tactical-broadcast:not(.basketball) .orders .order-slot { min-width: 0; }
 .tactical-broadcast:not(.basketball) .orders .order-slot > span { overflow-wrap: anywhere; }
 .tactical-broadcast .court-signal[data-cue="goal"] { border-color: var(--field-accent); }
