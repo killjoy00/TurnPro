@@ -87,7 +87,7 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? 3 : 4)
+    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? 3 : 5)
     const earlierSave = openClubFixture(readClub(JSON.stringify(old)))
     assert.deepEqual(earlierSave.opponent(earlierSave.match, 0), earlier(earlierSave.match, 0, earlierSave.defense))
     const previous = structuredClone(active)

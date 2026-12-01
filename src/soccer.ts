@@ -15,6 +15,7 @@ export const PREVIOUS_RULES_VERSION = 2
 export const RULES_VERSION = 3
 const MIDFIELD = { x: PITCH.width / 2, y: PITCH.length / 2 }
 export const SHOT_RANGE = 32
+export const TRACK_OVERLAP_RANGE = 3
 
 const FORMATION = [
   ['GK', 6, 34], ['LB', 25, 10], ['CB', 22, 25], ['CB', 22, 43], ['RB', 25, 58],
@@ -71,6 +72,8 @@ export interface Match extends MatchSnapshot {
 export type Command =
   | { athlete: string; kind: 'carry' | 'shoot' | 'press' | 'hold' | 'show-wide' }
   | { athlete: string; kind: 'pass'; target: string }
+  | { athlete: string; kind: 'overlap'; target?: string }
+  | { athlete: string; kind: 'track-overlap'; target: string }
   | { athlete: string; kind: 'relay'; target: string }
   | { athlete: string; kind: 'through'; target: string }
   | { athlete: string; kind: 'cross'; target: string }
@@ -82,6 +85,8 @@ export const ACTIONS = {
   carry: { label: 'Carry forward', stamina: 12 },
   shoot: { label: 'Shoot', stamina: 10 },
   pass: { label: 'Pass', stamina: 5 },
+  overlap: { label: 'Overlap', stamina: 13 },
+  'track-overlap': { label: 'Track overlap', stamina: 9 },
   relay: { label: 'Relay', stamina: 11 },
   through: { label: 'Through ball', stamina: 9 },
   cross: { label: 'Cross', stamina: 9 },
@@ -180,6 +185,15 @@ export function createSwitchPractice(budget: Budget = COMMAND_LIMIT): Match {
   return match
 }
 
+export function createOverlapPractice(budget: Budget = COMMAND_LIMIT): Match {
+  const match = createCrossingPractice(budget)
+  athleteById(match, '0-8').position = { x: 76, y: 11 }
+  athleteById(match, '0-1').position = { x: 73, y: 8 }
+  athleteById(match, '0-6').position = { x: 74, y: 26 }
+  athleteById(match, '1-4').position = { x: 65, y: 18 }
+  return match
+}
+
 export function finished(match: Match): boolean {
   return match.turn > TURN_LIMIT
 }
@@ -205,6 +219,28 @@ function nearBall(match: Match, holder: Footballer, radius: number): Footballer[
 function runTarget(match: Match, player: Footballer, lane: number): Point {
   const x = depth(match, player.team, player.position)
   return oriented(match, player.team, { x: Math.min(99, x + 16), y: [8, 34, 60][lane] })
+}
+
+export function overlappingBack(match: Match, winger: Footballer): Footballer | undefined {
+  if (match.rulesVersion !== RULES_VERSION || (winger.slot !== 8 && winger.slot !== 10)) return
+  const left = winger.slot === 8
+  const wing = oriented(match, winger.team, winger.position)
+  if (wing.x < MIDFIELD.x || (left ? wing.y > 22 : wing.y < PITCH.length - 22)) return
+  const back = athleteById(match, `${winger.team}-${left ? 1 : 4}`)
+  const start = oriented(match, back.team, back.position)
+  if (start.x < Math.min(101, wing.x + 13) - 2 && (left ? start.y < MIDFIELD.y : start.y > MIDFIELD.y)) return back
+}
+
+function overlapDestination(match: Match, back: Footballer, winger: Footballer): Point {
+  const wing = oriented(match, winger.team, winger.position)
+  const outside = oriented(match, back.team, { x: Math.min(101, wing.x + 13), y: back.slot === 1 ? 4 : PITCH.length - 4 })
+  return stepToward(back.position, outside, moveRange(back, true, 'route', true))
+}
+
+function cutbackAvailable(match: Match, team: Team, from: Point, to: Point): boolean {
+  const behind = depth(match, team, from) - depth(match, team, to)
+  return depth(match, team, from) >= 68 && behind >= 2 && behind <= 24 && distance(from, to) <= 36
+    && Math.abs(to.y - MIDFIELD.y) <= Math.abs(from.y - MIDFIELD.y) - 5
 }
 
 export function legalCommands(match: Match, id: string): Command[] {
@@ -247,6 +283,16 @@ export function legalCommands(match: Match, id: string): Command[] {
         }
       }
     }
+    if (overlappingBack(match, holder)?.id === player.id) {
+      commands.push({ athlete: id, kind: 'overlap' })
+      const arrival = overlapDestination(match, player, holder)
+      for (const target of match.athletes) {
+        if (target.team === player.team && target.slot >= 5 && target.id !== holder.id
+          && cutbackAvailable(match, player.team, arrival, target.position)) {
+          commands.push({ athlete: id, kind: 'overlap', target: target.id })
+        }
+      }
+    }
     const wide = wideTarget(player)
     if (distance(player.position, wide) >= 3) commands.push({ athlete: id, kind: 'show-wide' })
     LANES.forEach((_, lane) => {
@@ -261,6 +307,10 @@ export function legalCommands(match: Match, id: string): Command[] {
   } else if (player.slot !== 0) {
     if (distance(player.position, holder.position) <= 30) commands.push({ athlete: id, kind: 'press' })
     commands.push({ athlete: id, kind: 'hold' })
+    const runner = overlappingBack(match, holder)
+    if (runner && distance(player.position, runner.position) <= 25) {
+      commands.push({ athlete: id, kind: 'track-overlap', target: runner.id })
+    }
   }
   return commands.filter(command => ACTIONS[command.kind].stamina <= player.stamina)
 }
@@ -268,6 +318,8 @@ export function legalCommands(match: Match, id: string): Command[] {
 export function commandLabel(match: Match, command: Command): string {
   const label = ACTIONS[command.kind].label
   if (command.kind === 'run' || command.kind === 'cut-and-finish') return `${label} into the ${LANES[command.target]}`
+  if (command.kind === 'overlap') return command.target ? `Overlap and cut back to ${athleteById(match, command.target).name}` : 'Overlap outside'
+  if (command.kind === 'track-overlap') return `Track ${athleteById(match, command.target).name}’s overlap`
   if ('target' in command) return `${label} to ${athleteById(match, command.target).name}`
   return label
 }
@@ -280,6 +332,8 @@ export function commandTarget(match: Match, command: Command): Point | undefined
   const player = athleteById(match, command.athlete)
   const holder = athleteById(match, match.holder)
   if (command.kind === 'cut-and-finish') return runDestination(match, player, command.target)
+  if (command.kind === 'overlap') return overlapDestination(match, player, holder)
+  if (command.kind === 'track-overlap') return overlapDestination(match, athleteById(match, command.target), holder)
   if (command.kind === 'show-wide') return wideTarget(player)
   if (command.kind === 'run') return runTarget(match, player, command.target)
   if (command.kind === 'press') return holder.position
@@ -322,7 +376,7 @@ export function runDestination(match: Match, player: Footballer, lane: number): 
 
 function attackingMovement(command: Command | undefined): AttackingMovement | undefined {
   if (command?.kind === 'carry') return 'carry'
-  if (command?.kind === 'show-wide' || command?.kind === 'run' || command?.kind === 'cut-and-finish') return 'route'
+  if (command?.kind === 'overlap' || command?.kind === 'show-wide' || command?.kind === 'run' || command?.kind === 'cut-and-finish') return 'route'
 }
 
 function movement(match: Match, player: Footballer, holder: Footballer, command?: Command): Point {
@@ -334,6 +388,10 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
       target = attackGoal(match, player.team)
       travel = speed * 0.83
       break
+    case 'overlap':
+      return overlapDestination(match, player, holder)
+    case 'track-overlap':
+      return stepToward(player.position, overlapDestination(match, athleteById(match, command.target), holder), speed)
     case 'show-wide':
       return stepToward(player.position, wideTarget(player), speed)
     case 'relay':
@@ -356,7 +414,7 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
 }
 
 export function previewMovement(match: Match, command: Command): Point | undefined {
-  if (command.kind !== 'run' && command.kind !== 'cut-and-finish' && command.kind !== 'show-wide' && command.kind !== 'carry') return
+  if (command.kind !== 'overlap' && command.kind !== 'track-overlap' && command.kind !== 'run' && command.kind !== 'cut-and-finish' && command.kind !== 'show-wide' && command.kind !== 'carry') return
   return movement(match, athleteById(match, command.athlete), athleteById(match, match.holder), command)
 }
 
@@ -431,7 +489,8 @@ function passArrival(match: Match, from: Footballer, position: Point, kind: Pass
 }
 
 function matchesRun(kind: Pass['kind'], order: Command | undefined, movement: number): boolean {
-  return movement >= 3 && (kind === 'switch-field' && order?.kind === 'show-wide'
+  return movement >= 3 && (kind === 'pass' && order?.kind === 'overlap'
+    || kind === 'switch-field' && order?.kind === 'show-wide'
     || kind === 'through' && (order?.kind === 'run' || order?.kind === 'cut-and-finish'))
 }
 
@@ -451,11 +510,25 @@ export function previewPass(match: Match, command: Pass, plan: readonly Command[
   return { ...passEstimate(projected, from, destination, command.kind, matched), destination, offside, matched }
 }
 
+export function previewCutback(match: Match, command: Extract<Command, { kind: 'overlap' }>, plan: readonly Command[]) {
+  if (!command.target) return
+  const winger = athleteById(match, match.holder)
+  const runner = athleteById(match, command.athlete)
+  const target = athleteById(match, command.target)
+  const from = overlapDestination(match, runner, winger)
+  const to = movement(match, target, winger, plan.find(order => order.athlete === target.id))
+  if (depth(match, runner.team, from) <= depth(match, runner.team, winger.position)
+    || !cutbackAvailable(match, runner.team, from, to)) return
+  const projected = { ...match, athletes: match.athletes.map(player => player.team === winger.team
+    ? player : { ...player, position: movement(match, player, winger) }) }
+  return { from, to, ...passEstimate(projected, { ...runner, position: from }, to, 'pass') }
+}
+
 function resolvePass(
   match: Match, initial: Match, holder: Footballer, command: Pass,
   roll: () => number, emit: (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) => void,
   react: (passer: Footballer, reception: Point) => void,
-  rewards: { events: TurnEvent[]; efficientPassers: Set<string>; playRefunds: Map<string, number> }, receiverOrder?: Command,
+  rewards: { events: TurnEvent[]; efficientPassers: Set<string>; playRefunds: Map<string, number> }, receiverOrder?: Command, cutback = false,
 ): Footballer | undefined {
   const target = athleteById(match, command.target)
   const startPosition = athleteById(initial, target.id)
@@ -478,7 +551,7 @@ function resolvePass(
       ? { athlete: target.id, from: target.position, to: reception } : undefined
     target.position = reception
     match.holder = target.id
-    const delivery = command.kind === 'switch-field' ? 'a switch of play' : 'a ' + ACTIONS[command.kind].label.toLowerCase()
+    const delivery = cutback ? 'a cutback' : command.kind === 'switch-field' ? 'a switch of play' : 'a ' + ACTIONS[command.kind].label.toLowerCase()
     emit('ball', `${holder.name} finds ${target.name} with ${delivery} (${detail}).`,
       command.kind === 'switch-field' && receiverOrder?.kind === 'show-wide' ? focusAchievement('wide-switch', holder) : undefined,
       { type: 'ball', action: 'pass', from: holder.position, to: reception, holder: target.id, ...(receive ? { receive } : {}) })
@@ -488,8 +561,8 @@ function resolvePass(
   const defender = defenders[0] ?? nearBall(match, target, Infinity)[0]
   match.holder = defender.id
   emit('turnover', defenders.length
-    ? `${defender.name} intercepts ${holder.name}'s ${ACTIONS[command.kind].label.toLowerCase()} (${detail}).`
-    : `${holder.name}'s pass runs loose. ${defender.name} collects it (${detail}).`,
+    ? `${defender.name} intercepts ${holder.name}'s ${cutback ? 'cutback' : ACTIONS[command.kind].label.toLowerCase()} (${detail}).`
+    : `${holder.name}'s ${cutback ? 'cutback' : 'pass'} runs loose. ${defender.name} collects it (${detail}).`,
   undefined, { type: 'ball', action: 'interception', from: holder.position, to: defender.position, holder: defender.id })
 }
 
@@ -518,6 +591,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const command = commands.get(player.id)
     player.position = movement(match, initial, originalHolder, command)
     logAcceleration(events, initial, attackingMovement(command), distance(initial.position, player.position))
+    if (command?.kind === 'overlap') emit('movement', `${player.name} overlaps outside ${holder.name}.`)
+    if (command?.kind === 'track-overlap') emit('movement', `${player.name} tracks ${athleteById(match, command.target).name} down the flank.`)
     if (command?.kind === 'show-wide') emit('movement', `${player.name} moves toward the touchline to hold the width.`)
     if (command?.kind === 'carry' || command?.kind === 'run' || command?.kind === 'cut-and-finish' || command?.kind === 'press') {
       const meters = Math.round(distance(initial.position, player.position))
@@ -588,7 +663,23 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   } else if (ballCommand && isPass(ballCommand)) {
     let receiver = resolvePass(next, match, holder, ballCommand, roll, emit, react, rewards, commands.get(ballCommand.target))
     const nextOrder = receiver && commands.get(receiver.id)
-    if (receiver && nextOrder?.kind === 'relay') {
+    if (receiver && nextOrder?.kind === 'overlap' && nextOrder.target) {
+      const target = athleteById(next, nextOrder.target)
+      const runner = receiver
+      const tracker = opponents(next, runner).find(defender => {
+        const order = commands.get(defender.id)
+        return order?.kind === 'track-overlap' && order.target === runner.id && distance(defender.position, runner.position) <= TRACK_OVERLAP_RANGE
+      })
+      if (tracker) {
+        emit('ball', `${tracker.name} closes off the cutback. ${receiver.name} keeps possession on the flank.`)
+      } else if (depth(next, receiver.team, receiver.position) > depth(next, holder.team, holder.position)
+        && cutbackAvailable(next, receiver.team, receiver.position, target.position)) {
+        receiver = resolvePass(next, next, receiver, { athlete: receiver.id, kind: 'pass', target: target.id },
+          roll, emit, react, rewards, undefined, true)
+      } else {
+        emit('ball', `${receiver.name} holds the ball. ${target.name} is outside the cutback lane.`)
+      }
+    } else if (receiver && nextOrder?.kind === 'relay') {
       const target = athleteById(next, nextOrder.target)
       if (distance(receiver.position, target.position) <= 37) {
         emit('ball', `${receiver.name} relays the ball to ${target.name}.`)

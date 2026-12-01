@@ -3,8 +3,8 @@ import { findAthlete, type Team } from './match.ts'
 import { laneReaders, threatensLane } from './opponent-lanes.ts'
 import {
   attackGoal, baseAssignment, commandTarget, direction, isPass, legalCommands, passEstimate,
-  previewPass, runDestination, shotEstimate, startsOffside, HALF_TURNS, PITCH, SHOT_RANGE,
-  PREVIOUS_RULES_VERSION,
+  overlappingBack, previewCutback, previewMovement, previewPass, runDestination, shotEstimate, startsOffside, HALF_TURNS, PITCH, SHOT_RANGE,
+  PREVIOUS_RULES_VERSION, TRACK_OVERLAP_RANGE,
   type Command, type Footballer, type Match, TURN_LIMIT,
 } from './soccer.ts'
 
@@ -187,7 +187,7 @@ export function planTurnV2(match: Match, team: Team): Command[] {
   return plan
 }
 
-export function planTurn(match: Match, team: Team): Command[] {
+export function planTurnV4(match: Match, team: Team): Command[] {
   const baseline = planTurnV2(match, team)
   if (match.rulesVersion === PREVIOUS_RULES_VERSION || match.turn > TURN_LIMIT) return baseline
   const holder = findAthlete(match.athletes, match.holder)
@@ -220,4 +220,41 @@ export function planTurn(match: Match, team: Team): Command[] {
   if (!better || better.value < threshold) return baseline
   return [better.order, ...better.setup, ...baseline.filter(order => order.athlete !== holder.id && order.athlete !== better.order.target)]
     .slice(0, match.commandLimit)
+}
+
+export function planTurn(match: Match, team: Team): Command[] {
+  const baseline = planTurnV4(match, team)
+  if (match.turn > TURN_LIMIT) return baseline
+  const winger = findAthlete(match.athletes, match.holder)
+  const back = overlappingBack(match, winger)
+  if (!back) return baseline
+  const overlaps = legalCommands(match, back.id).filter((order): order is Extract<Command, { kind: 'overlap' }> & { target: string } =>
+    order.kind === 'overlap' && order.target !== undefined)
+  if (!overlaps.length) return baseline
+  const outlet = { athlete: winger.id, kind: 'pass', target: back.id } as const
+  const first = previewPass(match, outlet, [overlaps[0]])
+  if (first.offside || direction(match, winger.team) * (first.destination.x - winger.position.x) <= 0
+    || !legalCommands(match, winger.id).some(order => order.kind === 'pass' && order.target === back.id)) return baseline
+
+  if (team !== winger.team) {
+    const trackers = match.athletes.filter(player => player.team === team && player.slot !== 0)
+      .sort((left, right) => distance(left.position, first.destination) - distance(right.position, first.destination))
+    for (const defender of trackers) {
+      const track = legalCommands(match, defender.id).find(order => order.kind === 'track-overlap')
+      if (track && distance(previewMovement(match, track)!, first.destination) <= TRACK_OVERLAP_RANGE) {
+        return [track, ...baseline.filter(order => order.athlete !== defender.id)].slice(0, match.commandLimit)
+      }
+    }
+    return baseline
+  }
+
+  if (first.defenders.length || baseline.some(order => order.kind === 'shoot' || order.kind === 'cut-and-finish')) return baseline
+  for (const overlap of overlaps) {
+    const target = findAthlete(match.athletes, overlap.target)
+    const second = previewCutback(match, overlap, [])
+    if (!second || distance(second.to, attackGoal(match, team)) > SHOT_RANGE || second.defenders.length) continue
+    return [outlet, overlap, ...baseline.filter(order =>
+      order.athlete !== winger.id && order.athlete !== back.id && order.athlete !== target.id)].slice(0, match.commandLimit)
+  }
+  return baseline
 }
