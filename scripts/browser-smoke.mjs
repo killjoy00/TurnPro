@@ -436,7 +436,7 @@ try {
   await builds.getByRole('combobox', { name: 'Basketball ability for Reed' }).selectOption('thread-pass')
   await clubSection(builds, 'Squad')
   await builds.getByRole('button', { name: /^Vale Finisher/ }).click()
-  assert.equal(await builds.getByLabel('Finisher mastery').getAttribute('value'), '3')
+  assert.equal(await builds.getByRole('progressbar', { name: 'Finisher mastery', exact: true }).getAttribute('value'), '3')
   const signature = builds.getByRole('combobox', { name: 'Basketball signature for Vale' })
   assert.equal(await signature.isDisabled(), true)
   await clubSection(builds, 'Training')
