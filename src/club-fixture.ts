@@ -62,7 +62,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V4, style: fixture.hockey }
   }
   const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined)
-  if (rules === football.PREVIOUS_RULES_VERSION) match.rulesVersion = rules
+  match.rulesVersion = rules
   match.teams = ['Comets', rival]
   return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V4, style: fixture.football }
 }

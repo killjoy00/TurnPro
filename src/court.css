@@ -1154,3 +1154,55 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 
 .technical-drill .drill-detail { display: block; }
+
+
+.club-jump-links {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 8px;
+}
+.club-jump-links a {
+  min-height: 36px; display: inline-flex; align-items: center; padding: 5px 11px;
+  border: 1px solid #345965; border-radius: 4px; background: #11262e; color: #ddf2ef; text-decoration: none;
+}
+.club-jump-links a:focus-visible, .club-jump-links a:hover { border-color: #a3e2d7; }
+.club-panel[id], #club-builds { scroll-margin-top: 65px; }
+.club-athlete-sheet .club-athlete-header {
+  padding: 12px; margin-bottom: 12px; border: 1px solid #345660;
+  background: linear-gradient(120deg, #17333d, #1a273c 65%, #14212a);
+}
+.club-athlete-sheet .club-athlete-portrait { width: 74px; height: 74px; flex: 0 0 74px; }
+.club-athlete-sheet .club-athlete-header h3 { margin: 0; font-size: 1.5rem; }
+.athlete-job { color: #b3e9df; font-weight: 700; margin: 2px 0 5px; }
+.build-study {
+  margin: 12px 0; border-radius: 5px; border: 1px solid #416370; background: #112529;
+}
+.build-study summary { cursor: pointer; padding: 12px; color: #e3f5ef; font-weight: 750; }
+.build-comparison-body { padding: 0 10px 12px; }
+.build-context, .build-controls, .build-pair {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.build-context p { grid-column: 1 / -1; font-size: .84rem; color: #bfddda; }
+.build-context label, .build-controls label { min-width: 0; font-size: .84rem; }
+.build-context select, .build-controls select { display: block; width: 100%; padding: 6px; margin-top: 3px; min-height: 38px; }
+.build-controls, .build-pair { margin-top: 10px; }
+.build-card { padding: 9px; background: #183239; border: 1px solid #305762; border-radius: 4px; overflow-wrap: anywhere; }
+.build-card + .build-card { background: #192d43; border-color: #4c748b; }
+.build-card h5, .build-orders h5 { margin: 0 0 7px; font-size: 1rem; }
+.build-card dl { margin: 0; }
+.build-card dt {
+  color: #bdd6dc; font-size: .75rem; font-weight: 750; padding: 7px 0 2px;
+}
+.build-card dd { margin: 0; }
+.build-card dd p, .build-requirements { margin-top: 5px; color: #c9dcdf; font-size: .8rem; }
+.build-requirements { border-top: 1px solid #37576d; margin-top: 10px; padding-top: 8px; }
+.build-requirements ul, .build-orders ul { margin: 4px 0; padding-inline-start: 18px; }
+.build-orders { margin: 12px 0; }
+.build-orders p { color: #c0d8d8; font-size: .8rem; }
+.build-situation {
+  margin-bottom: 7px; padding: 8px; background: #193238; border-left: 2px solid #94d4cb; font-size: .83rem;
+}
+.build-situation h6 { margin: 0; font-size: .85rem; }
+.build-study .club-actions + p { margin-top: 7px; font-size: .8rem; }
+@media (max-width: 460px) {
+  .build-context, .build-controls, .build-pair { grid-template-columns: minmax(0, 1fr); }
+  .club-jump-links a { min-height: 40px; }
+}

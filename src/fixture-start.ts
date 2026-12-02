@@ -1,4 +1,4 @@
-import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
+import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
 import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
@@ -102,7 +102,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === BASKETBALL_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === SOCCER_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
-      || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && rules === FOOTBALL_RULES)))) return false
+      || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && (rules === FOOTBALL_RULES || rules === FORMATION_FOOTBALL_RULES))))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
   const rotation = match.rotation
   if (rotation !== undefined && (sport !== 'basketball' || rules !== BASKETBALL_RULES || !record(rotation)
@@ -152,7 +152,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && (match.homeTactics === undefined || isHockeyTactics(match.homeTactics)) && match.lineChangePending === undefined
       && clubLineup(match.club, starters, true) && values(match.lines, 2, line => line === 0)
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
-    case 'football': return (rules === FOOTBALL_RULES || rules === PREVIOUS_FOOTBALL_RULES)
+    case 'football': return [FOOTBALL_RULES, FORMATION_FOOTBALL_RULES, PREVIOUS_FOOTBALL_RULES].includes(rules)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)
       && match.offense === 0 && match.down === 1 && number(match.yard, 1, 99)
       && (match.homeScheme === undefined || isDefensiveScheme(match.homeScheme))

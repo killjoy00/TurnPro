@@ -371,14 +371,31 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
         { label: 'Vale · Cut on a slant', athlete: '0-o-7', kind: 'slant' },
         { label: 'Blake · Pass protect', athlete: '0-o-2', kind: 'protect' },
       ],
+    }, {
+      name: 'Practice an edge pickup',
+      create: football.createEdgePractice,
+      intro: 'The left edge threatens the quarterback on third and long. Keep Imani in to pick up that rusher while Vale runs the deep route.',
+      steps: [
+        { label: 'Imani · Pick up left edge', athlete: '0-o-1', kind: 'pick-up-left' },
+        { label: 'Vale · Run a go route', athlete: '0-o-7', kind: 'go' },
+        { label: 'Reed · Deep pass to Vale', athlete: '0-o-0', kind: 'deep-pass', target: '0-o-7' },
+      ],
+    }, {
+      name: 'Practice a flat outlet',
+      create: football.createFlatPractice,
+      intro: 'Send Imani out of the backfield and give Reed a short throw. A defender covering short on that side can close the window.',
+      steps: [
+        { label: 'Imani · Release to the flat', athlete: '0-o-1', kind: 'release-flat' },
+        { label: 'Reed · Flat pass to Imani', athlete: '0-o-0', kind: 'flat-pass', target: '0-o-1' },
+      ],
     }],
     limit: () => 3,
     legalCommands: football.legalCommands,
     label: football.commandLabel,
     stamina: order => football.ACTIONS[order.kind].stamina,
     category(order) {
-      if (['slant', 'shallow-cross', 'go', 'comeback'].includes(order.kind)) return 'Routes'
-      if (['protect', 'run-block', 'chip-release'].includes(order.kind)) return 'Protection'
+      if (['slant', 'shallow-cross', 'go', 'comeback', 'release-flat'].includes(order.kind)) return 'Routes'
+      if (['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right'].includes(order.kind)) return 'Protection'
       if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
       if ('target' in order) return 'Pass'
       return order.kind === 'punt' || order.kind === 'field-goal' ? 'Kick' : 'Run'
@@ -386,8 +403,11 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     preview(match, order, plan) {
       if (order.kind === 'comeback') return 'Cuts back underneath a deep shell · '
       if (order.kind === 'chip-release') return 'Partial protection and a short outlet · '
+      if (order.kind === 'pick-up-left' || order.kind === 'pick-up-right') return 'Picks up one rusher on this edge · '
+      if (order.kind === 'release-flat') return 'Available for a flat pass · '
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)
+        if (reading.outletUnavailable) return 'Queue the back to release to the flat · '
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
           : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : order.kind === 'cross-pass' ? 'Short route under coverage · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd${combinationDetail(match.athletes.find(player => player.id === order.athlete)!, reading.matched === true)} · `
       }

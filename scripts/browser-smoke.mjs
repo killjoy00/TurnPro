@@ -730,6 +730,8 @@ try {
     ['soccer', 'Practice an overlap and cutback', /Mora finds Reed with a cutback/],
     ['hockey', 'Practice a bank breakout', /banks the puck along the boards/],
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
+    ['football', 'Practice an edge pickup', /Imani accounts for Pike off the left edge/],
+    ['football', 'Practice a flat outlet', /Imani releases into the flat/],
   ]) {
     await page.getByRole('combobox', { name: 'Sport', exact: true }).selectOption(sport)
     await page.locator('#match-tools > summary').click()
@@ -756,6 +758,27 @@ try {
   assert.match(contents, /Ice hockey practice, from turn 1, 1 committed, .*complete/)
   assert.match(contents, /American football quick match, from turn 1, 24 committed, .*complete/)
   assert.match(contents, /Automated export check/)
+  {
+    const career = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    await career.goto(new URL('../dist/turn-pro.html', import.meta.url).href)
+    await career.getByRole('button', { name: 'Club season' }).tap()
+    await career.getByRole('button', { name: /^All four sports/ }).tap()
+    const readSave = () => career.evaluate(() => localStorage.getItem('turn-pro-club-v1'))
+    const original = await readSave()
+    await career.getByRole('link', { name: 'Compare builds' }).tap()
+    await career.getByRole('combobox', { name: 'Build sport' }).selectOption('football')
+    await career.getByRole('combobox', { name: 'Trial signature' }).selectOption('hot-read')
+    assert.match(await career.locator('.build-orders').innerText(), /Hot read to/)
+    assert.match(await career.locator('.build-requirements').innerText(), /One shared session/)
+    assert.ok(await career.getByRole('button', { name: 'Equip trial build' }).isDisabled())
+    assert.equal(await readSave(), original)
+    await career.getByRole('button', { name: 'Reset trial' }).tap()
+    assert.equal(await career.getByRole('combobox', { name: 'Trial signature' }).inputValue(), '')
+    assert.equal(await readSave(), original)
+    assert.equal(await career.evaluate(() => document.documentElement.scrollWidth), 390)
+    if (capture) await career.screenshot({ path: join(capture, 'touch-build-comparison.png') })
+    await career.close()
+  }
   console.log('All four quick matches, four-sport career lineups and save restoration, the club final, and touch passed.')
 } finally {
   await browser.close()
