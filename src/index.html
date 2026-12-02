@@ -51,6 +51,7 @@
             <select id="playback-speed" class="playback-speed" aria-label="Playback speed" hidden>
               <option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
             </select>
+            <button id="camera-focus" class="top-action" type="button" title="Zoom to the selected athlete" aria-pressed="false" hidden>Focus view</button>
             <button id="compact-view" class="top-action" type="button" aria-pressed="false" hidden>Compact view</button>
             <details id="match-tools" class="match-tools" hidden>
               <summary>Match tools</summary>
@@ -67,6 +68,7 @@
         <div class="court">
           <canvas id="court-lines" width="1400" height="1040" aria-hidden="true"></canvas>
           <div id="markers" class="markers" aria-label="Athletes on court"></div>
+          <canvas id="camera-map" width="228" height="130" aria-hidden="true" hidden></canvas>
           <div id="match-impact" class="match-impact" aria-hidden="true"></div>
         </div>
         <div id="team-strip" class="team-strip" hidden>

@@ -19,6 +19,7 @@ import type { DefensiveScheme, Formation } from './football.ts'
 import { athleteDirection, drawBasketballAthlete, type AthletePose } from './basketball-art.ts'
 import { drawFieldAthlete } from './field-athlete-art.ts'
 import { FULL_COURT } from './basketball.ts'
+import { boundsOf, closeUp, inCamera, paintCameraMap, projectCamera, replaySubjects, type CameraFrame } from './match-camera.ts'
 
 export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   id: 'basketball' | 'soccer' | 'hockey' | 'football'
@@ -102,6 +103,8 @@ const context = canvas.getContext('2d')!
 const matchLayout = arena.closest('.match-layout')!
 const matchTools = element<HTMLDetailsElement>('match-tools')
 const compactView = element<HTMLButtonElement>('compact-view')
+const cameraFocus = element<HTMLButtonElement>('camera-focus')
+const cameraMap = element<HTMLCanvasElement>('camera-map')
 const athletePicker = element<HTMLSelectElement>('athlete-picker')
 const toolsMenu = element('match-tools-menu')
 let compact = false
@@ -221,7 +224,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -266,6 +269,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let category: string | undefined
   let receiver: string | undefined
   let preview: C | undefined
+  let focusView = false
+  let camera: CameraFrame | undefined
   let venueSurface: HTMLCanvasElement | undefined
   let venueSurfaceSize = ''
   const categories = ['Drive', 'Move', 'Pass', 'Shoot', 'Support', 'Defend', 'Run', 'Kick', 'Routes', 'Protection', 'Coverage']
@@ -351,7 +356,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     return { x: (1 - w) / 2, y: (1 - h + (headroom - 14) / height) / 2, w, h, turned }
   }
 
-  function project(point: Point): Point {
+  function overview(point: Point): Point {
     if (fullCourt()) {
       const frame = fullCourtFrame()
       return { x: frame.left + point.y / FULL_COURT.length * frame.across,
@@ -362,6 +367,31 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     return frame.turned
       ? { x: frame.x + point.y / sport.height * frame.w, y: frame.y + (1 - point.x / sport.width) * frame.h }
       : { x: frame.x + point.x / sport.width * frame.w, y: frame.y + point.y / sport.height * frame.h }
+  }
+
+  function project(point: Point): Point {
+    const position = overview(point)
+    return camera ? projectCamera(position, camera) : position
+  }
+
+  function cameraBounds() {
+    return boundsOf(overview({ x: 0, y: 0 }), overview({
+      x: fullCourt() ? FULL_COURT.width : sport.width,
+      y: fullCourt() ? FULL_COURT.length : sport.height,
+    }))
+  }
+
+  function frameCamera(subjects: readonly Point[]) {
+    const zoom = { basketball: 1.65, soccer: 1.76, hockey: 1.81, football: 1.87 }[sport.id]
+    return closeUp(cameraBounds(), subjects.map(overview), zoom)
+  }
+
+  function planningFocus() {
+    const subject = findAthlete(match.athletes, selected).position
+    const chosen = plan.find(order => order.athlete === selected)
+    const target = receiver ? findAthlete(match.athletes, receiver).position
+      : chosen ? sport.previewTarget(match, chosen, plan) : undefined
+    return frameCamera(target ? [subject, target] : [subject])
   }
 
   function fieldTransform() {
@@ -381,10 +411,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       sport.draw(context, surface)
     } else {
       const frame = fullCourt() ? fullCourtFrame() : undefined
-      const transform = frame
+      const base = frame
         ? new DOMMatrix([0, canvas.height * frame.down / FULL_COURT.width, canvas.width * frame.across / FULL_COURT.length,
           0, canvas.width * frame.left, canvas.height * frame.top])
         : fieldTransform()
+      const transform = camera ? new DOMMatrix([camera.zoom, 0, 0, camera.zoom,
+        camera.offset.x * canvas.width, camera.offset.y * canvas.height]).multiply(base) : base
       // The surface follows the same projection as markers. Orientation and resolution changes rebuild it.
       const size = [arena.clientWidth, arena.clientHeight, canvas.width, canvas.height,
         transform.a, transform.b, transform.c, transform.d, transform.e, transform.f].join('/')
@@ -543,6 +575,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     scoreboard.querySelectorAll<HTMLCanvasElement>('.team-badge canvas').forEach((canvas, index) => drawClubCrest(canvas, teams[index]))
   }
 
+  cameraFocus.addEventListener('click', () => {
+    focusView = !focusView
+    renderBoard()
+  }, { signal })
   compactView.addEventListener('click', () => {
     compact = !compact
     renderBoard()
@@ -558,9 +594,17 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     matchTools.querySelector('summary')?.focus({ preventScroll: true })
   }, { signal })
 
-  function renderBoard() {
+  function renderBoard(replayCamera?: CameraFrame) {
     if (playback) return
     const broadcast = broadcastView()
+    camera = broadcast ? replayCamera ?? (focusView ? planningFocus() : undefined) : undefined
+    if (camera && camera.zoom > 1) arena.dataset.camera = replayCamera ? 'replay' : 'focus'
+    else delete arena.dataset.camera
+    cameraFocus.hidden = !broadcast || match.turn > endTurn()
+    cameraFocus.setAttribute('aria-pressed', String(focusView))
+    cameraMap.hidden = !camera || Boolean(replayCamera)
+    const inset = { x: 12 / Math.max(1, arena.clientWidth), y: 12 / Math.max(1, arena.clientHeight) }
+    const visibleInView = (position: Point) => !camera || Boolean(replayCamera) || camera.zoom === 1 || inCamera(position, inset)
     document.body.classList.toggle('full-court', fullCourt())
     document.body.classList.toggle('tactical-broadcast', broadcast)
     compactView.hidden = !broadcast
@@ -573,7 +617,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         : fieldFrame().w * width / (isPortrait() ? sport.height : sport.width)
       const heightPerUnit = { basketball: 7.4, soccer: 8.1, hockey: 6.5, football: 6.5 }[sport.id]
       const cap = { basketball: 76, soccer: 58, hockey: 59, football: 46 }[sport.id]
-      const sprite = Math.max(28, Math.min(cap, heightPerUnit * unit))
+      const sprite = Math.max(28, Math.min(cap * 1.3, Math.min(cap, heightPerUnit * unit) * (camera?.zoom ?? 1)))
       arena.style.setProperty('--sprite-height', `${sprite}px`)
       athletePicker.replaceChildren(...([0, 1] as const).map(team => {
         const group = document.createElement('optgroup')
@@ -601,6 +645,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (hoops) element('court-title').textContent = fullCourt() ? 'Full court' : 'Half court'
     const holder = findAthlete(match.athletes, match.holder)
     renderPossession(holder)
+    if (camera && !cameraMap.hidden) {
+      paintCameraMap(cameraMap, cameraBounds(), camera, match.athletes.map(athlete => ({
+        position: overview(athlete.position), team: athlete.team,
+        selected: athlete.id === selected, holder: athlete.id === holder.id,
+      })), arena.clientWidth / Math.max(1, arena.clientHeight))
+    }
     markers.innerHTML = match.athletes.map(athlete => {
       const ownsBall = athlete.id === holder.id && !(match.turn > endTurn())
       const queued = plan.some(command => command.athlete === athlete.id)
@@ -614,13 +664,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const direction = broadcast ? athleteDirection(position, project(towards)) : 0
       const facing = project(athlete.position).x > project(holder.position).x ? 'left' : 'right'
       return `<button type="button" class="marker ${athlete.team ? 'away' : 'home'} ${queued ? 'queued' : ''}"
-        style="left:${position.x * 100}%;top:${position.y * 100}%"
+        style="left:${position.x * 100}%;top:${position.y * 100}%"${visibleInView(position) ? '' : ' hidden'}
         aria-label="${description}" title="${description}" aria-pressed="${selected === athlete.id}" data-athlete="${athlete.id}" data-facing="${facing}" data-direction="${direction}"${ownsBall ? ' data-carrier="true"' : ''}>
         <span class="ground-marker" aria-hidden="true"></span><canvas class="${hoops ? 'hooper' : 'field-athlete'}" aria-hidden="true"></canvas>${broadcast ? '' : `<span class="jersey-tag" aria-hidden="true">${athlete.number}</span>`}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
       </button>`
     }).join('')
     const marks = match.athletes.map(athlete => {
       const marker = markers.querySelector<HTMLButtonElement>(`[data-athlete="${athlete.id}"]`)!
+      if (marker.hidden) return undefined
       const pose = broadcast && athlete.id === holder.id ? 'dribble' : broadcast && athlete.team !== holder.team ? 'guard' : 'ready'
       paintAthlete(marker.querySelector('canvas')!, athlete, Number(marker.dataset.direction), pose)
       const position = project(athlete.position)
@@ -645,6 +696,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     for (const id of receivers) {
       const player = findAthlete(match.athletes, id)
       const position = project(player.position)
+      if (!visibleInView(position)) continue
       markers.insertAdjacentHTML('beforeend', `<button class="court-choice field-receiver" type="button"
         data-pass-target="${id}" aria-pressed="${receiver === id}" aria-label="View passes to ${player.name}"
         title="View passes to ${player.name}" style="left:${position.x * 100}%;top:${position.y * 100}%">${player.number}</button>`)
@@ -661,6 +713,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         const target = sport.previewTarget(match, order, plan)
         if (!target) return ''
         const position = project(target)
+        if (!visibleInView(position)) return ''
         const across = arena.clientWidth
         const down = arena.clientHeight
         if (!hoops && used.some(point => Math.hypot((point.x - position.x) * across, (point.y - position.y) * down) < 28)) return ''
@@ -1054,6 +1107,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const focusWasInMatch = element('match-screen').contains(document.activeElement)
     matchTools.open = false
     if (!motion.matches && resolution.events.some(event => event.cue && event.cue.type !== 'plan')) {
+      if (focusView) {
+        focusView = false
+        const holder = findAthlete(starting.athletes, starting.holder)
+        renderBoard(frameCamera(replaySubjects(resolution.events, holder.position)))
+      }
       playback = new AbortController()
       const playing = playback
       skipPlayback.hidden = false
@@ -1111,6 +1169,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       endPlayback()
       if (restoreFocus) commit.focus({ preventScroll: true })
     }
+    focusView = false
     match = resolution.match
     opponentPlanningBase = undefined
     if (motion.matches) {
@@ -1167,6 +1226,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     coached = false
     guidedMatch = false
     guidedStep = undefined
+    focusView = false
     match = next
     opponentPlanningBase = undefined
     track = trackMatch(sport.id, practiceSteps.length ? 'practice' : 'quick match')
@@ -1242,6 +1302,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const changed = size()
     if (changed === previousSize) return
     previousSize = changed
+    if (playback && camera) playback.abort()
     if (!broadcastView() || playback) return
     const current = document.activeElement as HTMLButtonElement | null
     const board = current && markers.contains(current) ? markers : current && lineup.contains(current) ? lineup : undefined

@@ -1028,6 +1028,18 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .club-athlete-portrait { width: 60px; height: 60px; border: 1px solid #6989a3; border-radius: 7px; }
 .athlete-picker { display: grid; gap: 4px; padding: 4px 2px 8px; color: #dae9f1; font-size: .76rem; }
 .athlete-picker select { width: 100%; min-height: 34px; }
+#camera-focus { min-height: 25px; padding: 2px 7px; font-size: .72rem; }
+#camera-focus[aria-pressed="true"] { background: #c9f2f2; color: #142838; border-color: #b6f4f1; }
+.broadcast-playing #camera-focus { display: none; }
+.tactical-broadcast .court #camera-map {
+  inset: auto 9px 9px auto; z-index: 430; width: 114px; height: 65px;
+  box-sizing: border-box; border: 1px solid #7297a2; border-radius: 4px;
+  background: #10212bef; box-shadow: 0 2px 10px #0917229c; pointer-events: none;
+}
+@media (max-width: 560px) {
+  #camera-focus { min-height: 34px; }
+  .tactical-broadcast .court #camera-map { inset: 7px 5px auto auto; width: 94px; height: 54px; }
+}
 #compact-view { min-height: 25px; padding: 2px 7px; font-size: .72rem; }
 #compact-view[aria-pressed="true"] { background: #bedfea; color: #132338; }
 .broadcast-playing #compact-view { display: none; }
