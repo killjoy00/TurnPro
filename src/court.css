@@ -1201,6 +1201,12 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   margin-bottom: 7px; padding: 8px; background: #193238; border-left: 2px solid #94d4cb; font-size: .83rem;
 }
 .build-situation h6 { margin: 0; font-size: .85rem; }
+.build-practice {
+  margin: 10px 0; padding: 9px; border: 1px solid #365d70; border-radius: 4px; background: #172d39;
+}
+.build-practice label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.build-practice select { min-height: 38px; }
+.build-practice p { margin-top: 5px; color: #c8dce1; font-size: .8rem; }
 .build-study .club-actions + p { margin-top: 7px; font-size: .8rem; }
 @media (max-width: 460px) {
   .build-context, .build-controls, .build-pair { grid-template-columns: minmax(0, 1fr); }

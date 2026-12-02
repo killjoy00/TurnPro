@@ -30,7 +30,7 @@ export function planTurnV1(match: Match, team: Team, style: FootballStyle = 'bal
     return plan
   }
 
-  const calls = options.filter((order): order is Play => order.athlete === match.holder && order.kind !== 'play-action' && order.kind !== 'hot-read')
+  const calls = options.filter((order): order is Play => order.athlete === match.holder && !['play-action', 'hot-read', 'flat-pass'].includes(order.kind))
   const kick = kickingPlan(match, team, calls)
   if (kick.length) return kick
   const urgent = match.turn >= TURN_LIMIT - 3 && match.score[otherTeam(team)] > match.score[team]

@@ -5,7 +5,7 @@ import { prospectSeason } from './prospects.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -26,6 +26,7 @@ export interface ClubView {
   getClub(): Club | null
   update(club: Club): void
   start(focus?: FocusId, bench?: BasketballBenchChoice): void
+  practiceBuild(draft: BuildDraft, equipped: boolean): void
   recruit(id: string): void
   train(id: string, focus: TrainingFocus): void
   chooseBranch(id: string, branch: Technique): void
@@ -66,17 +67,17 @@ function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
     <br>${remaining} of ${legs} ${legs === 1 ? 'leg' : 'legs'} left · A tied series goes to ${tiebreak}. ${stakes}</p>`
 }
 
-export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal) {
+export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal, initialDraft?: BuildDraft) {
   const startingTab = (club: Club | null) => club ? (nextFixture(club)?.sport ?? seasonSports(club.mode)[0]) : 'basketball'
   let lineupSport: Sport = startingTab(controller.getClub())
-  let athlete = 'reed'
+  let athlete = initialDraft?.id ?? 'reed'
   let message = ''
   let choosingSeason = false
   let benchChoice: BasketballBenchChoice | undefined
   let chosenFocus: FocusId | '' | undefined
   let lastDrillSport: Sport | undefined
-  let buildDraft: BuildDraft | undefined
-  let compareOpen = false
+  let buildDraft = initialDraft
+  let compareOpen = Boolean(initialDraft)
 
   function render() {
     const club = controller.getClub()
@@ -479,14 +480,21 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       return
     }
     message = ''
-    if ((data.action === 'reset-build' || data.action === 'apply-build') && buildDraft) {
+    if (buildDraft && (data.action === 'play-equipped-build' || data.action === 'play-trial-build')) {
+      controller.practiceBuild(buildDraft, data.action === 'play-equipped-build')
+      return
+    }
+    if ((data.action === 'reset-build' || data.action === 'apply-build' || data.action === 'learn-trial-build') && buildDraft) {
       const club = controller.getClub()!
       const { id, sport, loadout } = buildDraft
-      if (data.action === 'apply-build') {
+      if (data.action !== 'reset-build') {
         try {
           if (!nextFixture(club) || club.pending) throw new Error('Complete this fixture or start a new season to equip a build.')
-          controller.update(equipSignature(equip(club, id, sport, loadout.passive), id, sport, loadout.signature))
-          message = `${profile(id).name} equipped the trial build for ${SPORT[sport]}.`
+          const learning = data.action === 'learn-trial-build' && loadout.signature
+          const prepared = learning ? learnSignature(club, id, sport, learning) : club
+          controller.update(equipSignature(equip(prepared, id, sport, loadout.passive), id, sport, loadout.signature))
+          message = learning ? `${profile(id).name} learned and equipped ${SIGNATURES[learning].label} for ${SPORT[sport]}.`
+            : `${profile(id).name} equipped the trial build for ${SPORT[sport]}.`
           render()
         } catch (error) {
           container.querySelector('.club-status')!.textContent = error instanceof Error ? error.message : 'Could not equip this build.'

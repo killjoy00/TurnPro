@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { FORMATION_RULES_VERSION } from '../src/football.ts'
 import test from 'node:test'
 import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
@@ -86,6 +87,11 @@ test('settlement plays the other league match with both clubs’ scouted systems
     club.league.seedOffset = offset
     const otherScore = state => {
       const active = beginClubFixture(state)
+      // Keep the existing football golden scores tied to the saved formation-era rules.
+      if (sport === 'football') {
+        active.pending.rules = FORMATION_RULES_VERSION
+        active.pending.start.match.rulesVersion = FORMATION_RULES_VERSION
+      }
       return settleFixture(active, [1, 0], openClubFixture(active).match.athletes).league.otherResults[0]
     }
     assert.deepEqual(otherScore(club), original)

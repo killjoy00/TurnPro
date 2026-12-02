@@ -235,6 +235,10 @@ export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readon
   return match
 }
 
+export function clubPosition(match: Match, player: Player): number {
+  return player.team === match.offense ? player.slot : DEFENSE_LINEUP[player.slot]
+}
+
 export function clubAppearances(match: Match): Appearance[] {
   return match.club?.orders.map((orders, slot) => ({ slot, stamina: match.energy[0].o[slot], orders })) ?? []
 }
@@ -562,7 +566,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const cost = (order ? ACTIONS[order.kind].stamina : -recovery) + carryCost
     const stamina = clamp(player.stamina - cost, 0, 100)
     if (player.team === 0 && next.club) {
-      const slot = unit === 'o' ? player.slot : DEFENSE_LINEUP[player.slot]
+      const slot = clubPosition(match, player)
       next.energy[0].o[slot] = stamina
       if (order) next.club.orders[slot] += 1
     } else {

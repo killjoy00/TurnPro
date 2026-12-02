@@ -11,10 +11,12 @@ import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
-import { chooseMasteryBranch, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
+import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
+import { createBuildTrial, equippedLoadout, type BuildTrial } from './build-comparison.ts'
+import type { BuildDraft } from './build-comparison-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
 import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
@@ -254,7 +256,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   },
 }
 
-function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle }) {
+function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle }, trial?: Extract<BuildTrial, { sport: 'hockey' }>) {
   const hockeyView: SportView<hockey.Match, hockey.Command> = {
     id: 'hockey',
     surfaceName: 'Ice rink',
@@ -340,10 +342,10 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
       return `Period ${hockey.period(match)} · Attack ${attack}`
     },
   }
-  mountGame(hockeyView, signal, season)
+  mountGame(trial ? buildTrialView(hockeyView, trial.match, trial.athleteId) : hockeyView, signal, season)
 }
 
-function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle }) {
+function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle }, trial?: Extract<BuildTrial, { sport: 'football' }>) {
   const footballView: SportView<football.Match, football.Command> = {
     id: 'football',
     turnName: 'Snap',
@@ -437,7 +439,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       return `${teamNames(match)[match.offense]} offense · ${football.spotLabel(match.yard)} · Attack ${attack}`
     },
   }
-  mountGame(footballView, signal, season)
+  mountGame(trial ? buildTrialView(footballView, trial.match, trial.athleteId) : footballView, signal, season)
 }
 
 const selector = document.getElementById('sport') as HTMLSelectElement
@@ -456,7 +458,8 @@ const startGuide = document.getElementById('start-guide') as HTMLButtonElement
 const skipGuide = document.getElementById('skip-guide') as HTMLButtonElement
 const resumeQuick = document.getElementById('resume-quick') as HTMLButtonElement
 let guideSeen = false
-let screen: 'quick' | 'club' | 'fixture' = 'quick'
+let screen: 'quick' | 'club' | 'fixture' | 'trial' = 'quick'
+let returningBuild: BuildDraft | undefined
 let route = new AbortController()
 let club: Club | null = null
 let lastSaved: string | null = null
@@ -534,7 +537,7 @@ function changeScreen(next: typeof screen) {
   selector.hidden = next !== 'quick'
   document.getElementById('restart')!.hidden = next !== 'quick'
   document.getElementById('quick-defense')!.hidden = next !== 'quick'
-  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : 'Club season'
+  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : next === 'trial' ? 'Back to builds' : 'Club season'
   renderQuickStart()
 }
 
@@ -607,13 +610,37 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 
+function buildTrialView<S extends VersionedMatch, C extends PlanCommand>(sport: SportView<S, C>, sample: S, id: string): SportView<S, C> {
+  return {
+    ...sport, create: () => structuredClone(sample),
+    turnLimit: 1, turns: undefined, practices: [], trialAthlete: id,
+    intro: 'Build trial · Resolve one turn, then return to compare the other loadout. Career progress is unaffected.',
+  }
+}
+
+function practiceBuild(draft: BuildDraft, equipped: boolean) {
+  if (!club) return
+  const { id, sport, slot, loadout, situation } = draft
+  const trial = createBuildTrial(club, id, sport, slot, equipped ? equippedLoadout(clubAthlete(club, id), sport) : loadout, situation)
+  returningBuild = draft
+  changeScreen('trial')
+  if (trial.sport === 'basketball') mountGame(buildTrialView(basketballView, trial.match, trial.athleteId), route.signal)
+  else if (trial.sport === 'soccer') mountGame(buildTrialView(soccerView, trial.match, trial.athleteId), route.signal)
+  else if (trial.sport === 'hockey') mountHockey(route.signal, undefined, trial)
+  else mountFootball(route.signal, undefined, trial)
+  document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
+}
+
 function showClub() {
+  const initialDraft = screen === 'trial' ? returningBuild : undefined
+  returningBuild = undefined
   changeScreen('club')
   const signal = route.signal
   mountClub(clubScreen, {
     getClub: () => club,
     update: updateClub,
     start: enterFixture,
+    practiceBuild,
     recruit: id => updateClub(recruit(club!, id)),
     chooseBranch: (id, branch) => updateClub(chooseMasteryBranch(club!, id, branch)),
     prioritize: (id, number) => updateClub(setFixturePriority(club!, id, number)),
@@ -638,8 +665,9 @@ function showClub() {
       const raw = await file.text()
       if (!signal.aborted) updateClub(verifyClub(readClub(raw)))
     },
-  }, signal)
-  clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
+  }, signal, initialDraft)
+  if (initialDraft) clubScreen.querySelector<HTMLElement>('#club-builds summary')?.focus()
+  else clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
 }
 
 selector.addEventListener('change', () => showQuick(true))

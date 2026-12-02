@@ -10,13 +10,14 @@ export interface BuildDraft {
   id: string
   sport: Sport
   slot: number
+  situation: number
   loadout: Loadout
 }
 
 export function startBuildDraft(club: Club, id: string, sport: Sport): BuildDraft {
   const player = clubAthlete(club, id)
   const slot = club.lineups[sport].indexOf(id)
-  return { id, sport, slot: slot >= 0 ? slot : previewPositions(player, sport)[0], loadout: equippedLoadout(player, sport) }
+  return { id, sport, slot: slot >= 0 ? slot : previewPositions(player, sport)[0], situation: 0, loadout: equippedLoadout(player, sport) }
 }
 
 function buildCard(title: string, loadout: Loadout, state: ReturnType<typeof compareBuilds>, trial: boolean) {
@@ -82,8 +83,19 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
     </section>`).join('')}
     <p>Examples use this athlete’s stamina and position. Conditional passives and reactions use the triggers on the build cards.</p>
   </div>
+  <div class="build-practice">
+    <label>Match situation <select id="build-situation" aria-label="Match situation">
+      ${comparison.examples.map((example, index) => option(String(index), example.label, String(draft.situation))).join('')}
+    </select></label>
+    <div class="club-actions">
+      <button type="button" data-action="play-equipped-build">Play equipped</button>
+      <button type="button" data-action="play-trial-build">Play trial</button>
+    </div>
+    <p>Play one turn from the same position. Practice never spends camp time or records XP.</p>
+  </div>
   <div class="club-actions">
     <button type="button" data-action="apply-build" ${canEdit && comparison.changed && comparison.prerequisites.ready ? '' : 'disabled'}>Equip trial build</button>
+    ${canEdit && comparison.prerequisites.canLearnAndEquip ? '<button type="button" data-action="learn-trial-build">Learn and equip · 1 camp session</button>' : ''}
     <button type="button" data-action="reset-build" ${comparison.changed ? '' : 'disabled'}>Reset trial</button>
   </div>
   <p class="muted">The trial uses no camp sessions. Equipping applies the two slots only.${canEdit ? '' : ' Finish the active fixture or start a new season to change gear.'}</p>`
@@ -93,6 +105,7 @@ export function updateBuildDraft(club: Club, draft: BuildDraft, input: HTMLSelec
   switch (input.id) {
     case 'build-sport': return startBuildDraft(club, draft.id, input.value as Sport)
     case 'build-position': return { ...draft, slot: Number(input.value) }
+    case 'build-situation': return { ...draft, situation: Number(input.value) }
     case 'build-passive': return { ...draft, loadout: { ...draft.loadout, passive: input.value as Technique || null } }
     case 'build-signature': return { ...draft, loadout: { ...draft.loadout, signature: input.value as Signature || null } }
     default: return draft
