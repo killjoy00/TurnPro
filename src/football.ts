@@ -535,7 +535,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
-  if (match.rulesVersion !== RULES_VERSION && match.rulesVersion !== PREVIOUS_RULES_VERSION) throw new Error('Unsupported football rules version.')
+  if (![PREVIOUS_RULES_VERSION, FORMATION_RULES_VERSION, RULES_VERSION].includes(match.rulesVersion)) throw new Error('Unsupported football rules version.')
   if (finished(match)) throw new Error('This game is over.')
   validatePlans(match, plans, COMMAND_LIMIT, legalCommands)
   const next = structuredClone(match)

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareBuilds, comparisonReadiness, previewPositions } from '../src/build-comparison.ts'
+import { compareBuilds, comparisonReadiness, createBuildTrial, previewPositions } from '../src/build-comparison.ts'
 import { clubAthlete, createClub, equipSignature, learnSignature } from '../src/club.ts'
+import * as basketball from '../src/basketball.ts'
+import * as soccer from '../src/soccer.ts'
+import * as hockey from '../src/hockey.ts'
+import * as football from '../src/football.ts'
 
 const empty = { passive: null, signature: null }
 
@@ -46,4 +50,26 @@ test('position and stamina gate example orders across all sports', () => {
   vale.fatigue = 100
   const tired = compareBuilds(club, 'vale', 'football', 0, { passive: null, signature: 'hot-read' })
   assert.ok(tired.examples.every(example => !example.added.length))
+})
+
+test('both builds use the same start and can play a turn without mutating the club', () => {
+  const club = createClub('all')
+  const initial = JSON.stringify(club)
+  for (const [sport, slot, resolver, signature] of [
+    ['basketball', 1, basketball, 'cut-and-finish'],
+    ['soccer', 8, soccer, 'cut-and-finish'],
+    ['hockey', 6, hockey, 'backdoor-tip'],
+    ['football', 10, football, 'chip-release'],
+  ]) {
+    const a = createBuildTrial(club, 'vale', sport, slot, empty, 1)
+    const b = createBuildTrial(club, 'vale', sport, slot, { passive: null, signature }, 1)
+    assert.equal(a.athleteId, b.athleteId)
+    const selected = b.match.athletes.find(player => player.id === b.athleteId)
+    assert.equal(selected.name, 'Vale')
+    assert.equal(selected.signature, signature)
+    assert.equal(b.match.athletes.filter(player => player.team === 0 && player.name === 'Vale').length, 1)
+    assert.deepEqual(a.match.athletes.map(player => player.position), b.match.athletes.map(player => player.position))
+    for (const scenario of [a, b]) assert.equal(resolver.resolveTurn(scenario.match, [[], []]).match.turn, 2)
+  }
+  assert.equal(JSON.stringify(club), initial)
 })

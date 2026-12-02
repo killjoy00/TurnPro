@@ -62,6 +62,10 @@ test('rules v2 remains playable and v3 assignment plans round-trip in a club sav
   assert.ok(matchHas(old.match, back, 'protect'))
   assert.ok(!matchHas(old.match, back, left.kind))
   assert.ok(!matchHas(old.match, qb, flat.kind))
+  const oldReply = old.opponent(old.match, 1)
+  const oldTurn = football.resolveTurn(old.match, [[deep, { athlete: back, kind: 'protect' }], oldReply])
+  const oldSave = saveClubTurn(previous, [deep, { athlete: back, kind: 'protect' }], oldTurn.match, undefined, oldReply, oldTurn.events)
+  assert.deepEqual(openClubFixture(readClub(JSON.stringify(oldSave))).match, oldTurn.match)
   const active = openClubFixture(saved)
   const reply = active.opponent(active.match, 1)
   const play = [flat, release]
