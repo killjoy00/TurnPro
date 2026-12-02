@@ -1,3 +1,4 @@
+import { drawClubCrest } from './club-crests.ts'
 import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
@@ -326,8 +327,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const width = Math.max(1, arena.clientWidth)
     const height = Math.max(1, arena.clientHeight)
     const aspect = FULL_COURT.length / FULL_COURT.width
-    const topPadding = Math.min(65, height * .135)
-    const bottomPadding = Math.min(23, height * .055)
+    const topPadding = Math.min(37, height * .105)
+    const bottomPadding = Math.min(16, height * .045)
     const breadth = Math.min(width * .927, (height - topPadding - bottomPadding) * aspect)
     const across = breadth / width
     const down = breadth / aspect / height
@@ -526,7 +527,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       ? `<strong>Final</strong>${home === away ? 'Draw' : `${teams[home > away ? 0 : 1]} win`}`
       : `<strong>${turnName} ${match.turn} / ${endTurn()}</strong>${sport.clockDetail(match, isPortrait())}`
     const badge = (team: Team) => broadcastView()
-      ? `<span class="team-badge" aria-hidden="true">${teams[team].slice(0, 1)}</span>` : ''
+      ? `<span class="team-badge" aria-hidden="true"><canvas width="60" height="60"></canvas></span>` : ''
     scoreboard.innerHTML = `
       <div class="team-score home">
         ${badge(0)}<div class="team-name"><b>${teams[0]}</b><small>You</small></div><strong class="points">${home}</strong>
@@ -535,6 +536,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       <div class="team-score away">
         <strong class="points">${away}</strong><div class="team-name"><b>${teams[1]}</b><small>${sport.opponentDetail(match)}</small></div>${badge(1)}
       </div>`
+    scoreboard.querySelectorAll<HTMLCanvasElement>('.team-badge canvas').forEach((canvas, index) => drawClubCrest(canvas, teams[index]))
   }
 
   compactView.addEventListener('click', () => {
@@ -782,6 +784,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       if (tacticsDetail.textContent !== detail) tacticsDetail.textContent = detail
     }
     budget.textContent = `${plan.length} / ${sport.limit(match)} commands`
+    const selectedAthlete = findAthlete(match.athletes, selected)
+    element('mobile-plan-info').textContent = `${selectedAthlete.name} · ${plan.length}/${sport.limit(match)} orders`
     const visibleOrders = broadcastView() && match.turn <= endTurn()
       ? Array.from({ length: sport.limit(match) }, (_, index) => plan[index]) : plan
     orders.innerHTML = visibleOrders.length ? `<ul style="--slot-count:${sport.limit(match)}">${visibleOrders.map((command, index) => {
@@ -1212,7 +1216,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   render()
   const size = () => `${arena.clientWidth}×${arena.clientHeight}`
   let previousSize = size()
+  const fittedViewport = matchMedia('(min-width: 900px) and (min-height: 640px)')
+  function fitArena() {
+    if (!broadcastView() || !fittedViewport.matches) {
+      arena.style.removeProperty('--arena-fit')
+      return
+    }
+    if (playback) return
+    const bottom = arena.closest('.match-layout')!.getBoundingClientRect().bottom + window.scrollY
+    const chrome = bottom - arena.clientHeight
+    const fitted = Math.round(Math.min(660, Math.max(242, window.innerHeight - chrome - 10)))
+    if (arena.style.getPropertyValue('--arena-fit') !== `${fitted}px`) arena.style.setProperty('--arena-fit', `${fitted}px`)
+  }
   const resize = new ResizeObserver(() => {
+    fitArena()
     const changed = size()
     if (changed === previousSize) return
     previousSize = changed
@@ -1226,6 +1243,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     renderBoard()
     if (board && value != null) board.querySelector<HTMLElement>(`[${key}="${value}"]`)?.focus({ preventScroll: true })
   })
-  resize.observe(arena)
+  for (const fittingPart of [arena, element('quick-start'), element('scoreboard'), element('team-strip'), benchPanel,
+    lineup, arena.closest('.match-layout')!.querySelector('.plan')!]) resize.observe(fittingPart)
+  fittedViewport.addEventListener('change', fitArena, { signal })
   signal.addEventListener('abort', () => resize.disconnect(), { once: true })
 }

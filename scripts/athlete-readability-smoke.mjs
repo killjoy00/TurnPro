@@ -17,6 +17,8 @@ try {
   await clubPage.evaluate(club => localStorage.setItem('turn-pro-club-v1', JSON.stringify(club)), createClub('basketball'))
   await clubPage.reload()
   await clubPage.getByRole('button', { name: 'Club season' }).click()
+  const artLoaded = canvas => canvas.width === 128
+  await clubPage.waitForFunction(() => document.querySelector('.club-athlete-portrait')?.width === 128)
   const clubPortrait = await clubPage.locator('.club-athlete-portrait').evaluate(canvas => canvas.toDataURL())
   if (capture) await clubPage.locator('.club-athlete-portrait').scrollIntoViewIfNeeded()
   await save(clubPage, 'deck-club-reed')
@@ -74,6 +76,10 @@ try {
       }
       const before = await page.locator('#markers [data-athlete]').evaluateAll(elements =>
         elements.map(element => [element.style.left, element.style.top]))
+      if (label !== 'phone') await page.waitForFunction(() => {
+        const commit = document.querySelector('#commit').getBoundingClientRect()
+        return commit.top >= 0 && commit.bottom <= innerHeight
+      })
       await save(page, `${label}-${sport}-crowded`)
       if (sport === 'basketball' && label === 'deck') {
         await page.getByRole('button', { name: 'Shoot plays' }).click()
@@ -95,6 +101,7 @@ try {
       await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(ball.id)
       assert.match(await page.locator('.surface-jersey.named').filter({ hasText: ball.name }).first().innerText(), new RegExp(ball.name))
       if (label === 'deck' && ball.name === 'Reed') {
+        await page.locator('.hooper-portrait').evaluate(artLoaded).then(loaded => assert.ok(loaded))
         const portrait = await page.locator('.hooper-portrait').evaluate(canvas => canvas.toDataURL())
         assert.equal(portrait, clubPortrait)
       }
@@ -141,6 +148,13 @@ try {
   }
   assert.equal(await phone.locator('#orders .order-slot:not(.empty)').count(), 4)
   assert.match(await phone.locator('#orders').innerText(), /STA/)
+  const orders = phone.locator('#orders .order-slot')
+  const slots = await orders.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  assert.deepEqual(slots, [slots[0], slots[0], slots[2], slots[2]])
+  assert.ok(slots[2] > slots[0])
+  await phone.evaluate(() => scrollTo(0, 0))
+  assert.ok(await phone.locator('#commit').evaluate(button => button.getBoundingClientRect().bottom <= innerHeight))
+  await phone.locator('#orders').scrollIntoViewIfNeeded()
   await save(phone, 'touch-soccer-four-orders')
   await phone.getByRole('button', { name: 'Commit turn' }).tap()
   assert.match(await phone.locator('.turn-clock').innerText(), /Turn 2/i)

@@ -68,7 +68,7 @@ export async function playResolution(
 
   const pause = (duration: number) => animate(ball, [{ opacity: 1 }, { opacity: 1 }], duration)
 
-  async function inPose(id: string, pose: AthletePose, task: () => Promise<void>, direction?: number) {
+  async function inPose(id: string, pose: AthletePose, task: () => Promise<void>, direction?: number, stepTime = 52) {
     const marker = markers.get(id)
     const canvas = marker?.querySelector<HTMLCanvasElement>('.hooper, .field-athlete')
     const player = players.get(id)
@@ -77,14 +77,14 @@ export async function playResolution(
     if (direction !== undefined) marker.dataset.direction = String(direction)
     const facing = Number(marker.dataset.direction) || 0
     marker.dataset.pose = pose
-    drawPose(canvas, player, facing, pose)
+    drawPose(canvas, player, facing, pose, pose === 'dribble' ? 1 : 0)
     let nextFrame = 0
     let previous = 0
     const born = performance.now()
     const animated = pose === 'run' || pose === 'dribble'
     const advance = (now: number) => {
       if (signal.aborted) return
-      const phase = Math.floor((now - born) * speed / 85) % 3
+      const phase = Math.floor((now - born) * speed / stepTime) % 6
       if (phase !== previous) drawPose(canvas, player, facing, pose, phase)
       previous = phase
       nextFrame = requestAnimationFrame(advance)
@@ -249,9 +249,13 @@ export async function playResolution(
       positions.set(move.athlete, move.to)
       marker.dataset.facing = project(move.to).x < project(move.from).x ? 'left' : 'right'
       marker.classList.add('running')
-      const duration = broadcast ? 300 : 260
+      const start = project(move.from)
+      const finish = project(move.to)
+      const pixels = Math.hypot((start.x - finish.x) * board.clientWidth, (start.y - finish.y) * board.clientHeight)
+      const duration = broadcast ? Math.max(180, Math.min(590, 160 + pixels * 1.85)) : 260
+      const stepTime = Math.max(39, Math.min(74, duration * 10 / Math.max(30, pixels)))
       const moveMarker = inPose(move.athlete, 'run', () => travel(marker, move.from, move.to, duration),
-        athleteDirection(project(move.from), project(move.to))).finally(() => marker.classList.remove('running'))
+        athleteDirection(start, finish), stepTime).finally(() => marker.classList.remove('running'))
       if (holder !== move.athlete) return [moveMarker]
       const follow = travel(ball, ballAt, move.to, duration)
       ballAt = move.to

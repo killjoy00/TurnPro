@@ -1,3 +1,4 @@
+import { drawAuthoredAthlete } from './authored-athletes.ts'
 import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
@@ -8,15 +9,15 @@ export type FieldSport = 'soccer' | 'hockey' | 'football'
 const ink = '#182037'
 const palettes = {
   soccer: [
-    { top: '#5cdef0', shade: '#2585ae', trim: '#d6fffe', pants: '#29486f' },
+    { top: '#397f8e', shade: '#1f5365', trim: '#e8ecdc', pants: '#ddd9c8' },
     { top: '#fff2d4', shade: '#efac8c', trim: '#b64748', pants: '#a13e51' },
   ],
   hockey: [
-    { top: '#354b9c', shade: '#293163', trim: '#a8e9ff', pants: '#253659' },
+    { top: '#317187', shade: '#1b4359', trim: '#ebe7d3', pants: '#284e60' },
     { top: '#dc554c', shade: '#953c55', trim: '#ffdec2', pants: '#51354e' },
   ],
   football: [
-    { top: '#537ae3', shade: '#3c52a2', trim: '#ddedff', pants: '#263c75' },
+    { top: '#397a88', shade: '#275363', trim: '#f2eadb', pants: '#ddd9c8' },
     { top: '#ffc36a', shade: '#dc814f', trim: '#fff3c9', pants: '#854751' },
   ],
 }
@@ -26,6 +27,7 @@ export function drawFieldAthlete(
   canvas: HTMLCanvasElement, sport: FieldSport, athlete: AthleteSnapshot,
   facing: number, pose: AthletePose, phase = 0,
 ) {
+  if (drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase)) return
   const key = [sport, (athlete.clubId ?? athlete.name), athlete.role, athlete.team, facing, pose, phase].join('/')
   let art = frames.get(key)
   if (!art) {
@@ -65,7 +67,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   const stickSwing = skate && release
   const reach = !kick && (release || pose === 'catch')
   const lean = pose === 'recoil' ? -8 : release ? 8 : moving || skate ? 6 : 2
-  const stride = moving ? (skate ? [4, 16, -14] : [3, 12, -11])[phase] : 3
+  const stride = moving ? Math.sin(phase * Math.PI / 3) * (skate ? 18 : 14) : 3
   const height = (identity.stature - 1) * 45
   const crouch = bracing ? 6 : moving || skate ? 3 : 0
   const build = identity.build

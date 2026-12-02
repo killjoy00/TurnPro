@@ -1,3 +1,8 @@
+import { installAuthoredAthletes } from './authored-athletes.ts'
+import readyArt from './art/ready.webp'
+import basketballArt from './art/basketball.webp'
+import soccerArt from './art/soccer.webp'
+import athletePortraits from './art/portraits.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -625,6 +630,7 @@ function showClub() {
 selector.addEventListener('change', () => showQuick(true))
 defense.addEventListener('change', () => showQuick(false))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
+installAuthoredAthletes({ ready: readyArt, basketball: basketballArt, soccer: soccerArt, portraits: athletePortraits })
 showQuick(true)
 
 const learn = document.getElementById('learn-dialog') as HTMLDialogElement

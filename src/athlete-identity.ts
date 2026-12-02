@@ -1,3 +1,4 @@
+import { drawAuthoredPortrait } from './authored-athletes.ts'
 import type { Point } from './math.ts'
 
 const complexions = [
@@ -99,6 +100,7 @@ export function drawAthleteHead(ctx: CanvasRenderingContext2D, center: Point, lo
 }
 
 export function drawAthletePortrait(canvas: HTMLCanvasElement, name: string, away = false, clubId?: string) {
+  if (drawAuthoredPortrait(canvas, name, away, clubId)) return
   canvas.width = 96
   canvas.height = 96
   const ctx = canvas.getContext('2d')!

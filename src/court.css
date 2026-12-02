@@ -1154,3 +1154,50 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 
 .technical-drill .drill-detail { display: block; }
+
+.mobile-plan-info { display: none; }
+.tactical-broadcast .option small { font-size: .72rem; line-height: 1.2; }
+.tactical-broadcast .orders .order-slot { gap: 4px; font-size: .75rem; line-height: 1.2; }
+.tactical-broadcast .orders .order-slot small { font-size: .69rem; }
+.tactical-broadcast .athlete-header small,
+.tactical-broadcast .stamina-value { font-size: .74rem; }
+@media (min-width: 900px) and (min-height: 640px) {
+  .tactical-broadcast .court,
+  .tactical-broadcast:not(.basketball) .court,
+  .tactical-broadcast:has(#quick-start:not([hidden])) .court,
+  .tactical-broadcast:not(.basketball):has(#quick-start:not([hidden])) .court { height: var(--arena-fit, 380px); }
+  .tactical-broadcast #team-tactics:not([hidden]) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .tactical-broadcast #team-tactics-detail { margin-left: 10px; }
+}
+@media (max-width: 530px) {
+  .tactical-broadcast #match-screen { padding-bottom: 86px; }
+  .tactical-broadcast .plan .orders { grid-column: 1 / -1; }
+  .tactical-broadcast .orders ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .tactical-broadcast .orders .order-slot { min-height: 51px; padding: 7px 37px 7px 8px; }
+  .tactical-broadcast .orders .order-slot .remove { min-width: 34px; min-height: 43px; }
+  .tactical-broadcast .action-groups button { min-height: 36px; }
+  .tactical-broadcast .match-tools-menu button { min-height: 42px; }
+  .tactical-broadcast .plan .commit-area {
+    position: fixed; inset: auto 0 0; z-index: 560; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(126px, 45%); align-items: center; gap: 4px 8px;
+    border-top: 1px solid #416379; padding: 7px 14px max(7px, env(safe-area-inset-bottom));
+    background: #132438; box-shadow: 0 -6px 20px #08162480;
+  }
+  .tactical-broadcast .mobile-plan-info { display: block; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .tactical-broadcast .commit-note,
+  .tactical-broadcast #projection-context { grid-column: 1 / -1; padding: 0; }
+  .tactical-broadcast .commit-note:empty { display: none; }
+}
+
+.tactical-broadcast .team-badge {
+  width: 31px; flex-basis: 31px; border: 0; background: transparent; border-radius: 2px;
+}
+.tactical-broadcast .away .team-badge,
+.tactical-broadcast:not(.basketball) .home .team-badge { background: transparent; }
+.tactical-broadcast .team-badge canvas { display: block; width: 31px; height: 31px; }
+@media (max-width: 530px) {
+  html:has(.tactical-broadcast #match-screen:not([hidden])) { scroll-padding-bottom: 82px; }
+}

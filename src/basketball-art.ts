@@ -1,3 +1,4 @@
+import { drawAuthoredAthlete } from './authored-athletes.ts'
 import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
@@ -6,7 +7,7 @@ export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoo
 
 const ink = '#201e35'
 const uniforms = [
-  { body: '#28c8d5', shade: '#197caa', trim: '#d2fff0', number: '#152842', shorts: '#23547c', shoe: '#a7f2e9' },
+  { body: '#327687', shade: '#185567', trim: '#e9e9ce', number: '#eff4dc', shorts: '#255465', shoe: '#e7e7d0' },
   { body: '#fff2d8', shade: '#e7ad8e', trim: '#b7314d', number: '#61263c', shorts: '#9f3450', shoe: '#ffe8c4' },
 ]
 const frames = new Map<string, HTMLCanvasElement>()
@@ -32,7 +33,7 @@ function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, 
   const forward = { x: Math.cos(angle), y: Math.sin(angle) }
   const side = { x: -forward.y, y: forward.x }
   const movement = pose === 'run' || pose === 'dribble'
-  const stride = movement ? (phase === 1 ? 17 : phase === 2 ? -17 : 0) : 0
+  const stride = movement ? Math.sin(phase * Math.PI / 3) * 19 : 0
   const rise = pose === 'shoot' ? 7 : 0
   const planted = pose === 'brace' || pose === 'guard'
   const crouch = pose === 'brace' || pose === 'recoil' ? 11 : pose === 'guard' ? 8 : movement ? 5 : 3
@@ -144,6 +145,7 @@ function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, 
 export function drawBasketballAthlete(
   canvas: HTMLCanvasElement, athlete: AthleteSnapshot, facing = 0, pose: AthletePose = 'ready', phase = 0,
 ) {
+  if (drawAuthoredAthlete(canvas, 'basketball', athlete, facing, pose, phase)) return
   const art = drawFrame(athlete, facing, pose, phase)
   if (canvas.width !== art.width) canvas.width = art.width
   if (canvas.height !== art.height) canvas.height = art.height
