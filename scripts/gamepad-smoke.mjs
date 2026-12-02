@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { createClub } from '../src/club.ts'
 
 const browser = await chromium.launch()
 try {
@@ -80,6 +81,26 @@ try {
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 2/i)
   assert.equal(await page.locator('#commit:focus').count(), 1)
   assert.equal(await page.locator('.timeline').count(), 1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.evaluate(raw => localStorage.setItem('turn-pro-club-v1', raw), JSON.stringify(createClub('basketball')))
+  await page.reload()
+  await page.getByRole('button', { name: 'Club season' }).focus()
+  await press(0)
+  await page.locator('.basketball-rotation summary').focus()
+  await press(0)
+  await page.getByLabel('Sixth player').focus()
+  await press(0)
+  await press(13)
+  await press(0)
+  const reserve = await page.locator('#sixth-player option:checked').textContent()
+  assert.ok(reserve.includes('STA'))
+  await page.getByRole('button', { name: 'Play fixture', exact: true }).focus()
+  await press(0)
+  await page.locator('#team-order').focus()
+  await press(0)
+  assert.equal(await page.locator('#team-order').getAttribute('aria-pressed'), 'true')
+  await press(3)
+  assert.ok((await page.locator('#lineup').textContent()).includes(reserve.split(' · ')[0]))
   assert.deepEqual(errors, [])
   console.log('Controller navigation, button remapping, order selection, and turn commitment passed.')
 } finally {

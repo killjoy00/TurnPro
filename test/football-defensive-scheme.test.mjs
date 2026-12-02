@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as football from '../src/football.ts'
-import { createClub, readClub } from '../src/club.ts'
+import { CLUB_VERSION, createClub, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const inside = { athlete: '1-o-0', kind: 'inside' }
@@ -54,7 +54,7 @@ test('club replay retains a defense scheme across unit changes and a return to B
   assert.ok(steps.some(step => step.events.some(event => /defend in Balanced/.test(event.text))))
   assert.deepEqual(openClubFixture(club).history.map(turn => turn.events), steps.map(step => step.events))
   const legacy = reload({ ...beginClubFixture(createClub('football')), version: 14 })
-  assert.equal(legacy.version, 16)
+  assert.equal(legacy.version, CLUB_VERSION)
   assert.equal(legacy.pending.footballSchemes, undefined)
   const bad = { ...club, pending: { ...club.pending, footballSchemes: club.pending.footballSchemes.map(() => 'unknown') } }
   assert.throws(() => reload(bad), /current fixture/)

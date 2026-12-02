@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
+import { CLUB_VERSION,
   clubAthlete, createClub, equip, nextFixture, nextSeason, ratings, readClub, recruit, setStarter, train,
 } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
@@ -139,7 +139,7 @@ test('a version 3 club resumes the same saved fixture with new development initi
     })),
   }
   const migrated = readClub(JSON.stringify(oldSave))
-  assert.equal(migrated.version, 16)
+  assert.equal(migrated.version, CLUB_VERSION)
   assert.deepEqual(openClubFixture(migrated).history, openClubFixture(club).history)
   assert.deepEqual(openClubFixture(migrated).match, openClubFixture(club).match)
   assert.deepEqual(migrated, club)

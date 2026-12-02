@@ -110,6 +110,7 @@ export type PlayCue =
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
       from: Point; to: Point; holder?: string; via?: Point; receive?: ResolvedMove }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string; reason?: RestartKind }
+  | { type: 'substitution'; athletes: readonly AthleteSnapshot[] }
   | { type: 'line-change'; team: Team; line: number; athletes: readonly AthleteSnapshot[] }
   | { type: 'formation'; athletes: readonly AthleteSnapshot[]; holder: string; reason: 'next-snap' | 'halftime' | 'final' }
   | { type: 'inbound'; moves: readonly ResolvedMove[]; holder: string; from: Point; to: Point; deadBall?: boolean }

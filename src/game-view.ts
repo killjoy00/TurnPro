@@ -674,7 +674,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const queued = active?.kind === onBench.command.kind
       teamOrder.setAttribute('aria-pressed', String(queued))
       teamOrder.disabled = !active && plan.length >= sport.limit(match)
-      teamOrder.textContent = queued ? 'Line change queued' : onBench.label
+      teamOrder.textContent = queued ? (onBench.command.kind === 'substitute' ? 'Substitution queued' : 'Line change queued') : onBench.label
       teamOrder.title = onBench.hint
     }
     if (sport.bench) renderBench()
@@ -725,7 +725,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         <span class="stamina-bar" aria-hidden="true"><i class="${athlete.stamina < 40 ? 'low' : ''}" style="width:${athlete.stamina}%"></i></span>
       </button>`).join('')
     lineupDetail.textContent = sport.lineupDetail?.(state, isPortrait()) ?? ''
-    element('team-strip').hidden = !sport.lineupDetail
+    element('team-strip').hidden = !lineupDetail.textContent
   }
 
   function availableCommands(): C[] {
@@ -1076,7 +1076,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           readHolder(receiver, endsChanged) {
             renderPossession(receiver, aligned || endsChanged ? resolution.match : starting)
           },
-          readLineChange(athletes) { renderLineup(athletes, resolution.match) },
+          readLineup(athletes) { renderLineup(athletes, resolution.match) },
           readFormation() {
             aligned = true
             drawBoard(resolution.match)

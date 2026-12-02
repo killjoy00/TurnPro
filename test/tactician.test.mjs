@@ -4,7 +4,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
-import {
+import { CLUB_VERSION,
   awarenessProfile, canSpecialize, chooseMasteryBranch, clubAthlete, createClub, equip, learnSignature, nextFixture,
   ratings, readClub, settleFixture, specialize, train, trainTechnical,
 } from '../src/club.ts'
@@ -79,7 +79,7 @@ test('version 11 saves initialize the new progression without altering their act
     for (const drills of Object.values(player.technical)) delete drills.timing
   }
   const migrated = reload(old)
-  assert.equal(migrated.version, 16)
+  assert.equal(migrated.version, CLUB_VERSION)
   assert.equal(clubAthlete(migrated, 'reed').mastery.Tactician, 0)
   assert.equal(clubAthlete(migrated, 'reed').technical.football.timing, 0)
   assert.deepEqual(migrated.pending, old.pending)

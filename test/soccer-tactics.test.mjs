@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as soccer from '../src/soccer.ts'
-import { createClub, readClub } from '../src/club.ts'
+import { CLUB_VERSION, createClub, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { distance } from '../src/math.ts'
 
@@ -86,7 +86,7 @@ test('specific run orders override team shape and standing offside remains illeg
 test('soccer saves decode old committed plans, successive tactics changes, and a return to balanced', () => {
   const first = commit(beginClubFixture(createClub('soccer')))
   const old = reload({ ...first.club, version: 12 })
-  assert.equal(old.version, 16)
+  assert.equal(old.version, CLUB_VERSION)
   assert.equal(old.pending.soccerTactics, undefined)
   assert.deepEqual(openClubFixture(old).match, first.resolved.match)
 

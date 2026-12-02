@@ -4,7 +4,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
-import {
+import { CLUB_VERSION,
   canLearnSignature, canSpecialize, chooseMasteryBranch, clubAthlete, createClub, equip, learnSignature,
   ratings, readClub, specialize, train, trainTechnical,
 } from '../src/club.ts'
@@ -80,7 +80,7 @@ test('a version 10 fixture retains its starting roster and every committed order
     }
   }
   const migrated = reload(old)
-  assert.equal(migrated.version, 16)
+  assert.equal(migrated.version, CLUB_VERSION)
   assert.equal(clubAthlete(migrated, 'okafor').mastery.Enforcer, 0)
   assert.equal(clubAthlete(migrated, 'okafor').technical.football.contact, 0)
   assert.deepEqual(migrated.pending, old.pending)

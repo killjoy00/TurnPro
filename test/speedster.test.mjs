@@ -5,7 +5,7 @@ import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
 import { distance } from '../src/math.ts'
-import {
+import { CLUB_VERSION,
   canLearnSignature, canSpecialize, chooseMasteryBranch, clubAthlete, createClub, equip, equipSignature,
   learnSignature, ratings, readClub, settleFixture, specialize, train, trainTechnical,
 } from '../src/club.ts'
@@ -87,7 +87,7 @@ test('older career saves get empty Speedster mastery and Footwork without changi
       }
     }
     const after = reload(v9)
-    assert.equal(after.version, 16)
+    assert.equal(after.version, CLUB_VERSION)
     assert.equal(clubAthlete(after, 'vale').mastery.Speedster, 0)
     assert.equal(clubAthlete(after, 'vale').technical[sport].footwork, 0)
     assert.deepEqual(after.pending, v9.pending)

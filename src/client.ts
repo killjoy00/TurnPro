@@ -12,7 +12,7 @@ import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './op
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
 import { chooseMasteryBranch, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
-import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from './club-fixture.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
@@ -54,6 +54,14 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
       { label: 'Okafor · Screen and roll', athlete: '0-4', kind: 'roll-screen' },
       { label: 'Reed · Pass to Okafor', athlete: '0-0', kind: 'pass', target: '0-4' },
     ],
+  }, {
+    name: 'Practice the pick-and-pop',
+    create: basketball.createPickAndPopPractice,
+    intro: 'Vale screens for Reed and steps out to the wing. Pass to Vale for a three before the defense recovers.',
+    steps: [
+      { label: 'Vale · Screen and pop', athlete: '0-1', kind: 'pop-screen' },
+      { label: 'Reed · Pass to Vale', athlete: '0-0', kind: 'pass', target: '0-1' },
+    ],
   }],
   limit: () => basketball.COMMAND_LIMIT,
   legalCommands: basketball.legalCommands,
@@ -84,6 +92,8 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
       const chance = basketball.passCompletion(passer, distance(passer.position, destination), lane, matched)
       return `~${Math.round(chance)}% now${command.kind === 'lead' ? ' · lead a runner' : ''}${combinationDetail(passer, matched)} · `
     }
+    if (command.kind === 'pop-screen') return 'Screen, pop to the wing, then shoot a three on a completed pass · '
+    if (command.kind === 'substitute') return 'Switch at the inbound · one order · '
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
@@ -106,12 +116,27 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
       return match.athletes.filter(player => player.team !== holder.team && distance(player.position, holder.position) <= 8)
         .sort((a, b) => distance(a.position, holder.position) - distance(b.position, holder.position))[0]?.position
     }
+    if (command.kind === 'pop-screen') return basketball.popTarget(match, basketball.athleteById(match, command.athlete))
     if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete), match)
     if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.cutTargets(match, basketball.possessionTeam(match))[command.target]
     if ('target' in command && typeof command.target === 'string') {
       const receiver = basketball.athleteById(match, command.target)
       return basketball.projectAssignment(match, receiver, plan.find(queued => queued.athlete === receiver.id))
     }
+  },
+  teamOrder(match) {
+    const rotation = match.rotation
+    if (!rotation || match.phase !== 'inbound') return
+    const incoming = rotation.players[basketball.otherTeam(rotation.active)]
+    return { command: { athlete: `0-${rotation.slot}`, kind: 'substitute' },
+      label: `Sub in ${incoming.name} · ${incoming.stamina} STA`, hint: 'Use one order to switch players at this inbound.' }
+  },
+  lineupDetail: match => {
+    const rotation = match.rotation
+    if (!rotation) return ''
+    const bench = rotation.players[basketball.otherTeam(rotation.active)]
+    const active = rotation.players[rotation.active]
+    return `On court · ${active.name} · ${rotation.turns[rotation.active]} ${rotation.turns[rotation.active] === 1 ? 'turn' : 'turns'} played · Bench · ${bench.name} · ${bench.stamina} STA · Sub at an inbound`
   },
   opponent: basketballAI,
   resolveTurn: basketball.resolveTurn,
@@ -498,9 +523,9 @@ function showQuick(resetDefense: boolean) {
   else mountGame(basketballDefense(defense.value as DefenseStyle), route.signal)
 }
 
-function enterFixture(focus?: FocusId) {
+function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   if (!club) return
-  const active = club.pending ? upgradeClubFixture(club) : beginClubFixture(club, focus)
+  const active = club.pending ? upgradeClubFixture(club) : beginClubFixture(club, focus, bench)
   const session = openClubFixture(active)
   if (active !== club) updateClub(active)
   changeScreen('fixture')

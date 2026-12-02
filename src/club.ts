@@ -142,8 +142,10 @@ export interface ClubAthlete {
   technical: TechnicalTraining
 }
 
+export const CLUB_VERSION = 17
+
 export interface Club extends SeasonRecord {
-  version: 16
+  version: typeof CLUB_VERSION
   season: number
   history: SeasonRecord[]
   recruitedSeason: number
@@ -185,7 +187,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: 16, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: CLUB_VERSION, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -540,7 +542,9 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     const appearance = played.find(({ slot }) => starters[slot] === player.id)
     if (!appearance) return { ...player, fatigue: Math.max(0, player.fatigue - RESTED_FIXTURE_RECOVERY) }
     const exertion = Math.max(0, 100 - player.fatigue - appearance.stamina)
-    const role = roleName(fixture.sport, appearance.slot)
+    const courtSlot = pending.start?.sport === 'basketball' && pending.start.match.rotation && appearance.slot === 5
+      ? pending.start.match.rotation.slot : appearance.slot
+    const role = roleName(fixture.sport, courtSlot)
     const starts = player.roleStarts[fixture.sport]
     const experience = appearance.orders >= 3 ? 2 : 1
     const savedName = pending.start && fixtureAthleteName(pending.start, appearance.slot)
@@ -616,7 +620,7 @@ function seasonValid(input: unknown, season: number, complete = false): input is
       const index = Number(key)
       if (String(index) !== key || !integer(index, 0, results.length - 1)) return false
       const fixture = fullSchedule[index]
-      const max = fixture.sport === 'basketball' ? 5 : 11
+      const max = fixture.sport === 'basketball' ? 6 : 11
       if (!fixtureHonor(fixture, results[index]) || !Array.isArray(ids) || !ids.length || ids.length > max
         || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || (prospectSeason(id) ?? 1) > season)) return false
     }
@@ -760,10 +764,10 @@ function migrateTactician(data: Record<string, unknown>): Record<string, unknown
 }
 
 function migrateClub(data: Record<string, unknown>): unknown {
-  if (data.version === 16) return data
-  if (data.version === 13 || data.version === 14 || data.version === 15) return { ...data, version: 16 }
+  if (data.version === CLUB_VERSION) return data
+  if (data.version === 13 || data.version === 14 || data.version === 15 || data.version === 16) return { ...data, version: CLUB_VERSION }
   const previous = migrateTactician(data)
-  return previous.version === 12 ? { ...previous, version: 16 } : previous
+  return previous.version === 12 ? { ...previous, version: CLUB_VERSION } : previous
 }
 
 function validCampEntry(input: unknown, ids: readonly string[], sports: readonly Sport[]): input is CampEntry {
@@ -788,11 +792,11 @@ function validPlan(input: unknown): input is PlanCommand[] {
 export function readClub(raw: string): Club {
   if (raw.length > 512_000) throw new Error('This file is too large to be a club save.')
   const data: unknown = JSON.parse(raw)
-  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(data.version as number) || !isMode(data.mode)) {
+  if (!record(data) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, CLUB_VERSION].includes(data.version as number) || !isMode(data.mode)) {
     throw new Error('This is an unsupported club save.')
   }
   const club = migrateClub(data) as Club
-  if (club.version !== 16 || !Array.isArray(club.history) || club.season !== club.history.length + 1
+  if (club.version !== CLUB_VERSION || !Array.isArray(club.history) || club.season !== club.history.length + 1
     || !integer(club.recruitedSeason, 0, club.season)
     || !club.history.every((entry, index) => seasonValid(entry, index + 1, true))) {
     throw new Error('The past seasons in this save are invalid.')

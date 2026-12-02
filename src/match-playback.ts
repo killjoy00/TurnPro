@@ -10,7 +10,7 @@ interface PlaybackFeedback {
   drawPose?(canvas: HTMLCanvasElement, player: AthleteSnapshot, facing: number, pose: AthletePose, phase?: number): void
   readHolder?(athlete: AthleteSnapshot, endsChanged: boolean): void
   readFormation?(): void
-  readLineChange?(athletes: readonly AthleteSnapshot[]): void
+  readLineup?(athletes: readonly AthleteSnapshot[]): void
   readStamina?(id: string, cost: number): void
 }
 
@@ -451,7 +451,7 @@ export async function playResolution(
           await pause(event.kind === 'score' ? 575 : 290)
         }
       }
-      if (cue?.type === 'line-change' && !signal.aborted) {
+      if ((cue?.type === 'line-change' || cue?.type === 'substitution') && !signal.aborted) {
         await Promise.all(cue.athletes.map(async player => {
           const marker = markers.get(player.id)
           if (!marker) return
@@ -462,10 +462,10 @@ export async function playResolution(
           await animate(marker, [{ opacity: 0 }, { opacity: 1 }], 170)
         }))
         if (!signal.aborted && holder) {
-          feedback.readLineChange?.([...players.values()])
+          feedback.readLineup?.([...players.values()])
           settleBall(holder)
           const center = cue.athletes[0]?.position
-          if (center) await courtSignal(center, 'restart', `Line ${cue.line} on ice`)
+          if (center) await courtSignal(center, 'restart', cue.type === 'line-change' ? `Line ${cue.line} on ice` : 'Substitution')
         }
       }
       if ((cue?.type === 'reset' || cue?.type === 'formation') && !signal.aborted) {

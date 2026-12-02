@@ -102,7 +102,13 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
       || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && rules === FOOTBALL_RULES)))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
-  const rosterSize = sport === 'hockey' ? 11 : size
+  const rotation = match.rotation
+  if (rotation !== undefined && (sport !== 'basketball' || rules !== BASKETBALL_RULES || !record(rotation)
+    || !Number.isInteger(rotation.slot) || !number(rotation.slot, 0, 4) || rotation.active !== 0
+    || !Array.isArray(rotation.players) || rotation.players.length !== 2 || !build(rotation.players[0], starters[rotation.slot])
+    || !build(rotation.players[1], starters[5]) || !values(rotation.turns, 2, n => n === 0)
+    || !values(rotation.orders, 2, n => n === 0))) return false
+  const rosterSize = sport === 'hockey' ? 11 : rotation ? 6 : size
   if (value.starters.length !== rosterSize || new Set(value.starters).size !== rosterSize
     || value.starters.some(id => typeof id !== 'string' || !roster.includes(id))) return false
   if (match.turn !== 1 || match.seed !== fixture.seed || match.randomState !== match.seed || match.rulesVersion !== rules
@@ -156,5 +162,6 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
 
 export function fixtureAthleteName(start: FixtureStart, slot: number): string | undefined {
   if (start.sport === 'hockey' || start.sport === 'football') return start.match.club?.lineup[slot]?.name
+  if (start.sport === 'basketball' && slot === 5 && start.match.rotation) return start.match.rotation.players[1].name
   return start.match.athletes[slot]?.name
 }

@@ -200,6 +200,9 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-hero { border-top: 2px solid var(--home); }
 .club-hero h2 { font-size: 1.45rem; margin-bottom: 8px; }
 .club-hero p + p { margin-top: 6px; }
+.basketball-rotation { margin: 12px 0; }
+.basketball-rotation label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 12px 0 0; }
+.basketball-rotation select { min-height: 36px; max-width: 100%; }
 .season-record, .muted { color: var(--muted); }
 .club-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin: 10px 0 0; }
 .club-actions button[aria-pressed="true"], .roster-entry[aria-pressed="true"] { border-color: var(--home); }
