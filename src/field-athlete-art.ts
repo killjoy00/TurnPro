@@ -25,9 +25,9 @@ const frames = new Map<string, HTMLCanvasElement>()
 
 export function drawFieldAthlete(
   canvas: HTMLCanvasElement, sport: FieldSport, athlete: AthleteSnapshot,
-  facing: number, pose: AthletePose, phase = 0,
+  facing: number, pose: AthletePose, phase = 0, rival?: string,
 ) {
-  if (drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase)) return
+  if (drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase, rival)) return
   const key = [sport, (athlete.clubId ?? athlete.name), athlete.role, athlete.team, facing, pose, phase].join('/')
   let art = frames.get(key)
   if (!art) {

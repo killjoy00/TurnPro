@@ -252,8 +252,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const object = sport.id === 'hockey' ? 'Puck' : 'Ball'
   function paintAthlete(canvas: HTMLCanvasElement, athlete: AthleteSnapshot,
     facing: number, pose: AthletePose, phase?: number) {
-    if (sport.id === 'basketball') drawBasketballAthlete(canvas, athlete, facing, pose, phase)
-    else drawFieldAthlete(canvas, sport.id, athlete, facing, pose, phase)
+    if (sport.id === 'basketball') drawBasketballAthlete(canvas, athlete, facing, pose, phase, teams[1])
+    else drawFieldAthlete(canvas, sport.id, athlete, facing, pose, phase, teams[1])
   }
 
   function renderPossession(holder: AthleteSnapshot, state: S = match) {
@@ -910,7 +910,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)} STA</small>
         </button></li>`
       }).join('')}</ul>`
-    drawAthletePortrait(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete.name, athlete.team === 1, athlete.clubId)
+    drawAthletePortrait(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete.name, athlete.team === 1, athlete.clubId, teams[1])
     checklist.hidden = !steps.length && !coached
     const nextStep = steps.find(step => !stepReady(step))
     checklist.innerHTML = coached

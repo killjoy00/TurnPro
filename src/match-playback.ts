@@ -415,7 +415,15 @@ export async function playResolution(
         if (broadcast && !signal.aborted && hockey && cue.via && cue.action === 'pass') {
           await courtSignal(cue.via, 'restart', 'Off the boards')
         }
-        if (broadcast && !signal.aborted && holder) {
+        // A hockey save can send the puck loose without assigning a new holder yet.
+        const keeper = event.kind === 'save' ? cue.holder ?? [...players.values()].find(player => {
+          const at = positions.get(player.id)
+          return player.role === 'GK' && at?.x === cue.to.x && at.y === cue.to.y
+        })?.id : undefined
+        if (broadcast && !signal.aborted && keeper) {
+          impactShown = feedback.impact(event)
+          await inPose(keeper, 'catch', () => pause(245), athleteDirection(project(cue.to), project(cue.from)))
+        } else if (broadcast && !signal.aborted && holder) {
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
             const title = cue.action === 'rebound'

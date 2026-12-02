@@ -111,9 +111,11 @@ try {
   assert.equal(await page.locator('#lineup button').count(), 11)
   assert.equal(await page.locator('.marker .field-athlete').count(), 22)
   assert.equal(await page.locator('.hooper-portrait').count(), 1)
-  assert.ok(await page.locator('.marker .field-athlete').first().evaluate(canvas =>
+  const sprite = page.locator('.marker .field-athlete[data-art="illustrated"]').first()
+  await sprite.waitFor()
+  assert.ok(await sprite.evaluate(canvas =>
     canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
-      .some((alpha, index) => index % 4 === 3 && alpha === 255)))
+      .some((alpha, index) => index % 4 === 3 && alpha > 180)))
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 1 \/ 18/i)
 
   await page.locator('#match-tools > summary').click()

@@ -33,6 +33,20 @@ function scoringFixture({ engine, sport, at }) {
   throw new Error(`No scoring fixture found for ${sport}.`)
 }
 
+function loosePuckSave() {
+  for (let offset = 0; offset < 50; offset++) {
+    const club = createClub('hockey')
+    club.league.seedOffset = offset * 257
+    const fixture = beginClubFixture(club)
+    const start = fixture.pending.start.match
+    hockey.athleteById(start, start.holder).position = { x: 90, y: 24 }
+    const { match, opponent } = openClubFixture(fixture)
+    const shot = hockey.resolveTurn(match, [[{ athlete: match.holder, kind: 'shoot' }], opponent(match, 1)])
+    if (shot.events.some(event => event.kind === 'save' && !event.cue?.holder)) return fixture
+  }
+  throw new Error('No hockey save resulting in a loose puck found.')
+}
+
 function changeFixture() {
   for (let offset = 0; offset < 50; offset++) {
     const club = createClub('hockey')
@@ -66,6 +80,7 @@ try {
     globalThis.courtSignals = new Set()
     globalThis.lastImpactLabel = ''
     globalThis.authoredActions = new Set()
+    globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
     const drawImage = CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
@@ -84,6 +99,9 @@ try {
       for (const change of changes) {
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
           globalThis.livePoses.add(change.target.dataset.pose)
+          if (change.target.dataset.pose === 'catch' && change.target.querySelector('canvas[data-sprite="keepers"]')) {
+            globalThis.keeperSave = true
+          }
         }
         for (const node of change.addedNodes) {
           if (!(node instanceof Element)) continue
@@ -149,6 +167,16 @@ try {
     assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }
 
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), loosePuckSave())
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.getByRole('button', { name: 'Shoot plays' }).click()
+  await page.locator('#actions [data-kind="shoot"]').click()
+  await page.getByRole('button', { name: 'Commit turn' }).click()
+  await page.waitForFunction(() => globalThis.keeperSave)
+  await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.match(await page.locator('.timeline').first().innerText(), /stops the shot and leaves a rebound/)
+
   const protection = setStarter(createClub('football'), 'football', 2, 'okafor')
   const passingFixture = beginClubFixture(protection)
   await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), passingFixture)
@@ -189,7 +217,9 @@ try {
   const line = openClubFixture(rotation).match.club.lineup.slice(5, 10)
   assert.match(await page.locator('#lineup [data-athlete="0-0"]').innerText(), new RegExp(line[0].name))
   for (const [index, athlete] of line.entries()) {
-    assert.match(await page.locator(`#markers.playing [data-athlete="0-${index}"]`).getAttribute('aria-label'), new RegExp(athlete.name))
+    const onIce = page.locator(`#markers.playing [data-athlete="0-${index}"]`)
+    assert.match(await onIce.getAttribute('aria-label'), new RegExp(athlete.name))
+    assert.equal(await onIce.locator('canvas').getAttribute('data-art'), 'illustrated')
   }
   await capture(page, 'deck-hockey-replay-line-change')
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
