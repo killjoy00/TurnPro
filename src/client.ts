@@ -17,7 +17,7 @@ import { planTurn as footballAI, type FootballStyle } from './football-opponent.
 import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
-import { drawBasketball, drawFootball, drawFootballMarks, drawHockey, drawSoccer } from './surfaces.ts'
+import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
 import { chooseMasteryBranch, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
@@ -28,6 +28,7 @@ import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
+import { drawFootballMarks } from './surfaces.ts'
 
 function combinationDetail(passer: AthleteSnapshot, matched: boolean): string {
   if (canCallPlay(passer, matched)) return ` · matched play · +${CALL_PLAY_REFUND} STA to receiver on completion`
