@@ -186,6 +186,15 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
         { label: 'Vale · Switch play to Ito', athlete: '0-8', kind: 'switch-field', target: '0-10' },
       ],
     },
+    {
+      name: 'Practice an overlap and cutback',
+      create: soccer.createOverlapPractice,
+      intro: 'Send Mora around Vale. Play Vale’s pass into the run and have Mora cut the ball back to Reed.',
+      steps: [
+        { label: 'Mora · Overlap and cut back to Reed', athlete: '0-1', kind: 'overlap', target: '0-6' },
+        { label: 'Vale · Pass to Mora', athlete: '0-8', kind: 'pass', target: '0-1' },
+      ],
+    },
   ],
   limit: match => match.commandLimit,
   legalCommands: soccer.legalCommands,
@@ -194,7 +203,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   category(command) {
     if (soccer.isPass(command) || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot') return 'Shoot'
-    if (command.kind === 'run' || command.kind === 'carry' || command.kind === 'show-wide') return 'Move'
+    if (command.kind === 'overlap' || command.kind === 'run' || command.kind === 'carry' || command.kind === 'show-wide') return 'Move'
     return command.kind === 'cut-and-finish' ? 'Support' : 'Defend'
   },
   preview(match, command, plan) {
@@ -204,6 +213,13 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
+    if (command.kind === 'overlap') {
+      if (!command.target) return 'Run outside the winger to offer a pass · '
+      const second = soccer.previewCutback(match, command, plan)
+      return second ? `Pass to the runner first · cutback ~${Math.round(second.chance)}% on current assignments · `
+        : 'Pass to the runner first · target may be outside the cutback lane · '
+    }
+    if (command.kind === 'track-overlap') return `Follow the fullback · get within ${soccer.TRACK_OVERLAP_RANGE} m to close off a cutback · `
     if (soccer.isPass(command)) {
       const pass = soccer.previewPass(match, command, plan)
       if (pass.offside) return 'Offside · '

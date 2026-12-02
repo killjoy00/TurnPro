@@ -78,7 +78,7 @@ test('the scheduled defense starts actual fixtures, including cups and finals, a
 test('settlement plays the other league match with both clubs’ scouted systems', () => {
   // These first rounds put Breakers at home against Rovers. Each selected seed
   // distinguishes the combined alternate defenses from the original scoreline.
-  const rounds = { basketball: [0, [0, 3], [0, 0]], soccer: [0, [0, 1], [0, 0]],
+  const rounds = { basketball: [0, [0, 3], [0, 0]], soccer: [0, [0, 1], [1, 0]],
     hockey: [1, [1, 0], [3, 1]], football: [2, [7, 0], [0, 0]] }
   for (const sport of SPORTS) {
     const [offset, original, adapted] = rounds[sport]

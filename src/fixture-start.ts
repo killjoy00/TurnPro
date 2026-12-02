@@ -17,6 +17,7 @@ export const OPPONENT_POLICY_V1 = 1
 export const OPPONENT_POLICY_V2 = 2
 export const OPPONENT_POLICY_V3 = 3
 export const OPPONENT_POLICY_V4 = 4
+export const OPPONENT_POLICY_V5 = 5
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -26,7 +27,7 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4 | typeof OPPONENT_POLICY_V5
   starters: string[]
 }
 
@@ -99,6 +100,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === BASKETBALL_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === SOCCER_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
       || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && rules === FOOTBALL_RULES)))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
