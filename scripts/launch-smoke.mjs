@@ -1,8 +1,10 @@
 import { OPPONENT_POLICY_V3 } from '../src/fixture-start.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import * as basketball from '../src/basketball.ts'
+import { planTurn as basketballAI } from '../src/opponent.ts'
 import { createClub, settleFixture } from '../src/club.ts'
-import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const browser = await chromium.launch()
 try {
@@ -63,8 +65,43 @@ try {
   await page.reload()
   await page.getByRole('button', { name: 'Club season' }).click()
   assert.match(await page.locator('.club-hero').innerText(), /American football vs Forge/)
+  // A legacy career at the championship game has no recorded individual honors yet.
+  const finalist = createClub('basketball')
+  finalist.version = 15
+  finalist.results = [[2, 0], [2, 0], [2, 0], [2, 0]]
+  finalist.league.otherResults = [[0, 0], [0, 0], [0, 0], [0, 0]]
+  await page.locator('#club-import').setInputFiles({ name: 'season.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(finalist)) })
+  assert.match(await page.locator('.final-series').innerText(), /Comets 0–0 Breakers/)
+  assert.match(await page.locator('.final-series').innerText(), /tied series goes to Comets.*win or draw/i)
+  assert.equal(await page.locator('.athlete-honors').count(), 0)
+  await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
+  let active = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
+  const session = openClubFixture(active)
+  let game = session.match
+  while (game.turn < basketball.FULL_TURN_LIMIT) {
+    const orders = basketballAI(game, 0)
+    const reply = session.opponent(game, 1)
+    const result = basketball.resolveTurn(game, [orders, reply])
+    active = saveClubTurn(active, orders, result.match, undefined, reply, result.events)
+    game = result.match
+  }
+  await page.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), active)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.locator('#commit').click()
+  await page.getByRole('button', { name: 'Back to club' }).click()
+  await page.locator('.athlete-honors summary').click()
+  assert.match(await page.locator('.athlete-honors').innerText(), /Season 1 · Basketball · Finals appearance vs Breakers/)
+  assert.match(await page.locator('.final-series').innerText(), /clinched the title/)
+  await page.getByRole('button', { name: 'Start another season' }).click()
+  await page.getByRole('button', { name: 'All four sports', exact: false }).click()
+  assert.match(await page.locator('.offseason-scout').innerText(), /Forge switched from “Switch screens” to “Deny passes”/)
+  await page.locator('.rival-records summary').click()
+  assert.match(await page.locator('.rival-records tr').filter({ hasText: 'Forge' }).innerText(), /Deny passes/)
+  await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending.start.defense), 'pressure')
   assert.deepEqual(errors, [])
-  console.log('Four-sport launch, existing-save recovery, save priority, and persistent display settings passed at 1280×800.')
+  console.log('Four-sport launch, existing-save recovery, save priority, persistent display settings, final stakes, athlete honors and next-season scouting passed at 1280×800.')
 } finally {
   await browser.close()
 }

@@ -17,7 +17,7 @@ import { SHAPE_NAMES } from './soccer.ts'
 import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import type { Technique } from './match.ts'
-import { BETWEEN_WEEK_RECOVERY, cupTrophies, leagueTable, rivalPair, rivalSignature, rivalryRecords, RIVALS, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
+import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalSignature, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
 
 export interface ClubView {
   getClub(): Club | null
@@ -43,6 +43,25 @@ const competition = (game: Fixture) => game.stage === 'cup' ? 'Cup' : game.stage
   : game.rival === 'Forge' ? 'League rivalry' : 'League'
 const matchup = (game: Fixture) => `${game.day ? game.day + ' · ' : ''}${SPORT[game.sport]} ${competition(game).toLowerCase()} vs ${game.rival}`
 const seasonOutcomeByIndex = (record: SeasonRecord, index: number) => seasonOutcome(record, index + 1)
+
+function defenseLabel(sport: Sport, styles: Pick<Fixture, Sport>): string {
+  switch (sport) {
+    case 'basketball': return DEFENSE_NAMES[styles.basketball]
+    case 'soccer': return SHAPE_NAMES[styles.soccer]
+    case 'hockey': return HOCKEY_STYLES[styles.hockey]
+    case 'football': return FOOTBALL_STYLES[styles.football]
+  }
+}
+
+function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
+  const { rival, points, remaining, legs, tiebreak, clinched, needed } = series
+  const stakes = clinched ? `${clinched} clinched the title.`
+    : needed === 'draw' ? 'A win or draw gives Comets the title.'
+    : needed === 'win' ? 'Comets must win this leg to take the title.'
+    : 'A win earns three series points. A draw earns one each.'
+  return `<p class="final-series"><b>Final series · Comets ${points[0]}–${points[1]} ${rival}</b>
+    <br>${remaining} of ${legs} ${legs === 1 ? 'leg' : 'legs'} left · A tied series goes to ${tiebreak}. ${stakes}</p>`
+}
 
 export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal) {
   const startingTab = (club: Club | null) => club ? (nextFixture(club)?.sport ?? seasonSports(club.mode)[0]) : 'basketball'
@@ -223,10 +242,16 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const headline = fixture
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
       : 'Season complete'
-    const opponent = fixture && {
-      soccer: SHAPE_NAMES[fixture.soccer], basketball: DEFENSE_NAMES[fixture.basketball],
-      hockey: HOCKEY_STYLES[fixture.hockey], football: FOOTBALL_STYLES[fixture.football],
-    }[fixture.sport]
+    const start = club.pending?.start
+    const opponent = start ? (start.sport === 'basketball' ? DEFENSE_NAMES[start.defense]
+      : start.sport === 'soccer' ? SHAPE_NAMES[start.match.shapes[1]]
+      : start.sport === 'hockey' ? HOCKEY_STYLES[start.style] : FOOTBALL_STYLES[start.style])
+      : fixture && defenseLabel(fixture.sport, fixture)
+    const prior = club.history.at(-1)
+    const oldDefense = fixture && prior && defenseLabel(fixture.sport, rivalDefenses(fixture.rival, prior.league?.alternateDefenses))
+    const changedDefense = fixture && oldDefense && oldDefense !== opponent && club.league?.alternateDefenses !== undefined
+    const series = finalSeries(club, club.season)
+    const honors = athleteHonors([...club.history, club], athlete)
     const scoutedSignature = club.pending
       ? club.pending.start && ('awaySignature' in club.pending.start.match
         ? club.pending.start.match.awaySignature
@@ -255,8 +280,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       }).join('')}</ul></details>` : ''}
       </section>` : ''
     const rivalRows = rivalryRecords([...club.history, club]).map(row => {
-      const rival = RIVALS.find(entry => entry.rival === row.rival)!
-      return `<tr><th scope="row">${rival.rival}</th><td>${DEFENSE_NAMES[rival.basketball]}</td><td>${SHAPE_NAMES[rival.soccer]}</td>
+      const rival = rivalDefenses(row.rival, club.league?.alternateDefenses)
+      return `<tr><th scope="row">${row.rival}</th><td>${DEFENSE_NAMES[rival.basketball]}</td><td>${SHAPE_NAMES[rival.soccer]}</td>
         <td>${HOCKEY_STYLES[rival.hockey]}</td><td>${FOOTBALL_STYLES[rival.football]}</td>
         <td>${row.wins}–${row.draws}–${row.losses}</td></tr>`
     }).join('')
@@ -309,6 +334,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${savedFocus.athlete ? ` · Completed by ${savedFocus.athlete}` : ''}</p>` : ''
     container.innerHTML = `<section class="club-hero"><h2>Comets club</h2>
       <p><b>Season ${club.season} · ${headline}</b>${opponent ? ` · ${opponent}` : ''}</p>
+      ${changedDefense ? `<p class="muted offseason-scout">After a losing league record last season, ${fixture.rival} switched from “${oldDefense}” to “${opponent}”.</p>` : ''}
+      ${series ? seriesReport(series) : ''}
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}
       <p class="season-record">${wins} wins · ${draws} draws · ${losses} losses · ${wins * 3 + draws} league points${titles ? ` · ${titles} league ${titles === 1 ? 'title' : 'titles'}` : ''}${cupTitles ? ` · ${cupTitles} ${cupTitles === 1 ? 'cup' : 'cups'}` : ''}</p>
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
@@ -343,6 +370,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${prospectSeason(info.id) ? `<p class="muted">Season ${prospectSeason(info.id)} prospect class</p>` : ''}
         <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
         </div></div>
+        ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
+          <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
           <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>
           <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === boostedAttribute ? ` · +1 ${player.specialty}` : ''}</small>

@@ -29,6 +29,29 @@ export type Rival = typeof RIVALS[number]['rival']
 export type Team = 'Comets' | Rival
 const TEAMS: readonly Team[] = ['Comets', ...RIVALS.map(club => club.rival)]
 
+type Defenses = Pick<Fixture, Sport>
+type AlternateDefenses = Partial<Record<Sport, Rival[]>>
+
+// Each club keeps its signature personnel when it switches to its second defensive system.
+const SECOND_DEFENSE: Record<Rival, Defenses> = {
+  Forge: { basketball: 'pressure', soccer: 'compact', hockey: 'slot', football: 'shell' },
+  Breakers: { basketball: 'stay', soccer: 'balanced', hockey: 'balanced', football: 'balanced' },
+  Rovers: { basketball: 'help', soccer: 'press', hockey: 'pressure', football: 'pressure' },
+}
+
+export function rivalDefenses(rival: Rival, alternates?: AlternateDefenses): Defenses & { rival: Rival } {
+  const base = RIVALS.find(team => team.rival === rival)!
+  if (!alternates) return base
+  const second = SECOND_DEFENSE[rival]
+  return {
+    rival,
+    basketball: alternates.basketball?.includes(rival) ? second.basketball : base.basketball,
+    soccer: alternates.soccer?.includes(rival) ? second.soccer : base.soccer,
+    hockey: alternates.hockey?.includes(rival) ? second.hockey : base.hockey,
+    football: alternates.football?.includes(rival) ? second.football : base.football,
+  }
+}
+
 export interface Fixture {
   week: number
   sport: Sport
@@ -59,18 +82,21 @@ export function rivalSignature(fixture: Pick<Fixture, 'rival' | 'sport'>) {
 export interface LeagueProgress {
   seedOffset: number
   otherResults: Score[]
+  alternateDefenses?: AlternateDefenses
 }
 
 export interface SeasonRecord {
   mode: SeasonMode
   calendar?: 'cups'
+  honorLineups?: Record<number, string[]>
   results: Score[]
   league: LeagueProgress | null
 }
 
-export function schedule(mode: SeasonMode, seedOffset = 0): Fixture[] {
+export function schedule(mode: SeasonMode, seedOffset = 0, alternates?: AlternateDefenses): Fixture[] {
   const makeFixture = (rival: typeof RIVALS[number], sport: Sport, index: number, leg: number): Fixture => ({
-    ...rival, week: index + 1, sport, seed: (2026 + seedOffset + index * 17 + leg) >>> 0, stage: 'regular',
+    ...rivalDefenses(rival.rival, alternates), week: index + 1, sport,
+    seed: (2026 + seedOffset + index * 17 + leg) >>> 0, stage: 'regular',
   })
   if (mode === 'both') {
     return RIVALS.flatMap((rival, index) => (['basketball', 'soccer'] as const)
@@ -94,12 +120,13 @@ const CUP_FIXTURES = [
 
 export function seasonCalendar(record: SeasonRecord): Fixture[] {
   const offset = record.league?.seedOffset ?? 0
-  const regular = schedule(record.mode, offset)
+  const regular = schedule(record.mode, offset, record.league?.alternateDefenses)
   if (record.calendar !== 'cups') return regular
   return regular.flatMap((game, index): Fixture[] => {
     if (index % 2 === 0) return [{ ...game, day: 'Tue' }]
     const cup = CUP_FIXTURES.find(entry => entry.week === game.week)
-    return [{ ...game, day: 'Thu' }, ...(cup ? [{ ...cup.rival, week: cup.week, sport: cup.sport,
+    return [{ ...game, day: 'Thu' }, ...(cup ? [{ ...rivalDefenses(cup.rival.rival, record.league?.alternateDefenses),
+      week: cup.week, sport: cup.sport,
       seed: (4027 + offset + cup.week * 31) >>> 0, stage: 'cup', day: 'Sat' } as const] : [])]
   })
 }
@@ -116,8 +143,8 @@ export function rivalPair(fixture: Fixture): readonly [Rival, Rival] {
   return [home.rival, away.rival]
 }
 
-export function simulateRivals(fixture: Fixture, options?: { rulesVersion: number; opponentPolicy?: number }): Score {
-  const [home, away] = RIVALS.filter(club => club.rival !== fixture.rival)
+export function simulateRivals(fixture: Fixture, options?: { rulesVersion: number; opponentPolicy?: number; alternateDefenses?: AlternateDefenses }): Score {
+  const [home, away] = rivalPair(fixture).map(team => rivalDefenses(team, options?.alternateDefenses))
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
@@ -166,6 +193,38 @@ function seasonPoints([a, b]: Score): number {
   return a > b ? 3 : a === b ? 1 : 0
 }
 
+function* leagueResults(record: SeasonRecord) {
+  let round = 0
+  for (const [index, fixture] of seasonCalendar(record).entries()) {
+    if (fixture.stage !== 'regular') continue
+    const other = record.league?.otherResults[round++]
+    const score = record.results[index]
+    if (!score || !other) continue
+    const [home, away] = rivalPair(fixture)
+    yield { sport: fixture.sport, home: 'Comets' as Team, away: fixture.rival, score }
+    yield { sport: fixture.sport, home, away, score: other }
+  }
+}
+
+export function nextRivalDefenses(record: SeasonRecord): AlternateDefenses {
+  const games = [...leagueResults(record)]
+  const next: AlternateDefenses = {}
+  for (const sport of SPORTS) {
+    const usingAlternate = RIVALS.filter(({ rival }) => {
+      let netWins = 0
+      for (const game of games) {
+        if (game.sport !== sport || (game.home !== rival && game.away !== rival)) continue
+        const result = Math.sign(game.score[0] - game.score[1])
+        netWins += game.home === rival ? result : -result
+      }
+      const usingSecond = record.league?.alternateDefenses?.[sport]?.includes(rival) ?? false
+      return netWins < 0 ? !usingSecond : usingSecond
+    })
+    if (usingAlternate.length) next[sport] = usingAlternate.map(club => club.rival)
+  }
+  return next
+}
+
 export function leagueTable(record: SeasonRecord, season: number): LeagueRow[] {
   const rows = new Map(TEAMS.map(team => [team, { team, played: 0, wins: 0, draws: 0, losses: 0, points: 0 }]))
   const headToHead = new Map(TEAMS.map(team => [team, new Map<Team, number>()]))
@@ -179,18 +238,11 @@ export function leagueTable(record: SeasonRecord, season: number): LeagueRow[] {
     const totals = headToHead.get(home)!
     totals.set(away, (totals.get(away) ?? 0) + seasonPoints(score))
   }
-  let leagueIndex = 0
-  seasonCalendar(record).forEach((fixture, index) => {
-    if (fixture.stage !== 'regular') return
-    const played = record.results[index]
-    const other = record.league?.otherResults[leagueIndex++]
-    if (!played || !other) return
-    const [home, away] = rivalPair(fixture)
-    add('Comets', fixture.rival, played)
-    add(fixture.rival, 'Comets', [played[1], played[0]])
-    add(home, away, other)
-    add(away, home, [other[1], other[0]])
-  })
+  for (const game of leagueResults(record)) {
+    const [a, b] = game.score
+    add(game.home, game.away, [a, b])
+    add(game.away, game.home, [b, a])
+  }
   const standings = [...rows.values()]
   const tiedPoints = new Map(standings.map(row => [row.team, standings
     .filter(peer => peer.points === row.points && peer.wins === row.wins && peer.team !== row.team)
@@ -205,10 +257,10 @@ export function seasonSchedule(record: SeasonRecord, season: number): Fixture[] 
   if (!record.league || record.results.length < regular.length) return regular
   const finalists = leagueTable(record, season).slice(0, 2)
   if (!finalists.some(row => row.team === 'Comets')) return regular
-  const opponent = RIVALS.find(club => finalists.some(row => row.team === club.rival))!
+  const opponent = finalists.find(row => row.team !== 'Comets')!.team as Rival
   const sports = seasonSports(record.mode)
   return [...regular, ...sports.map((sport, leg): Fixture => ({
-    ...opponent, sport, week: regular.at(-1)!.week + 1 + Math.floor(leg / 2),
+    ...rivalDefenses(opponent, record.league?.alternateDefenses), sport, week: regular.at(-1)!.week + 1 + Math.floor(leg / 2),
     seed: (2599 + record.league!.seedOffset + leg * 17) >>> 0, stage: 'final',
     ...(record.calendar === 'cups' ? { day: leg % 2 === 0 ? 'Tue' : 'Thu' } as const : {}),
   }))]
@@ -216,17 +268,52 @@ export function seasonSchedule(record: SeasonRecord, season: number): Fixture[] 
 
 export type SeasonOutcome = 'Finished' | 'Missed the final' | 'Champion' | 'Runner-up'
 
+export function finalSeries(record: SeasonRecord, season: number) {
+  const firstLeg = seasonCalendar(record).length
+  if (!record.league || record.results.length < firstLeg) return undefined
+  const finalists = leagueTable(record, season).slice(0, 2).map(row => row.team)
+  if (!finalists.includes('Comets')) return undefined
+  const rival = finalists.find(team => team !== 'Comets')!
+  const tiebreak = finalists[0]
+  const points: Score = [0, 0]
+  for (const [a, b] of record.results.slice(firstLeg)) {
+    points[0] += seasonPoints([a, b])
+    points[1] += seasonPoints([b, a])
+  }
+  const legs = seasonSports(record.mode).length
+  const remaining = legs - (record.results.length - firstLeg)
+  const lead = points[0] - points[1]
+  const cometsWin = (margin: number) => margin > 0 || (margin === 0 && tiebreak === 'Comets')
+  const clinched = cometsWin(lead - 3 * remaining) ? 'Comets' : !cometsWin(lead + 3 * remaining) ? rival : undefined
+  const needed = remaining === 1 && !clinched ? (cometsWin(lead) ? 'draw' : 'win') : undefined
+  return { rival, tiebreak, points, legs, remaining, clinched, needed }
+}
+
 export function seasonOutcome(record: SeasonRecord, season: number): SeasonOutcome | undefined {
-  const seasonFixtures = seasonSchedule(record, season)
-  if (record.results.length < seasonFixtures.length) return undefined
+  if (record.results.length < seasonCalendar(record).length) return undefined
   if (!record.league) return 'Finished'
-  const regular = seasonCalendar(record).length
-  if (seasonFixtures.length === regular) return 'Missed the final'
-  const final = record.results.slice(regular)
-  const earned = final.reduce((sum, score) => sum + seasonPoints(score), 0)
-  const allowed = final.reduce((sum, [home, away]) => sum + seasonPoints([away, home]), 0)
-  const topSeed = leagueTable(record, season)[0].team === 'Comets'
-  return earned > allowed || (earned === allowed && topSeed) ? 'Champion' : 'Runner-up'
+  const series = finalSeries(record, season)
+  if (!series) return 'Missed the final'
+  if (series.remaining) return undefined
+  return series.clinched === 'Comets' ? 'Champion' : 'Runner-up'
+}
+
+export function fixtureHonor(fixture: Fixture, score: Score) {
+  if (fixture.stage === 'final') return 'Finals appearance'
+  if (fixture.stage === 'cup' && score[0] > score[1]) return 'Cup winner'
+}
+
+export function athleteHonors(seasons: readonly SeasonRecord[], id: string) {
+  return seasons.flatMap((record, index) => {
+    if (!record.honorLineups) return []
+    const fixtures = seasonSchedule(record, index + 1)
+    return Object.entries(record.honorLineups).flatMap(([key, lineup]) => {
+      if (!lineup.includes(id)) return []
+      const game = fixtures[Number(key)]
+      const honor = fixtureHonor(game, record.results[Number(key)])
+      return honor ? [{ season: index + 1, sport: game.sport, rival: game.rival, honor }] : []
+    })
+  }).reverse()
 }
 
 export function rivalryRecords(seasons: readonly SeasonRecord[]) {
