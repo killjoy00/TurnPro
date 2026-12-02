@@ -6,9 +6,9 @@ import * as football from './football.ts'
 import { clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
-import { planTurn as hockeyAI, planTurnV1 as hockeyV1, type HockeyStyle } from './hockey-opponent.ts'
+import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
-import { FIXTURE_START_V1, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
+import { FIXTURE_START_V1, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
 import { rivalSignature, TURN_LIMITS, type Fixture } from './league.ts'
 
@@ -59,7 +59,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   if (sport === 'hockey') {
     const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined)
     match.teams = ['Comets', rival]
-    return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V4, style: fixture.hockey }
+    return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V6, style: fixture.hockey }
   }
   const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined)
   if (rules === football.PREVIOUS_RULES_VERSION) match.rulesVersion = rules
@@ -132,7 +132,8 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
     }) }
   }
   if (start.sport === 'hockey') {
-    const plan = start.opponentPolicy === OPPONENT_POLICY_V4 ? hockeyAI : hockeyV1
+    const plan = start.opponentPolicy === OPPONENT_POLICY_V6 ? hockeyAI
+      : start.opponentPolicy === OPPONENT_POLICY_V4 ? hockeyV4 : hockeyV1
     const opponent = (match: hockey.Match, team: Team) => plan(match, team, start.style)
     return { sport: start.sport, style: start.style, ...replay(pending, start.match, opponent, hockey.resolveTurn, (match, index) => {
       const tactics = pending.hockeyTactics?.[index]

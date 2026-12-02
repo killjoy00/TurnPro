@@ -18,6 +18,7 @@ export const OPPONENT_POLICY_V2 = 2
 export const OPPONENT_POLICY_V3 = 3
 export const OPPONENT_POLICY_V4 = 4
 export const OPPONENT_POLICY_V5 = 5
+export const OPPONENT_POLICY_V6 = 6
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -27,7 +28,7 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4 | typeof OPPONENT_POLICY_V5
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4 | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6
   starters: string[]
 }
 
@@ -100,6 +101,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === BASKETBALL_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V6 && sport === 'hockey' && rules === HOCKEY_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === SOCCER_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
       || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && rules === FOOTBALL_RULES)))) return false
@@ -136,7 +138,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     }) || typeof match.holder !== 'string' || !match.athletes.some(player => player.id === match.holder && player.team === 0)
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
-  if (match.awaySignature !== undefined && (value.opponentPolicy !== OPPONENT_POLICY_V4 || typeof match.awaySignature !== 'string'
+  if (match.awaySignature !== undefined && ((value.opponentPolicy !== OPPONENT_POLICY_V4 && value.opponentPolicy !== OPPONENT_POLICY_V6) || typeof match.awaySignature !== 'string'
     || !(sport === 'hockey' ? Object.hasOwn(HOCKEY_SIGNATURES, match.awaySignature)
       : sport === 'football' && Object.hasOwn(FOOTBALL_SIGNATURES, match.awaySignature)))) return false
 

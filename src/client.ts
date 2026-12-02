@@ -281,15 +281,23 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         { label: 'Vale · Show at the boards', athlete: '0-1', kind: 'show-outlet' },
         { label: 'Blake · Bank outlet to Vale', athlete: '0-3', kind: 'wall-outlet', target: '0-1' },
       ],
+    }, {
+      name: 'Practice a back-post one-timer',
+      create: hockey.createBackPostPractice,
+      intro: 'Send Okafor to the far post. Use Reed’s pass to meet the run before a defender covers it.',
+      steps: [
+        { label: 'Okafor · Attack the back post', athlete: '0-2', kind: 'back-post-run' },
+        { label: 'Reed · Pass to Okafor', athlete: '0-0', kind: 'pass', target: '0-2' },
+      ],
     }],
     legalCommands: hockey.legalCommands,
     label: hockey.commandLabel,
     stamina: order => hockey.ACTIONS[order.kind].stamina,
     category(order) {
       if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
       if (order.kind === 'skate' || order.kind === 'carry') return 'Move'
-      return order.kind === 'guard' || order.kind === 'forecheck' ? 'Defend' : 'Support'
+      return order.kind === 'guard' || order.kind === 'cover-back-post' || order.kind === 'forecheck' ? 'Defend' : 'Support'
     },
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
@@ -300,12 +308,12 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         return `Board route · ~${Math.round(outlet.chance)}%${combinationDetail(athlete, outlet.matched)} · `
       }
       if (order.kind === 'pass') {
-        const receiver = hockey.athleteById(match, order.target)
+        const receiver = { ...hockey.athleteById(match, order.target), position: hockey.previewDirectTarget(match, order, plan) }
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
       }
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
         const shot = hockey.previewShot(match, order, plan)
-        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip'
+        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip' || order.kind === 'back-post-run'
         if (reception && !shot.receivingPass) return 'Needs a pass · '
         return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${reception ? ' if received' : ' now'} · `
       }
@@ -314,7 +322,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     noOrders: athlete => athlete.role === 'GK' ? 'The goalie tracks the puck and handles saves automatically.'
       : 'Recover stamina on base assignments this turn.',
     previewTarget: (match, order, plan) => order.kind === 'wall-outlet'
-      ? hockey.previewOutletTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
+      ? hockey.previewOutletTarget(match, order, plan) : order.kind === 'pass' ? hockey.previewDirectTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
     previewVia: (match, order, to) => order.kind === 'wall-outlet'
       ? hockey.bankPoint(hockey.athleteById(match, order.athlete).position, to) : undefined,
     attackDirection: hockey.direction,

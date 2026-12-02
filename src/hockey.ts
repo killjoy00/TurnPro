@@ -78,7 +78,7 @@ export interface Match extends MatchSnapshot {
 }
 
 export type Command =
-  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'backdoor-tip' | 'forecheck' | 'guard' | 'change' | 'schedule-change' | 'cancel-change' | 'show-outlet' }
+  | { athlete: string; kind: 'carry' | 'shoot' | 'screen' | 'one-timer' | 'backdoor-tip' | 'back-post-run' | 'cover-back-post' | 'forecheck' | 'guard' | 'change' | 'schedule-change' | 'cancel-change' | 'show-outlet' }
   | { athlete: string; kind: 'pass'; target: string }
   | { athlete: string; kind: 'wall-outlet'; target: string }
   | { athlete: string; kind: 'skate'; target: number }
@@ -89,6 +89,8 @@ export const ACTIONS = {
   shoot: { label: 'Wrist shot', stamina: 11 },
   'walk-point': { label: 'Walk the point', stamina: 17 },
   screen: { label: 'Screen the goalie', stamina: 10 },
+  'back-post-run': { label: 'Attack the back post', stamina: 15 },
+  'cover-back-post': { label: 'Cover the back post', stamina: 9 },
   'backdoor-tip': { label: 'Arrive at the back post', stamina: 18 },
   'one-timer': { label: 'Ready one-timer', stamina: 12 },
   forecheck: { label: 'Forecheck', stamina: 13 },
@@ -211,6 +213,14 @@ export function createBreakoutPractice(): Match {
   return match
 }
 
+export function createBackPostPractice(): Match {
+  const match = createRushPractice()
+  bySlot(match, 0, 2).position = { x: 83, y: 35 }
+  bySlot(match, 0, 1).position = { x: 78, y: 8 }
+  bySlot(match, 1, 4).position = { x: 83, y: 40 }
+  return match
+}
+
 export function finished(match: Match): boolean {
   return match.turn > TURN_LIMIT
 }
@@ -246,6 +256,18 @@ function opponents(match: Match, team: Team): Skater[] {
 function nearby(match: Match, player: Skater, radius: number): Skater[] {
   return opponents(match, player.team).filter(other => distance(player.position, other.position) <= radius)
     .sort((a, b) => distance(a.position, player.position) - distance(b.position, player.position))
+}
+
+export function weakSideWinger(match: Match): Skater | undefined {
+  const puck = athleteById(match, match.holder)
+  const spot = orient(match, puck.team, puck.position)
+  if (puck.slot === 5 || spot.x < 65 || Math.abs(spot.y - MID) < 6) return
+  const winger = bySlot(match, puck.team, spot.y < MID ? 2 : 1)
+  if (winger.id === puck.id) return
+  const wingSpot = orient(match, winger.team, winger.position)
+  const post = backPost(match, puck)
+  if ((wingSpot.y - MID) * (spot.y - MID) < 0
+    && distance(winger.position, post) <= orderedRange(winger, { athlete: winger.id, kind: 'back-post-run' }) + 1.5) return winger
 }
 
 export function legalCommands(match: Match, id: string): Command[] {
@@ -286,12 +308,16 @@ export function legalCommands(match: Match, id: string): Command[] {
     for (let lane = 0; lane < LANES.length; lane++) options.push({ athlete: id, kind: 'skate', target: lane })
     if (depth(match, player.team, player.position) >= 64) options.push({ athlete: id, kind: 'screen' })
     if (distance(player.position, attackGoal(match, player.team)) <= 35) options.push({ athlete: id, kind: 'one-timer' })
+    if (weakSideWinger(match)?.id === player.id) options.push({ athlete: id, kind: 'back-post-run' })
     if (player.signature === 'backdoor-tip' && distance(player.position, backPost(match, holder)) <= movementRange(player, true, 'route')) {
       options.push({ athlete: id, kind: 'backdoor-tip' })
     }
   } else {
     if (distance(player.position, holder.position) <= 34) options.push({ athlete: id, kind: 'forecheck' })
     options.push({ athlete: id, kind: 'guard' })
+    if (weakSideWinger(match) && distance(player.position, backPost(match, holder)) <= orderedRange(player, { athlete: id, kind: 'cover-back-post' }) + 3) {
+      options.push({ athlete: id, kind: 'cover-back-post' })
+    }
   }
   return options.filter(order => ACTIONS[order.kind].stamina <= player.stamina)
 }
@@ -332,7 +358,9 @@ export function commandTarget(match: Match, order: Command): Point | undefined {
     case 'pass': return athleteById(match, order.target).position
     case 'wall-outlet': return bankPoint(athlete.position, athleteById(match, order.target).position)
     case 'show-outlet': return outletTarget(match, athlete)
-    case 'backdoor-tip': return backPost(match, holder)
+    case 'backdoor-tip':
+    case 'back-post-run': return backPost(match, holder)
+    case 'cover-back-post': return stepToward(backPost(match, holder), holder.position, 1)
     case 'walk-point': return pointShotPosition(match, athlete, order.target)
     case 'skate': return orient(match, athlete.team, { x: Math.min(93, depth(match, athlete.team, athlete.position) + 19),
       y: [7, MID, 41][order.target] })
@@ -389,7 +417,7 @@ function movementRange(player: Skater, ordered = false, movement?: AttackingMove
 
 function attackingMovement(order: Command | undefined): AttackingMovement | undefined {
   if (order?.kind === 'carry') return 'carry'
-  if (order?.kind === 'skate' || order?.kind === 'show-outlet' || order?.kind === 'backdoor-tip') return 'route'
+  if (order?.kind === 'skate' || order?.kind === 'show-outlet' || order?.kind === 'backdoor-tip' || order?.kind === 'back-post-run') return 'route'
 }
 
 function orderedRange(player: Skater, order?: Command) {
@@ -397,7 +425,8 @@ function orderedRange(player: Skater, order?: Command) {
 }
 
 export function previewSkating(match: Match, order: Command): Point | undefined {
-  if (order.kind !== 'carry' && order.kind !== 'skate' && order.kind !== 'show-outlet') return
+  if (order.kind !== 'carry' && order.kind !== 'skate' && order.kind !== 'show-outlet'
+    && order.kind !== 'back-post-run' && order.kind !== 'cover-back-post') return
   const athlete = athleteById(match, order.athlete)
   return stepToward(athlete.position, commandTarget(match, order)!, orderedRange(athlete, order))
 }
@@ -423,9 +452,11 @@ function screensGoal(match: Match, shooter: Skater, position: Point) {
 
 export function previewShot(match: Match, command: Command, plan: readonly Command[]) {
   const player = athleteById(match, command.athlete)
+  const postRun = command.kind === 'back-post-run' ? previewSkating(match, command) : undefined
   const movingShot = command.kind === 'walk-point' || command.kind === 'backdoor-tip'
-  const shooter = movingShot ? { ...player, position: commandTarget(match, command)! } : player
-  const oneTimer = command.kind === 'one-timer' || command.kind === 'backdoor-tip'
+  const arrival = postRun ?? (movingShot ? commandTarget(match, command) : undefined)
+  const shooter = arrival ? { ...player, position: arrival } : player
+  const oneTimer = command.kind === 'one-timer' || command.kind === 'backdoor-tip' || command.kind === 'back-post-run'
   const receivingPass = plan.some(order => order.athlete === match.holder
     && (order.kind === 'pass' || order.kind === 'wall-outlet') && order.target === shooter.id)
   const screened = plan.some(order => {
@@ -435,6 +466,12 @@ export function previewShot(match: Match, command: Command, plan: readonly Comma
     return player.team === shooter.team && screensGoal(match, shooter, stepToward(player.position, target, movementRange(player, true)))
   })
   return { ...shotEstimate(match, shooter, screened, oneTimer), screened, receivingPass }
+}
+
+export function previewDirectTarget(match: Match, order: Extract<Command, { kind: 'pass' }>, plan: readonly Command[]) {
+  const target = athleteById(match, order.target)
+  const runner = plan.find(command => command.athlete === target.id && command.kind === 'back-post-run')
+  return runner ? previewSkating(match, runner)! : target.position
 }
 
 export function bankPoint(from: Point, to: Point): Point {
@@ -536,6 +573,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       ? stepToward(before.position, target, pace)
       : resting ? before.position : stepToward(before.position, assignment(match, before, original), pace * 0.4)
     logAcceleration(events, before, attackingMovement(order), distance(before.position, player.position))
+    if (order?.kind === 'back-post-run') emit('movement', `${player.name} drives the weak side toward the back post.`)
+    if (order?.kind === 'cover-back-post') emit('movement', `${player.name} skates across to cover the back post.`)
     if (order?.kind === 'backdoor-tip') emit('movement', `${player.name} skates to the back post.`)
     if (order?.kind === 'walk-point') emit('movement', `${player.name} walks the point for a new shooting lane.`)
     if (order?.kind === 'show-outlet') emit('movement', `${player.name} offers an outlet along the boards.`)
@@ -634,6 +673,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         events.push({ kind: 'ball', text: `${receiver.name} redirects the puck from the back post.`,
           ability: { signature: 'backdoor-tip', athlete: receiver.id } })
         shoot(receiver, true)
+      }
+      if (finish === 'back-post-run') {
+        const defender = nearby(next, receiver, 3).find(player => orders.get(player.id)?.kind === 'cover-back-post')
+        if (defender) {
+          emit('ball', `${defender.name} takes away the back-post one-timer. ${receiver.name} holds the puck.`)
+        } else if (distance(receiver.position, backPost(match, original)) <= 2) {
+          emit('ball', `${receiver.name} reaches the back post and takes a one-timer.`)
+          shoot(receiver, true)
+        }
       }
       if (finish === 'one-timer') shoot(receiver, true)
     } else {

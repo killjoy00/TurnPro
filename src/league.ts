@@ -4,7 +4,7 @@ import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
-import { planTurn as hockeyAI, planTurnV1 as hockeyV1, type HockeyStyle } from './hockey-opponent.ts'
+import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 
 export const SPORTS = ['basketball', 'soccer', 'hockey', 'football'] as const
@@ -159,7 +159,7 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   }
   if (fixture.sport === 'hockey') {
     let match = hockey.createMatch(seed, openingTeam)
-    const plan = options?.opponentPolicy === 1 ? hockeyV1 : hockeyAI
+    const plan = options?.opponentPolicy === 1 ? hockeyV1 : options?.opponentPolicy === 4 ? hockeyV4 : hockeyAI
     while (!hockey.finished(match)) match = hockey.resolveTurn(match, [plan(match, 0, home.hockey), plan(match, 1, away.hockey)]).match
     return match.score
   }
