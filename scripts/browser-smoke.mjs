@@ -773,7 +773,7 @@ try {
     assert.ok(await career.getByRole('button', { name: 'Equip trial build' }).isDisabled())
     assert.equal(await readSave(), original)
     await career.getByRole('button', { name: 'Play trial', exact: true }).tap()
-    assert.match(await career.locator('.turn-clock').innerText(), /Snap 1 \/ 1/)
+    assert.match(await career.locator('.turn-clock').innerText(), /Snap 1 \/ 1/i)
     await career.getByRole('button', { name: 'Pass plays' }).tap()
     await career.locator('#actions [data-kind="hot-read"]').first().tap()
     await career.locator('#commit').tap()
