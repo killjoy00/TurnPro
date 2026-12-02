@@ -201,6 +201,26 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-athlete-sheet .club-athlete-portrait { width: 74px; height: 74px; flex: 0 0 74px; }
 .club-athlete-sheet .club-athlete-header h3 { margin: 0; font-size: 1.5rem; }
 .athlete-job { color: #b3e9df; font-weight: 700; margin: 2px 0 5px; }
+.athlete-season {
+  margin: 12px 0; border-radius: 5px; border: 1px solid #416370; background: #152a34;
+}
+.athlete-season summary { cursor: pointer; padding: 12px; color: #e3f5ef; font-weight: 750; }
+.athlete-season summary small { display: inline-block; margin-inline-start: 6px; font-weight: 500; color: #bed9de; }
+.athlete-season-body { padding: 0 12px 12px; }
+.season-totals { list-style: none; display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0 0 9px; padding: 0; }
+.season-totals b { color: #e3f5ef; }
+.season-champion b { color: #f7d28a; }
+.season-goal { padding: 9px; margin: 8px 0; border: 1px solid #487083; border-radius: 4px; background: #1b3546; }
+.season-goal label { display: block; font-weight: 700; margin-bottom: 5px; }
+.season-goal select { max-width: 100%; min-height: 42px; }
+.season-goal p { margin-top: 5px; }
+.season-timeline { list-style: none; padding: 0; margin: 8px 0; }
+.season-timeline li { display: grid; gap: 2px 8px; padding: 6px 8px; border-bottom: 1px solid #305261; }
+.season-timeline li:nth-child(odd) { background: #1a3441; }
+.season-timeline small { color: #b9d4dd; }
+.season-training b { color: #bce6cf; }
+.athlete-season-archive { border-top: 1px solid #416370; margin-top: 6px; }
+.athlete-season-archive > summary { padding: 10px 0; }
 .build-study {
   margin: 12px 0; border-radius: 5px; border: 1px solid #416370; background: #112529;
 }

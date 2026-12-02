@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { availableProspects, createClub, schedule } from '../src/club.ts'
+import { availableProspects, createClub, schedule, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
@@ -800,6 +800,23 @@ try {
     const learned = JSON.parse(await readSave())
     assert.equal(learned.roster.find(player => player.id === 'reed').signature.football, 'hot-read')
     assert.equal(learned.camp.sessions.length, 1)
+
+    const log = career.locator('#club-athlete-season')
+    await log.locator(':scope > summary').tap()
+    await log.getByLabel('Development goal').selectOption('multi-sport')
+    assert.match(await log.innerText(), /0 of 2 · In progress/)
+    assert.match(await log.innerText(), /Learned Hot read/i)
+    const started = beginClubFixture(JSON.parse(await readSave()))
+    const settled = settleFixture(started, [3, 0], openClubFixture(started).match.athletes)
+    await career.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), settled)
+    await career.reload()
+    await career.getByRole('button', { name: 'Club season' }).tap()
+    await log.locator(':scope > summary').tap()
+    assert.match(await log.locator('.season-totals').innerText(), /1 appearance/)
+    assert.match(await log.locator('.season-goal').innerText(), /1 of 2/)
+    assert.match(await log.locator('.season-game').innerText(), /Won 3–0[\s\S]*0 orders · \+1 XP/)
+    assert.equal(await career.evaluate(() => document.documentElement.scrollWidth), 390)
+    if (capture) await log.screenshot({ path: join(capture, 'touch-athlete-season.png') })
     await career.close()
   }
   console.log('All four quick matches, four-sport career lineups and save restoration, the club final, and touch passed.')

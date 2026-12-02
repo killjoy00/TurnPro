@@ -1,3 +1,5 @@
+import { renderAthleteSeason } from './athlete-season-view.ts'
+import type { GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
@@ -6,7 +8,7 @@ import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
   availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
-  roleName, roleProgress, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
+  roleName, roleProgress, setDevelopmentGoal, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
 import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
@@ -78,6 +80,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let lastDrillSport: Sport | undefined
   let buildDraft = initialDraft
   let compareOpen = Boolean(initialDraft)
+  let seasonLogOpen = false
 
   function render() {
     const club = controller.getClub()
@@ -394,6 +397,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <summary>Compare athlete builds</summary>
           <div class="build-comparison-body">${compareOpen ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
         </details>
+        ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen)}
         ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
           <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
         <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
@@ -436,6 +440,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     drawAthletePortrait(container.querySelector<HTMLCanvasElement>('.club-athlete-portrait')!, info.name, false,
       prospectSeason(info.id) ? info.id : undefined)
     container.querySelector('.club-status')!.textContent = message
+    const seasonLog = container.querySelector<HTMLDetailsElement>('#club-athlete-season')!
+    seasonLog.addEventListener('toggle', () => {
+      if (seasonLog.isConnected) seasonLogOpen = seasonLog.open
+    })
     const study = container.querySelector<HTMLDetailsElement>('#club-builds')!
     study.addEventListener('toggle', () => {
       if (!study.isConnected) return
@@ -604,8 +612,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         choosingSeason = false
         buildDraft = undefined
         compareOpen = false
+        seasonLogOpen = false
         benchChoice = undefined
         message = 'Club save loaded.'
+      } else if (input.id === 'development-goal') {
+        seasonLogOpen = true
+        controller.update(setDevelopmentGoal(controller.getClub()!, athlete, input.value ? input.value as GoalFocus : null))
       } else if (input.id === 'fixture-focus') {
         chosenFocus = input.value as FocusId | ''
       } else if (input.dataset.slot !== undefined) {
@@ -622,7 +634,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         : 'That change could not be applied. Check the save file or lineup.'
     }
     render()
-    if (input.id === 'fixture-focus') container.querySelector<HTMLElement>('#fixture-focus')?.focus()
+    if (input.id === 'fixture-focus' || input.id === 'development-goal') container.querySelector<HTMLElement>(`#${input.id}`)?.focus()
     if (input.dataset.signature) container.querySelector<HTMLSelectElement>(`[data-signature="${input.dataset.signature}"]`)?.focus()
   }, { signal })
   render()
