@@ -167,7 +167,7 @@ try {
       }
       if (sport === 'football') {
         const target = page.getByRole('button', { name: 'View passes to Ito' })
-        assert.equal(await page.locator('[data-pass-target]').count(), 4)
+        assert.equal(await page.locator('[data-pass-target]').count(), 5)
         await (touch ? target.tap() : target.click())
         const calls = page.locator('#actions [data-command]')
         assert.deepEqual(await calls.evaluateAll(buttons => buttons.map(button => [button.dataset.target, button.dataset.kind])), [

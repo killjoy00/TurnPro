@@ -24,6 +24,7 @@ import { boundsOf, closeUp, inCamera, paintCameraMap, projectCamera, replaySubje
 export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   id: 'basketball' | 'soccer' | 'hockey' | 'football'
   turnName?: string
+  trialAthlete?: string
   surfaceName: string
   intro: string
   width: number
@@ -245,7 +246,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let match = season?.match ?? sport.create(2026, nextBudget())
   const tacticsPicker = sport.teamTactics
   let opponentPlanningBase: S | undefined
-  let track = trackMatch(sport.id, season ? 'club fixture' : 'quick match')
+  let track = trackMatch(sport.id, season ? 'club fixture' : sport.trialAthlete ? 'practice' : 'quick match')
   const endTurn = () => sport.turns?.(match) ?? sport.turnLimit
   const fullCourt = () => sport.fullCourt?.(match) ?? false
   const broadcastView = () => !hoops || fullCourt()
@@ -325,6 +326,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   commit.innerHTML = `${fullCourt() ? 'Resolve turn' : `Commit ${turnName.toLowerCase()}`} <span aria-hidden="true">→</span>`
 
   function selectPlayer(): string {
+    if (sport.trialAthlete && match.athletes.some(player => player.id === sport.trialAthlete)) return sport.trialAthlete
     const holder = findAthlete(match.athletes, match.holder)
     return holder.team === 0 ? holder.id : match.athletes.find(player => player.team === 0 && player.role !== 'GK')!.id
   }
@@ -862,6 +864,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           ${feedback.milestones.length ? `<details class="technical-options">
           <summary>Mastery milestones · ${feedback.milestones.length}</summary><ul>
           ${feedback.milestones.map(milestone => `<li>${milestone}</li>`).join('')}</ul></details>` : ''}`
+        : sport.trialAthlete ? '<p class="instructions">Build trial complete. Return to the athlete sheet to try the same situation with the other build.</p>'
         : guidedMatch ? '<div class="guided-result"><p class="instructions">Match complete. Start a club season to train athletes and play fixtures that count toward the league.</p><button type="button" class="top-action" data-guided-club>Open club season</button></div>'
           : '<p class="instructions">Review the play-by-play or start a new match.</p>'
       commit.disabled = true
@@ -1211,7 +1214,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     }
     if (practicing) checklist.querySelector<HTMLButtonElement>('[data-guided-match]')?.focus()
     if (match.turn > endTurn()) {
-      const next = season ? element<HTMLButtonElement>('club-nav') : actions.querySelector<HTMLButtonElement>('[data-guided-club]') ?? restartButton
+      const next = season || sport.trialAthlete ? element<HTMLButtonElement>('club-nav') : actions.querySelector<HTMLButtonElement>('[data-guided-club]') ?? restartButton
       next.focus()
     }
   }, { signal })

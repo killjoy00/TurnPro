@@ -184,6 +184,84 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-nav { margin-left: auto; white-space: nowrap; }
 .club-nav + .restart { margin-left: 0; }
 .club-nav:hover, .club-actions button:hover, .recruits button:hover, .import-save:hover { border-color: var(--lime); }
+
+.club-jump-links {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 8px;
+}
+.club-jump-links a {
+  min-height: 36px; display: inline-flex; align-items: center; padding: 5px 11px;
+  border: 1px solid #345965; border-radius: 4px; background: #11262e; color: #ddf2ef; text-decoration: none;
+}
+.club-jump-links a:focus-visible, .club-jump-links a:hover { border-color: #a3e2d7; }
+.club-panel[id], #club-builds { scroll-margin-top: 65px; }
+.club-athlete-sheet .club-athlete-header {
+  padding: 12px; margin-bottom: 12px; border: 1px solid #345660;
+  background: linear-gradient(120deg, #17333d, #1a273c 65%, #14212a);
+}
+.club-athlete-sheet .club-athlete-portrait { width: 74px; height: 74px; flex: 0 0 74px; }
+.club-athlete-sheet .club-athlete-header h3 { margin: 0; font-size: 1.5rem; }
+.athlete-job { color: #b3e9df; font-weight: 700; margin: 2px 0 5px; }
+.athlete-season {
+  margin: 12px 0; border-radius: 5px; border: 1px solid #416370; background: #152a34;
+}
+.athlete-season summary { cursor: pointer; padding: 12px; color: #e3f5ef; font-weight: 750; }
+.athlete-season summary small { display: inline-block; margin-inline-start: 6px; font-weight: 500; color: #bed9de; }
+.athlete-season-body { padding: 0 12px 12px; }
+.season-totals { list-style: none; display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0 0 9px; padding: 0; }
+.season-totals b { color: #e3f5ef; }
+.season-champion b { color: #f7d28a; }
+.season-goal { padding: 9px; margin: 8px 0; border: 1px solid #487083; border-radius: 4px; background: #1b3546; }
+.season-goal label { display: block; font-weight: 700; margin-bottom: 5px; }
+.season-goal select { max-width: 100%; min-height: 42px; }
+.season-goal p { margin-top: 5px; }
+.season-timeline { list-style: none; padding: 0; margin: 8px 0; }
+.season-timeline li { display: grid; gap: 2px 8px; padding: 6px 8px; border-bottom: 1px solid #305261; }
+.season-timeline li:nth-child(odd) { background: #1a3441; }
+.season-timeline small { color: #b9d4dd; }
+.season-training b { color: #bce6cf; }
+.athlete-season-archive { border-top: 1px solid #416370; margin-top: 6px; }
+.athlete-season-archive > summary { padding: 10px 0; }
+.build-study {
+  margin: 12px 0; border-radius: 5px; border: 1px solid #416370; background: #112529;
+}
+.build-study summary { cursor: pointer; padding: 12px; color: #e3f5ef; font-weight: 750; }
+.build-comparison-body { padding: 0 10px 12px; }
+.build-context, .build-controls, .build-pair {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.build-context p { grid-column: 1 / -1; font-size: .84rem; color: #bfddda; }
+.build-context label, .build-controls label { min-width: 0; font-size: .84rem; }
+.build-context select, .build-controls select { display: block; width: 100%; padding: 6px; margin-top: 3px; min-height: 38px; }
+.build-controls, .build-pair { margin-top: 10px; }
+.build-card { padding: 9px; background: #183239; border: 1px solid #305762; border-radius: 4px; overflow-wrap: anywhere; }
+.build-card + .build-card { background: #192d43; border-color: #4c748b; }
+.build-card h5, .build-orders h5 { margin: 0 0 7px; font-size: 1rem; }
+.build-card dl { margin: 0; }
+.build-card dt {
+  color: #bdd6dc; font-size: .75rem; font-weight: 750; padding: 7px 0 2px;
+}
+.build-card dd { margin: 0; }
+.build-card dd p, .build-requirements { margin-top: 5px; color: #c9dcdf; font-size: .8rem; }
+.build-requirements { border-top: 1px solid #37576d; margin-top: 10px; padding-top: 8px; }
+.build-requirements ul, .build-orders ul { margin: 4px 0; padding-inline-start: 18px; }
+.build-orders { margin: 12px 0; }
+.build-orders p { color: #c0d8d8; font-size: .8rem; }
+.build-situation {
+  margin-bottom: 7px; padding: 8px; background: #193238; border-left: 2px solid #94d4cb; font-size: .83rem;
+}
+.build-situation h6 { margin: 0; font-size: .85rem; }
+.build-practice {
+  margin: 10px 0; padding: 9px; border: 1px solid #365d70; border-radius: 4px; background: #172d39;
+}
+.build-practice label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.build-practice select { min-height: 38px; }
+.build-practice p { margin-top: 5px; color: #c8dce1; font-size: .8rem; }
+.build-study .club-actions + p { margin-top: 7px; font-size: .8rem; }
+@media (max-width: 460px) {
+  .build-context, .build-controls, .build-pair { grid-template-columns: minmax(0, 1fr); }
+  .club-jump-links a { min-height: 40px; }
+}
+
 .quick-defense { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 10px; color: var(--muted); font-size: .83rem; }
 .quick-defense select, .club-panel select {
   background: #19282b; color: #f5f5e9; border: 1px solid var(--line); border-radius: 4px;

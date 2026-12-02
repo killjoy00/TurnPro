@@ -1,7 +1,7 @@
 import { distance } from './math.ts'
 import { COMMAND_LIMIT, type Team } from './match.ts'
 import {
-  athleteById, boardReader, commandTarget, direction, finished, legalCommands, passChance, previewOutlet, previewOutletTarget, previewShot, reserveStamina, shotEstimate, type Command, type Match,
+  athleteById, boardReader, commandTarget, direction, finished, legalCommands, passChance, previewSkating, previewOutlet, previewOutletTarget, previewShot, reserveStamina, shotEstimate, weakSideWinger, type Command, type Match,
 } from './hockey.ts'
 
 export const HOCKEY_STYLES = { balanced: 'Balanced', pressure: 'Aggressive forecheck', slot: 'Protects the slot' } as const
@@ -52,7 +52,7 @@ export function planTurnV1(match: Match, team: Team, style: HockeyStyle = 'balan
   return plan
 }
 
-export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
+export function planTurnV4(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
   const fallback = planTurnV1(match, team, style)
   if (finished(match)) return fallback
   const puck = athleteById(match, match.holder)
@@ -111,4 +111,34 @@ export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balance
     if (bank && bank.score >= Math.max(pressured ? 52 : 64, ...direct)) return bank.plan
   }
   return fallback
+}
+
+export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balanced'): Command[] {
+  const baseline = planTurnV4(match, team, style)
+  if (finished(match)) return baseline
+  const carrier = athleteById(match, match.holder)
+  const winger = weakSideWinger(match)
+  if (!winger) return baseline
+  const run = legalCommands(match, winger.id).find(order => order.kind === 'back-post-run')
+  const pass = legalCommands(match, carrier.id).find(order => order.kind === 'pass' && order.target === winger.id)
+  if (!run || !pass) return baseline
+  const arrival = previewSkating(match, run)!
+  if (carrier.team !== team) {
+    const covers = match.athletes.filter(player => player.team === team && player.slot < 5)
+      .flatMap(player => legalCommands(match, player.id).filter(order => order.kind === 'cover-back-post'))
+      .filter(order => style === 'slot' || distance(athleteById(match, order.athlete).position, arrival) <= 8)
+      .sort((left, right) => distance(athleteById(match, left.athlete).position, arrival)
+        - distance(athleteById(match, right.athlete).position, arrival))
+    const cover = covers.find(order => distance(previewSkating(match, order)!, arrival) <= 3)
+    if (!cover || baseline.some(order => order.athlete === '0-5' || order.athlete === '1-5')) return baseline
+    return [cover, ...baseline.filter(order => order.athlete !== cover.athlete)].slice(0, COMMAND_LIMIT)
+  }
+  if (baseline.some(order => order.kind === 'walk-point' || order.kind === 'backdoor-tip')) return baseline
+  const support = baseline.filter(order => order.kind === 'screen' && order.athlete !== winger.id).slice(0, 1)
+  const plan = [pass, run, ...support]
+  const completion = passChance(match, carrier, { ...winger, position: arrival })
+  const shot = previewShot(match, run, plan)
+  const current = baseline.find(order => order.kind === 'shoot' || order.kind === 'one-timer')
+  const existing = current ? previewShot(match, current, baseline).goal : 22
+  return completion >= 68 && completion * shot.goal / 100 > existing + 2 ? plan : baseline
 }

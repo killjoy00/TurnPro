@@ -103,9 +103,10 @@ test('abilities unlock by specialty and sport, and the club carries them into an
 
   const previous = club.results
   const league = club.league
+  const athleteLog = club.athleteLog
   club = nextSeason(club, 'basketball')
   assert.equal(club.season, 2)
-  assert.deepEqual(club.history, [{ mode: 'both', results: previous, league }])
+  assert.deepEqual(club.history, [{ mode: 'both', results: previous, league, athleteLog }])
   assert.equal(club.results.length, 0)
   assert.equal(club.camp.week, 0)
   assert.throws(() => equip(club, 'reed', 'soccer', 'thread-pass'), /locked/)

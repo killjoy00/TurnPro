@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { availableProspects, createClub, schedule } from '../src/club.ts'
+import { availableProspects, createClub, schedule, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
@@ -731,7 +731,10 @@ try {
     ['soccer', 'Practice switching play', /switch of play/],
     ['soccer', 'Practice an overlap and cutback', /Mora finds Reed with a cutback/],
     ['hockey', 'Practice a bank breakout', /banks the puck along the boards/],
+    ['hockey', 'Practice a back-post one-timer', /reaches the back post and takes a one-timer/],
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
+    ['football', 'Practice an edge pickup', /Imani accounts for Pike off the left edge/],
+    ['football', 'Practice a flat outlet', /Imani releases into the flat/],
   ]) {
     await page.getByRole('combobox', { name: 'Sport', exact: true }).selectOption(sport)
     await page.locator('#match-tools > summary').click()
@@ -758,6 +761,67 @@ try {
   assert.match(contents, /Ice hockey practice, from turn 1, 1 committed, .*complete/)
   assert.match(contents, /American football quick match, from turn 1, 24 committed, .*complete/)
   assert.match(contents, /Automated export check/)
+  {
+    const career = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    await career.goto(new URL('../dist/turn-pro.html', import.meta.url).href)
+    await career.getByRole('button', { name: 'Club season' }).tap()
+    await career.getByRole('button', { name: /^All four sports/ }).tap()
+    const readSave = () => career.evaluate(() => localStorage.getItem('turn-pro-club-v1'))
+    const original = await readSave()
+    await career.getByRole('link', { name: 'Compare builds' }).tap()
+    await career.getByRole('combobox', { name: 'Build sport' }).selectOption('football')
+    await career.getByRole('combobox', { name: 'Trial signature' }).selectOption('hot-read')
+    assert.match(await career.locator('.build-orders').innerText(), /Hot read to/)
+    assert.match(await career.locator('.build-requirements').innerText(), /One shared session/)
+    assert.ok(await career.getByRole('button', { name: 'Equip trial build' }).isDisabled())
+    assert.equal(await readSave(), original)
+    await career.getByRole('button', { name: 'Play trial', exact: true }).tap()
+    assert.match(await career.locator('.turn-clock').innerText(), /Snap 1 \/ 1/i)
+    await career.getByRole('button', { name: 'Pass plays' }).tap()
+    await career.locator('#actions [data-kind="hot-read"]').first().tap()
+    await career.locator('#commit').tap()
+    assert.match(await career.locator('.timeline').first().innerText(), /Hot read to/)
+    assert.equal(await readSave(), original)
+    await career.getByRole('button', { name: 'Back to builds' }).tap()
+    assert.equal(await career.getByRole('combobox', { name: 'Trial signature' }).inputValue(), 'hot-read')
+    if (capture) await career.screenshot({ path: join(capture, 'touch-build-comparison.png') })
+    await career.getByRole('button', { name: 'Reset trial' }).tap()
+    assert.equal(await career.getByRole('combobox', { name: 'Trial signature' }).inputValue(), '')
+    assert.equal(await readSave(), original)
+    assert.equal(await career.evaluate(() => document.documentElement.scrollWidth), 390)
+    const prepared = createClub('all')
+    const reed = prepared.roster.find(player => player.id === 'reed')
+    reed.xp.football = 6
+    reed.mastery.Playmaker = 3
+    await career.locator('#club-import').setInputFiles({ name: 'turn-pro-club.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(prepared)) })
+    await career.getByText('Club save loaded.', { exact: true }).waitFor()
+    await career.getByRole('link', { name: 'Compare builds' }).tap()
+    await career.getByRole('combobox', { name: 'Build sport' }).selectOption('football')
+    await career.getByRole('combobox', { name: 'Trial signature' }).selectOption('hot-read')
+    await career.getByRole('button', { name: /Learn and equip/ }).tap()
+    const learned = JSON.parse(await readSave())
+    assert.equal(learned.roster.find(player => player.id === 'reed').signature.football, 'hot-read')
+    assert.equal(learned.camp.sessions.length, 1)
+
+    const log = career.locator('#club-athlete-season')
+    await log.locator(':scope > summary').tap()
+    await log.getByLabel('Development goal').selectOption('multi-sport')
+    assert.match(await log.innerText(), /0 of 2 · In progress/)
+    assert.match(await log.innerText(), /Learned Hot read/i)
+    const started = beginClubFixture(JSON.parse(await readSave()))
+    const settled = settleFixture(started, [3, 0], openClubFixture(started).match.athletes)
+    await career.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), settled)
+    await career.reload()
+    await career.getByRole('button', { name: 'Club season' }).tap()
+    await log.locator(':scope > summary').tap()
+    assert.match(await log.locator('.season-totals').innerText(), /1 appearance/)
+    assert.match(await log.locator('.season-goal').innerText(), /1 of 2/)
+    assert.match(await log.locator('.season-game').innerText(), /Won 3–0[\s\S]*0 orders · \+1 XP/)
+    assert.equal(await career.evaluate(() => document.documentElement.scrollWidth), 390)
+    if (capture) await log.screenshot({ path: join(capture, 'touch-athlete-season.png') })
+    await career.close()
+  }
   console.log('All four quick matches, four-sport career lineups and save restoration, the club final, and touch passed.')
 } finally {
   await browser.close()
