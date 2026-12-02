@@ -10,14 +10,17 @@ type Sport = keyof typeof sportColumn
 const CELL = 144
 const FEET = 131
 type Atlas = ReturnType<typeof newAtlas>
-let art: Record<'ready' | 'basketball' | 'soccer' | 'portraits', Atlas> | undefined
+type AtlasName = Sport | 'ready' | 'portraits'
+let art: Record<AtlasName, Atlas> | undefined
 
-export function installAuthoredAthletes(sources: Record<'ready' | 'basketball' | 'soccer' | 'portraits', string>) {
+export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
   art = {
     ready: newAtlas(sources.ready),
     portraits: newAtlas(sources.portraits),
     basketball: newAtlas(sources.basketball),
     soccer: newAtlas(sources.soccer),
+    hockey: newAtlas(sources.hockey),
+    football: newAtlas(sources.football),
   }
 }
 
@@ -63,17 +66,20 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   facing: number, pose: AthletePose, phase: number): boolean {
   const row = rowFor(athlete.name, athlete.clubId)
   if (!art || row === undefined || athlete.team === 1 || athlete.role === 'GK') return false
-  let sheet = art.ready
-  let column = sportColumn[sport]
-  if (sport === 'basketball' || sport === 'soccer') {
-    const running = pose === 'run' || pose === 'dribble' && phase > 0
-    if (running || pose === 'pass' || pose === 'shoot' || pose === 'catch' && sport === 'basketball') {
-      sheet = art[sport]
-      column = running ? (phase % 6 < 3 ? 0 : 1) : pose === 'shoot' ? 3 : 2
-    }
-  } else if (pose !== 'ready' && pose !== 'guard' && pose !== 'dribble') {
-    return false
-  }
+  const running = pose === 'run' || pose === 'dribble' && phase > 0
+  const stride = phase % 6 < 3 ? 0 : 1
+  let action: number | undefined
+  if (running) action = stride
+  else if (pose === 'pass') action = 2
+  else if (pose === 'shoot' && sport !== 'football') action = 3
+  else if (pose === 'catch' && sport === 'basketball') action = 2
+  else if (pose === 'catch' && sport === 'football') action = 3
+  else if (pose === 'brace' && sport === 'football') action = 4
+  else if (pose === 'handoff' || pose === 'kick' || pose === 'recoil') return false
+
+  const sheet = action === undefined ? art.ready : art[sport]
+  const column = action ?? sportColumn[sport]
+  const cellWidth = action !== undefined && sport === 'hockey' ? 240 : CELL
 
   const { image, pending } = sheet
   if (image.naturalWidth === 0) {
@@ -81,7 +87,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
     return false
   }
   const basketball = sport === 'basketball'
-  const width = basketball ? 120 : 100
+  const width = basketball ? 120 : sport === 'hockey' ? 196 : 100
   const height = basketball ? 170 : 122
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
@@ -91,7 +97,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   ctx.save()
   ctx.translate(width / 2, basketball ? 148 : 107)
   ctx.scale(facing >= 3 && facing <= 5 ? -scale : scale, scale)
-  ctx.drawImage(image, column * CELL, row * CELL, CELL, CELL, -CELL / 2, -FEET, CELL, CELL)
+  ctx.drawImage(image, column * cellWidth, row * CELL, cellWidth, CELL, -cellWidth / 2, -FEET, cellWidth, CELL)
   ctx.restore()
   return true
 }

@@ -6,7 +6,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
-import { createClub } from '../src/club.ts'
+import { createClub, setStarter } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -65,6 +65,21 @@ try {
     globalThis.livePoses = new Set()
     globalThis.courtSignals = new Set()
     globalThis.lastImpactLabel = ''
+    globalThis.authoredActions = new Set()
+    globalThis.snapMarks = new Set()
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+      if (this.canvas.matches('.field-athlete') && image instanceof HTMLImageElement && args.length === 8) {
+        const [column, , width] = args
+        globalThis.authoredActions.add(`${image.naturalWidth}/${column / width}`)
+      }
+      return drawImage.call(this, image, ...args)
+    }
+    const fillText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
+      if (this.canvas.id === 'court-lines' && text === 'SNAP') globalThis.snapMarks.add(x)
+      return fillText.call(this, text, x, ...args)
+    }
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
@@ -106,6 +121,9 @@ try {
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
       await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
     }
+    if (sport.sport === 'hockey') {
+      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('960/3')))
+    }
     await page.waitForFunction(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'run' : 'shoot')
     const impact = page.locator('#match-impact strong')
     await impact.waitFor({ state: 'visible' })
@@ -123,6 +141,26 @@ try {
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.resolved-ball, .ball-trail, .markers.playing').count(), 0)
   }
+
+  const protection = setStarter(createClub('football'), 'football', 2, 'okafor')
+  const passingFixture = beginClubFixture(protection)
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), passingFixture)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.getByRole('button', { name: 'Pass plays' }).click()
+  await page.locator('#actions [data-kind="quick-pass"][data-target="0-o-7"]').click()
+  await page.locator('#lineup [data-athlete="0-o-2"]').click()
+  await page.locator('#actions [data-kind="protect"]').click()
+  await page.locator('#lineup [data-athlete="0-o-7"]').click()
+  await page.locator('#actions [data-kind="slant"]').click()
+  await capture(page, 'deck-gridiron-protected-pass')
+  await page.getByRole('button', { name: 'Commit snap' }).click()
+  await page.locator('#skip-playback').waitFor({ state: 'visible' })
+  await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
+  assert.deepEqual(await page.evaluate(() => ['720/0', '720/2', '720/3', '720/4'].filter(action =>
+    !globalThis.authoredActions.has(action))), [])
+  assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
 
   const rotation = changeFixture()
   await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), rotation)
@@ -171,7 +209,7 @@ try {
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])
-  console.log('All four scoring sequences, football re-spot, hockey bench and line-change replay, sound, reduced motion, and phone layout passed.')
+  console.log('All four scoring sequences, authored hockey and football replay poses, live football markers, hockey line changes, sound, reduced motion, and phone layout passed.')
 } finally {
   await browser.close()
 }
