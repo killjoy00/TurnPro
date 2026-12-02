@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { createClub } from '../src/club.ts'
-import { beginClubFixture } from '../src/club-fixture.ts'
+import { availableProspects, createClub, nextFixture, nextSeason, recruit, setStarter, settleFixture } from '../src/club.ts'
+import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const capture = process.env.TURN_PRO_VISUAL_DIR
@@ -65,6 +65,13 @@ try {
       await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), fixture)
       await page.reload()
       await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+      await page.waitForFunction(count =>
+        document.querySelectorAll('#markers .marker canvas[data-art="illustrated"]').length === count, match.athletes.length)
+      const illustrated = page.locator('#markers .marker canvas[data-art="illustrated"]')
+      assert.equal(await illustrated.count(), match.athletes.length)
+      if (sport === 'hockey' || sport === 'soccer') {
+        assert.equal(await illustrated.and(page.locator('[data-sprite="keepers"]')).count(), 2)
+      }
       const jersey = (id) => page.locator(`[data-tag-for="${id}"]`)
       assert.equal(await page.locator('.surface-jersey').count(), match.athletes.length)
       const rectangles = await page.locator('.surface-jersey').evaluateAll(labels =>
@@ -174,6 +181,27 @@ try {
       await page.close()
     }
   }
+
+  let career = createClub('basketball')
+  while (nextFixture(career)) {
+    const active = beginClubFixture(career)
+    career = settleFixture(active, [3, 0], openClubFixture(active).match.athletes)
+  }
+  career = nextSeason(career, 'basketball')
+  const prospect = availableProspects(career)[0]
+  career = setStarter(recruit(career, prospect.id), 'basketball', 0, prospect.id)
+  const recruitPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  await recruitPage.goto(game)
+  await recruitPage.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), career)
+  await recruitPage.reload()
+  await recruitPage.getByRole('button', { name: 'Club season' }).click()
+  await recruitPage.locator(`[data-athlete="${prospect.id}"]`).click()
+  const portrait = recruitPage.locator('.club-athlete-portrait[data-art="illustrated"]')
+  const inClub = await portrait.evaluate(canvas => canvas.toDataURL())
+  await recruitPage.getByRole('button', { name: 'Play fixture', exact: true }).click()
+  const inMatch = await recruitPage.locator('.hooper-portrait[data-art="illustrated"]').evaluate(canvas => canvas.toDataURL())
+  assert.equal(inMatch, inClub)
+  await recruitPage.close()
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
   await phone.goto(game)

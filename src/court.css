@@ -1066,6 +1066,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .court .marker:is(.queued, .revealed, [data-pose="recoil"]) .ground-marker { border: 2px dashed #ffecbc; }
 .tactical-broadcast .court .marker[data-pose="brace"] .ground-marker { outline: 2px solid #ffbf87; }
 .tactical-broadcast.hockey .court { --sprite-aspect: 1.61; }
+.tactical-broadcast.soccer .marker:has(canvas[data-sprite="keepers"]),
+.tactical-broadcast.football .marker:has(canvas[data-sprite="football-contact"]) { --sprite-aspect: 1.33; }
 .tactical-broadcast .court .marker canvas {
   inset: auto; left: 50%; bottom: 50%; width: calc(var(--sprite-height) * var(--sprite-aspect, 1)); height: var(--sprite-height);
   translate: -50% 15%; object-fit: contain; pointer-events: none;

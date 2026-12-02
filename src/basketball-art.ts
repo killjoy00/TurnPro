@@ -143,9 +143,9 @@ function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, 
 }
 
 export function drawBasketballAthlete(
-  canvas: HTMLCanvasElement, athlete: AthleteSnapshot, facing = 0, pose: AthletePose = 'ready', phase = 0,
+  canvas: HTMLCanvasElement, athlete: AthleteSnapshot, facing = 0, pose: AthletePose = 'ready', phase = 0, rival?: string,
 ) {
-  if (drawAuthoredAthlete(canvas, 'basketball', athlete, facing, pose, phase)) return
+  if (drawAuthoredAthlete(canvas, 'basketball', athlete, facing, pose, phase, rival)) return
   const art = drawFrame(athlete, facing, pose, phase)
   if (canvas.width !== art.width) canvas.width = art.width
   if (canvas.height !== art.height) canvas.height = art.height

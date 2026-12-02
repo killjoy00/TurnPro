@@ -5,6 +5,9 @@ import soccerArt from './art/soccer.webp'
 import hockeyArt from './art/hockey.webp'
 import footballArt from './art/football.webp'
 import athletePortraits from './art/portraits.webp'
+import backArt from './art/backs.webp'
+import keeperArt from './art/keepers.webp'
+import footballContactArt from './art/football-contact.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -635,7 +638,7 @@ selector.addEventListener('change', () => showQuick(true))
 defense.addEventListener('change', () => showQuick(false))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
 installAuthoredAthletes({
-  ready: readyArt, portraits: athletePortraits,
+  ready: readyArt, portraits: athletePortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,
   basketball: basketballArt, soccer: soccerArt, hockey: hockeyArt, football: footballArt,
 })
 showQuick(true)

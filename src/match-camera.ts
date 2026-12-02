@@ -48,13 +48,26 @@ export function closeUp(bounds: SurfaceBounds, subjects: readonly Point[], maxZo
 
 // Use one stable frame for the decisive recorded action. Wide plays get extra room.
 export function replaySubjects(events: readonly TurnEvent[], fallback: Point): readonly Point[] {
-  const cues = events.flatMap(event => event.cue?.type === 'ball' ? [event.cue] : [])
-  const drive = events.find(event => event.cue?.type === 'drive')?.drive
-  const shot = cues.find(cue => cue.action === 'shot' || cue.action === 'kick')
-  const ball = shot ?? cues.find(cue => cue.action === 'pass' || cue.action === 'carry') ?? cues[0]
-  if (ball) return [ball.from, ...(ball.via ? [ball.via] : []), ...(ball.receive ? [ball.receive.from] : []), ball.to]
-  if (drive?.path.length) return drive.path
-  return [fallback]
+  const timeline = events.flatMap(event => event.cue ? [event.cue] : [])
+  const shot = timeline.findIndex(cue => cue.type === 'ball' && (cue.action === 'shot' || cue.action === 'kick'))
+  const firstPlay = timeline.findIndex(cue => cue.type === 'ball' || cue.type === 'drive')
+  if (firstPlay < 0) return [fallback]
+  const first = Math.max(0, shot >= 0 ? shot : firstPlay)
+  let start = first
+  let end = first
+  const endsSequence = (index: number) => {
+    const cue = timeline[index]
+    return cue.type === 'reset' || cue.type === 'inbound' || cue.type === 'formation'
+      || cue.type === 'ball' && (cue.action === 'interception' || cue.action === 'strip')
+  }
+  while (start > 0 && !endsSequence(start - 1)) start--
+  while (shot < 0 && end + 1 < timeline.length && !endsSequence(end + 1)) end++
+  const points = timeline.slice(start, end + 1).flatMap(cue => {
+    if (cue.type === 'drive') return cue.result.path
+    if (cue.type !== 'ball') return []
+    return [cue.from, ...(cue.via ? [cue.via] : []), ...(cue.receive ? [cue.receive.from] : []), cue.to]
+  })
+  return points.length ? points : [fallback]
 }
 
 export function inCamera(point: Point, inset: Point) {

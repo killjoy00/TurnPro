@@ -422,6 +422,10 @@ export async function playResolution(
               ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             await inPose(holder, 'catch', () => courtSignal(cue.to, 'possession', title, players.get(holder!)?.name))
+          } else if (event.kind === 'save') {
+            const savedBy = holder
+            impactShown = feedback.impact(event)
+            await inPose(savedBy, 'catch', () => pause(245), athleteDirection(project(cue.to), project(cue.from)))
           } else if (cue.action === 'pass' && holder !== sender) {
             await inPose(holder, 'catch', () => pause(110))
           }

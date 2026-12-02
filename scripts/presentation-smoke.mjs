@@ -189,7 +189,9 @@ try {
   const line = openClubFixture(rotation).match.club.lineup.slice(5, 10)
   assert.match(await page.locator('#lineup [data-athlete="0-0"]').innerText(), new RegExp(line[0].name))
   for (const [index, athlete] of line.entries()) {
-    assert.match(await page.locator(`#markers.playing [data-athlete="0-${index}"]`).getAttribute('aria-label'), new RegExp(athlete.name))
+    const onIce = page.locator(`#markers.playing [data-athlete="0-${index}"]`)
+    assert.match(await onIce.getAttribute('aria-label'), new RegExp(athlete.name))
+    assert.equal(await onIce.locator('canvas').getAttribute('data-art'), 'illustrated')
   }
   await capture(page, 'deck-hockey-replay-line-change')
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
