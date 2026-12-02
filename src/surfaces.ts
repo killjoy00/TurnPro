@@ -2,6 +2,7 @@ import { RINK } from './hockey.ts'
 import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './basketball.ts'
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
+import { endZoneWordmark, footballApron, hockeyApron } from './venue-art.ts'
 
 function floor(context: CanvasRenderingContext2D, width: number, height: number, colors: [string, string, string]) {
   const wash = context.createLinearGradient(0, 0, width, height)
@@ -451,24 +452,28 @@ export function drawSoccer(context: CanvasRenderingContext2D) {
 export function drawHockey(context: CanvasRenderingContext2D) {
   const { width, height } = RINK
   const mid = height / 2
-  arenaRail(context, width, height, '#2d486e', '#72adce')
+  hockeyApron(context, width, height)
   context.save()
   context.beginPath()
   context.roundRect(.35, .35, width - .7, height - .7, 5)
   context.clip()
-  context.fillStyle = '#f1f6f8'
+  floor(context, width, height, ['#edf5f7', '#fcfcf7', '#e6f1f4'])
+  const rinkLights = context.createLinearGradient(0, 0, 0, height)
+  rinkLights.addColorStop(0, '#8caec13b')
+  rinkLights.addColorStop(.26, '#f1fbff00')
+  rinkLights.addColorStop(.71, '#ffffff00')
+  rinkLights.addColorStop(1, '#729cad43')
+  context.fillStyle = rinkLights
   context.fillRect(0, 0, width, height)
-  context.fillStyle = '#e1ecf1'
-  context.fillRect(0, 0, 33, height)
-  context.fillRect(67, 0, width - 67, height)
-  context.strokeStyle = '#779aa436'
-  context.lineWidth = .12
-  for (let cut = 0; cut < 66; cut++) {
+  context.strokeStyle = '#6593a52b'
+  context.lineWidth = .1
+  for (let cut = 0; cut < 160; cut++) {
     const x = (cut * 149 % 997) / 997 * width
     const y = (cut * 83 % 433) / 433 * height
+    const direction = cut % 2 ? 1 : -1
     context.beginPath()
     context.moveTo(x, y)
-    context.quadraticCurveTo(x + .65, y - .2, x + 1.85, y - .12)
+    context.quadraticCurveTo(x + 1.1, y - .43 * direction, x + 2.8, y + .23 * direction)
     context.stroke()
   }
   for (const x of [5, 33, 50, 67, 95]) {
@@ -493,33 +498,46 @@ export function drawHockey(context: CanvasRenderingContext2D) {
     context.beginPath()
     context.arc(x, mid, 4.1, -Math.PI / 2, Math.PI / 2, x !== 5)
     context.fill()
-    context.strokeStyle = '#963c58'
-    context.lineWidth = .4
-    net(context, x, mid - 3, x === 5 ? -2 : 2, 6)
+    const depth = x === 5 ? -2.35 : 2.35
+    context.fillStyle = '#17384d35'
+    context.beginPath()
+    context.ellipse(x + depth * .46, mid + .55, Math.abs(depth) * .84, 3.6, 0, 0, Math.PI * 2)
+    context.fill()
+    context.fillStyle = '#ffffff96'
+    context.fillRect(x, mid - 3, depth, 6)
+    context.strokeStyle = '#a14052'
+    context.lineWidth = .42
+    net(context, x, mid - 3, depth, 6)
+    context.strokeStyle = '#e6a4a1'
+    context.lineWidth = .15
+    context.beginPath()
+    context.moveTo(x + depth, mid - 2.83)
+    context.lineTo(x + depth, mid + 2.83)
+    context.stroke()
   }
   context.restore()
-  context.strokeStyle = '#6388a6'
-  context.lineWidth = .84
+  context.strokeStyle = '#7595a9'
+  context.lineWidth = .48
   context.beginPath()
   context.roundRect(.35, .35, width - .7, height - .7, 5)
   context.stroke()
 }
 
-export function drawFootball(context: CanvasRenderingContext2D, match: FootballMatch) {
+export function drawFootball(context: CanvasRenderingContext2D) {
   const { width, height, goal } = FIELD
-  arenaRail(context, width, height, '#38465d', '#a48a66')
+  footballApron(context, width, height)
   for (let x = goal; x < width - goal; x += 10) {
-    context.fillStyle = (x / 10) % 2 ? '#396f58' : '#356650'
+    context.fillStyle = (x / 10) % 2 ? '#457352' : '#3a694b'
     context.fillRect(x, 0, 10, height)
   }
-  for (const [x, color] of [[0, '#355080'], [width - goal, '#89524d']] as const) {
+  for (const [x, color] of [[0, '#285065'], [width - goal, '#384764']] as const) {
     context.save()
     context.fillStyle = color
     context.fillRect(x, 0, goal, height)
     context.beginPath()
     context.rect(x, 0, goal, height)
     context.clip()
-    context.strokeStyle = '#f3e8cf27'
+    context.strokeStyle = '#bde2d51a'
     context.lineWidth = 1.25
     for (let lane = -goal; lane < height; lane += 5.4) {
       context.beginPath()
@@ -530,6 +548,9 @@ export function drawFootball(context: CanvasRenderingContext2D, match: FootballM
     context.restore()
   }
   turfDetail(context, width, height, ['#182e1736', '#c5d68b40', '#294e233c'])
+  endZoneWordmark(context, goal / 2, height, true)
+  endZoneWordmark(context, width - goal / 2, height, false)
+
 
   context.strokeStyle = '#edf2d6'
   context.lineWidth = .28
@@ -556,19 +577,39 @@ export function drawFootball(context: CanvasRenderingContext2D, match: FootballM
     context.fillText(String(label), x, 7)
     context.fillText(String(label), x, height - 4.6)
   }
-  context.strokeStyle = '#ffe4a2'
-  context.lineWidth = .61
-  for (const x of [2, width - 2]) {
-    const into = x < goal ? 1 : -1
+  context.lineCap = 'round'
+  for (const x of [1.5, width - 1.5]) {
+    const inwards = x < goal ? 1 : -1
+    context.strokeStyle = '#233222a8'
+    context.lineWidth = 1
     context.beginPath()
-    context.moveTo(x + into * 1.6, 23.8)
-    context.lineTo(x, 23.8)
-    context.lineTo(x, 30.2)
-    context.lineTo(x + into * 1.6, 30.2)
+    context.moveTo(x - inwards * .7, height / 2 + .6)
+    context.lineTo(x + inwards * 1.3, height / 2 + .6)
+    context.moveTo(x + inwards * 1.2, height / 2 - 3.5)
+    context.lineTo(x + inwards * 1.2, height / 2 + 4.4)
+    context.stroke()
+    context.strokeStyle = '#e3ae61'
+    context.lineWidth = .62
+    context.beginPath()
+    context.moveTo(x - inwards * .7, height / 2)
+    context.lineTo(x, height / 2)
+    context.moveTo(x - inwards * .5, height / 2 - 3.9)
+    context.lineTo(x, height / 2 - 3.9)
+    context.lineTo(x, height / 2 + 3.9)
+    context.lineTo(x - inwards * .5, height / 2 + 3.9)
+    context.stroke()
+    context.strokeStyle = '#ffe6a0'
+    context.lineWidth = .16
+    context.beginPath()
+    context.moveTo(x - inwards * .14, height / 2 - 3.7)
+    context.lineTo(x - inwards * .14, height / 2 + 3.7)
     context.stroke()
   }
   context.restore()
+}
 
+export function drawFootballMarks(context: CanvasRenderingContext2D, match: FootballMatch) {
+  const { height } = FIELD
   const lines = fieldLines(match)
   for (const [x, color, label] of [[lines.scrimmage, '#a6dfff', 'SNAP'], [lines.firstDown, '#ffdf87', '1ST']] as const) {
     context.beginPath()

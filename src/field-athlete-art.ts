@@ -63,9 +63,10 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   const moving = pose === 'run' || pose === 'dribble'
   const bracing = pose === 'brace' || pose === 'guard' || pose === 'recoil'
   const release = pose === 'pass' || pose === 'shoot'
-  const kick = sport === 'soccer' && release
+  const kick = sport === 'soccer' && release || pads && pose === 'kick'
   const stickSwing = skate && release
-  const reach = !kick && (release || pose === 'catch')
+  const handoff = pads && pose === 'handoff'
+  const reach = !kick && (release || pose === 'catch' || handoff)
   const lean = pose === 'recoil' ? -8 : release ? 8 : moving || skate ? 6 : 2
   const stride = moving ? Math.sin(phase * Math.PI / 3) * (skate ? 18 : 14) : 3
   const height = (identity.stature - 1) * 45
@@ -107,7 +108,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   const headX = chest + forward.x * 3
   for (const side of [-1, 1]) {
     const striking = kick && side === profile
-    const kickLength = pose === 'shoot' ? 23 : 16
+    const kickLength = pose === 'shoot' || pose === 'kick' ? 23 : 16
     const knee = joint(side * (bracing ? 10 : 7) + stride * side * forward.x * .55
       + (striking ? forward.x * 10 : 0), striking ? 81 : 86)
     const shoe = joint(side * 9 + stride * side * forward.x + (striking ? forward.x * kickLength : 0),
@@ -122,7 +123,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
 
   const hand = (side: number) => joint(
     chest + side * (width + (bracing ? 13 : 6)) + (reach ? forward.x * 9 : moving ? stride * side * .42 : 0),
-    upper + (pose === 'catch' && pads ? -3 : stickSwing ? 4 : reach ? pads && pose === 'pass' ? -8 : 15 : kick ? 12 : 24),
+    upper + (handoff ? 21 : pose === 'catch' && pads ? -3 : stickSwing ? 4 : reach ? pads && pose === 'pass' ? -8 : 15 : kick ? 12 : 24),
   )
   const drawArm = (side: number) => {
     const shoulder = joint(chest + side * width * .81, upper + 5)

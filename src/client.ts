@@ -2,6 +2,8 @@ import { installAuthoredAthletes } from './authored-athletes.ts'
 import readyArt from './art/ready.webp'
 import basketballArt from './art/basketball.webp'
 import soccerArt from './art/soccer.webp'
+import hockeyArt from './art/hockey.webp'
+import footballArt from './art/football.webp'
 import athletePortraits from './art/portraits.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
@@ -26,6 +28,7 @@ import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
+import { drawFootballMarks } from './surfaces.ts'
 
 function combinationDetail(passer: AthleteSnapshot, matched: boolean): string {
   if (canCallPlay(passer, matched)) return ` · matched play · +${CALL_PLAY_REFUND} STA to receiver on completion`
@@ -410,6 +413,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     opponent: (match, team) => footballAI(match, team, season?.style),
     resolveTurn: football.resolveTurn,
     draw: drawFootball,
+    drawLive: drawFootballMarks,
     baseAssignment: football.baseAssignment,
     defensiveScheme: { options: football.DEFENSIVE_SCHEMES, current: football.currentDefensiveScheme, set: football.setDefensiveScheme },
     formation: { options: football.FORMATIONS, current: match => match.offense === 0 ? (match.formation ?? 'balanced') : undefined,
@@ -630,7 +634,10 @@ function showClub() {
 selector.addEventListener('change', () => showQuick(true))
 defense.addEventListener('change', () => showQuick(false))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
-installAuthoredAthletes({ ready: readyArt, basketball: basketballArt, soccer: soccerArt, portraits: athletePortraits })
+installAuthoredAthletes({
+  ready: readyArt, portraits: athletePortraits,
+  basketball: basketballArt, soccer: soccerArt, hockey: hockeyArt, football: footballArt,
+})
 showQuick(true)
 
 const learn = document.getElementById('learn-dialog') as HTMLDialogElement

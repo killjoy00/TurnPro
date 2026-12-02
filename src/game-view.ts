@@ -47,6 +47,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   opponent(match: S, team: Team): C[]
   resolveTurn(match: S, plans: Plans<C>): { match: S; events: TurnEvent[] }
   draw(context: CanvasRenderingContext2D, match: S): void
+  drawLive?(context: CanvasRenderingContext2D, match: S): void
   baseAssignment(match: S, athlete: string): BaseAssignment
   clockDetail(match: S, portrait: boolean): string
   opponentDetail(match: S): string
@@ -265,8 +266,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let category: string | undefined
   let receiver: string | undefined
   let preview: C | undefined
-  let basketballSurface: HTMLCanvasElement | undefined
-  let basketballSurfaceSize = ''
+  let venueSurface: HTMLCanvasElement | undefined
+  let venueSurfaceSize = ''
   const categories = ['Drive', 'Move', 'Pass', 'Shoot', 'Support', 'Defend', 'Run', 'Kick', 'Routes', 'Protection', 'Coverage']
   const teams = teamNames(match)
   const restartButton = element<HTMLButtonElement>('restart')
@@ -363,42 +364,44 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       : { x: frame.x + point.x / sport.width * frame.w, y: frame.y + point.y / sport.height * frame.h }
   }
 
+  function fieldTransform() {
+    const frame = fieldFrame()
+    if (frame.turned) {
+      return new DOMMatrix([0, -canvas.height * frame.h / sport.width, canvas.width * frame.w / sport.height, 0,
+        canvas.width * frame.x, canvas.height * (frame.y + frame.h)])
+    }
+    return new DOMMatrix([canvas.width * frame.w / sport.width, 0, 0, canvas.height * frame.h / sport.height,
+      canvas.width * frame.x, canvas.height * frame.y])
+  }
+
   function drawBoard(surface = match) {
-    if (fullCourt()) {
-      const frame = fullCourtFrame()
-      const transform = new DOMMatrix([0, canvas.height * frame.down / FULL_COURT.width, canvas.width * frame.across / FULL_COURT.length,
-        0, canvas.width * frame.left, canvas.height * frame.top])
-      const size = `${arena.clientWidth}x${arena.clientHeight}`
-      if (!basketballSurface || size !== basketballSurfaceSize) {
-        basketballSurface = document.createElement('canvas')
-        basketballSurface.width = canvas.width
-        basketballSurface.height = canvas.height
-        const surface = basketballSurface.getContext('2d')!
-        surface.setTransform(transform)
-        sport.draw(surface, match)
-        basketballSurfaceSize = size
+    if (hoops && !fullCourt()) {
+      context.setTransform(canvas.width * .83 / sport.width, 0, 0, canvas.height * .757 / sport.height,
+        canvas.width * .085, canvas.height * .193)
+      sport.draw(context, surface)
+    } else {
+      const frame = fullCourt() ? fullCourtFrame() : undefined
+      const transform = frame
+        ? new DOMMatrix([0, canvas.height * frame.down / FULL_COURT.width, canvas.width * frame.across / FULL_COURT.length,
+          0, canvas.width * frame.left, canvas.height * frame.top])
+        : fieldTransform()
+      // The surface follows the same projection as markers. Orientation and resolution changes rebuild it.
+      const size = [arena.clientWidth, arena.clientHeight, canvas.width, canvas.height,
+        transform.a, transform.b, transform.c, transform.d, transform.e, transform.f].join('/')
+      if (!venueSurface || size !== venueSurfaceSize) {
+        venueSurface = document.createElement('canvas')
+        venueSurface.width = canvas.width
+        venueSurface.height = canvas.height
+        const venue = venueSurface.getContext('2d')!
+        venue.setTransform(transform)
+        sport.draw(venue, surface)
+        venueSurfaceSize = size
       }
       context.resetTransform()
       context.clearRect(0, 0, canvas.width, canvas.height)
-      context.drawImage(basketballSurface, 0, 0)
+      context.drawImage(venueSurface, 0, 0)
       context.setTransform(transform)
-    } else {
-      if (hoops) {
-        context.setTransform(canvas.width * .83 / sport.width, 0, 0, canvas.height * .757 / sport.height,
-          canvas.width * .085, canvas.height * .193)
-      } else {
-        const frame = fieldFrame()
-        context.resetTransform()
-        context.clearRect(0, 0, canvas.width, canvas.height)
-        if (frame.turned) {
-          context.setTransform(0, -canvas.height * frame.h / sport.width, canvas.width * frame.w / sport.height, 0,
-            canvas.width * frame.x, canvas.height * (frame.y + frame.h))
-        } else {
-          context.setTransform(canvas.width * frame.w / sport.width, 0, 0, canvas.height * frame.h / sport.height,
-            canvas.width * frame.x, canvas.height * frame.y)
-        }
-      }
-      sport.draw(context, surface)
+      sport.drawLive?.(context, surface)
     }
     context.strokeStyle = sport.id === 'soccer' || sport.id === 'football' ? '#e3fc9b'
       : sport.id === 'hockey' ? '#204e6a' : '#194f43'

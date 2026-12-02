@@ -328,7 +328,7 @@ export async function playResolution(
     feedback.sound('commit')
     if (football && broadcast) {
       const protection = plans.flatMap(event => event.cue?.type === 'plan' ? event.cue.commands : [])
-        .filter(order => ['protect', 'run-block', 'chip-release', 'fill'].includes(order.kind))
+        .filter(order => ['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right', 'fill'].includes(order.kind))
       const holds = () => pause(245)
       await Promise.all(protection.length ? protection.map(order => inPose(order.athlete, 'brace', holds)) : [holds()])
     } else await pause(broadcast ? 245 : 390)
@@ -370,7 +370,8 @@ export async function playResolution(
         const sender: string | undefined = holder
         const source = holder && markers.get(holder)
         const handoff = football && cue.action === 'carry' && cue.via && cue.receive
-        const role = hard ? 'shoot' : cue.action === 'pass' || handoff ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
+        const role = cue.action === 'kick' && football ? 'kick' : hard ? 'shoot'
+          : handoff ? 'handoff' : cue.action === 'pass' ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
         const move = cue.receive
         const receiver = move && markers.get(move.athlete)
         const run = receiver && move ? (duration: number) => {
