@@ -184,8 +184,6 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-nav { margin-left: auto; white-space: nowrap; }
 .club-nav + .restart { margin-left: 0; }
 .club-nav:hover, .club-actions button:hover, .recruits button:hover, .import-save:hover { border-color: var(--lime); }
-.quick-defense { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 10px; color: var(--muted); font-size: .83rem; }
-.quick-defense select, 
 
 .club-jump-links {
   display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 8px;
@@ -244,7 +242,8 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
   .club-jump-links a { min-height: 40px; }
 }
 
-.club-panel select {
+.quick-defense { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 10px; color: var(--muted); font-size: .83rem; }
+.quick-defense select, .club-panel select {
   background: #19282b; color: #f5f5e9; border: 1px solid var(--line); border-radius: 4px;
   min-height: 38px; padding: 4px 8px; font: inherit;
 }
@@ -1213,4 +1212,3 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 
 .technical-drill .drill-detail { display: block; }
-

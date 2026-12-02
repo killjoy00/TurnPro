@@ -792,6 +792,7 @@ try {
     reed.mastery.Playmaker = 3
     await career.locator('#club-import').setInputFiles({ name: 'turn-pro-club.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(prepared)) })
+    await career.getByText('Club save loaded.', { exact: true }).waitFor()
     await career.getByRole('link', { name: 'Compare builds' }).tap()
     await career.getByRole('combobox', { name: 'Build sport' }).selectOption('football')
     await career.getByRole('combobox', { name: 'Trial signature' }).selectOption('hot-read')
