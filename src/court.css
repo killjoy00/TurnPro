@@ -1174,7 +1174,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   /* Reserve the projection line so a hover cannot resize the court beneath the pointer. */
   .tactical-broadcast #projection-context { display: block; }
   .tactical-broadcast #projection-context[hidden] { display: block !important; visibility: hidden; }
-  .tactical-broadcast .commit-note { min-height: calc(2.6em + 6px); }
+  .tactical-broadcast .commit-note { min-height: calc(3.9em + 6px); }
 }
 @media (max-width: 530px) {
   .tactical-broadcast #match-screen { padding-bottom: 86px; }

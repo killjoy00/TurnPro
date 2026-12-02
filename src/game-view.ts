@@ -1225,7 +1225,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const bottom = arena.closest('.match-layout')!.getBoundingClientRect().bottom + window.scrollY
     const chrome = bottom - arena.clientHeight
     const fitted = Math.round(Math.min(660, Math.max(242, window.innerHeight - chrome - 10)))
-    if (arena.style.getPropertyValue('--arena-fit') !== `${fitted}px`) arena.style.setProperty('--arena-fit', `${fitted}px`)
+    const before = Number.parseInt(arena.style.getPropertyValue('--arena-fit'), 10)
+    // Leave the play surface still through a line wrap in the dock. Larger changes can use the shared fit.
+    if (!Number.isFinite(before) || Math.abs(fitted - before) >= 12) arena.style.setProperty('--arena-fit', `${fitted}px`)
   }
   render()
   const initialSize = size()
