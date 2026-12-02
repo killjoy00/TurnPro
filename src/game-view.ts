@@ -327,8 +327,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const width = Math.max(1, arena.clientWidth)
     const height = Math.max(1, arena.clientHeight)
     const aspect = FULL_COURT.length / FULL_COURT.width
-    const topPadding = Math.min(37, height * .105)
-    const bottomPadding = Math.min(16, height * .045)
+    const roomy = width >= 850 && window.innerHeight >= 640
+    const topPadding = roomy ? Math.min(37, height * .105) : Math.min(65, height * .135)
+    const bottomPadding = roomy ? Math.min(16, height * .045) : Math.min(23, height * .055)
     const breadth = Math.min(width * .927, (height - topPadding - bottomPadding) * aspect)
     const across = breadth / width
     const down = breadth / aspect / height
@@ -1213,9 +1214,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (playback) playback.abort()
     else render()
   }, { signal })
-  render()
   const size = () => `${arena.clientWidth}×${arena.clientHeight}`
-  let previousSize = size()
   const fittedViewport = matchMedia('(min-width: 900px) and (min-height: 640px)')
   function fitArena() {
     if (!broadcastView() || !fittedViewport.matches) {
@@ -1228,6 +1227,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const fitted = Math.round(Math.min(660, Math.max(242, window.innerHeight - chrome - 10)))
     if (arena.style.getPropertyValue('--arena-fit') !== `${fitted}px`) arena.style.setProperty('--arena-fit', `${fitted}px`)
   }
+  render()
+  const initialSize = size()
+  fitArena()
+  let previousSize = size()
+  if (previousSize !== initialSize) renderBoard()
   const resize = new ResizeObserver(() => {
     fitArena()
     const changed = size()
