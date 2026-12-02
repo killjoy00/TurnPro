@@ -1,10 +1,10 @@
 import { renderAthleteSeason } from './athlete-season-view.ts'
-import type { GoalFocus } from './athlete-season.ts'
+import { athleteSeason, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
 import { prospectSeason } from './prospects.ts'
-import { drawAthletePortrait } from './athlete-identity.ts'
+import { CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
   availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
@@ -72,6 +72,8 @@ function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
 export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal, initialDraft?: BuildDraft) {
   const startingTab = (club: Club | null) => club ? (nextFixture(club)?.sport ?? seasonSports(club.mode)[0]) : 'basketball'
   let lineupSport: Sport = startingTab(controller.getClub())
+  let athleteSport: Sport = initialDraft?.sport ?? lineupSport
+  let section: ClubSection = initialDraft ? 'athlete' : 'overview'
   let athlete = initialDraft?.id ?? 'reed'
   let message = ''
   let choosingSeason = false
@@ -81,6 +83,19 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let buildDraft = initialDraft
   let compareOpen = Boolean(initialDraft)
   let seasonLogOpen = false
+
+  function showSection(next: ClubSection) {
+    section = next
+    for (const view of container.querySelectorAll<HTMLElement>('[data-club-view]')) {
+      view.hidden = view.dataset.clubView !== next
+    }
+    for (const link of container.querySelectorAll<HTMLButtonElement>('.career-nav button')) {
+      if (link.dataset.clubSection === next) link.setAttribute('aria-current', 'page')
+      else link.removeAttribute('aria-current')
+    }
+    paintClubHub(container)
+    container.scrollIntoView({ block: 'start' })
+  }
 
   function render() {
     const club = controller.getClub()
@@ -105,7 +120,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
     const player = clubAthlete(club, athlete)
     const info = profile(athlete)
-    if (!buildDraft || buildDraft.id !== athlete) buildDraft = startBuildDraft(club, athlete, lineupSport)
+    if (buildDraft?.id !== athlete) buildDraft = compareOpen ? startBuildDraft(club, athlete, athleteSport) : undefined
     const games = seasonSchedule(club, club.season)
     const regular = games.filter(game => game.stage === 'regular')
     const scheduleRows = games.map((game, index) => {
@@ -157,7 +172,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const allowedSports = seasonSports(club.mode)
     const roster = club.roster.map(entry => {
       const data = profile(entry.id)
-      return `<button class="roster-entry" data-athlete="${entry.id}" aria-pressed="${entry.id === athlete}">
+      return `<button class="roster-entry" data-athlete="${entry.id}">
+        <canvas data-club-portrait="${entry.id}" aria-hidden="true"></canvas>
         <b>${data.name}</b><span>${entry.specialty}${data.keeper ? ' · GK' : ''}</span>
         <small>${entry.fatigue}% fatigue${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''}</small></button>`
     }).join('')
@@ -183,7 +199,16 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const known = player.learned[sport]
       const options = known.map(key => `<option value="${key}" ${equipped === key ? 'selected' : ''}>
         ${SIGNATURES[key].label} · ${SIGNATURES[key].slot}</option>`).join('')
-      const courses = (Object.keys(SIGNATURES) as Signature[]).filter(key => signatureAvailable(key, sport) && !known.includes(key))
+      return `<div class="signature-options slot-card">
+        <label class="lineup-choice">Signature <select data-signature="${sport}" aria-label="${SPORT[sport]} signature for ${info.name}" ${editable && known.length ? '' : 'disabled'}>
+          <option value="">No signature equipped</option>${options}
+        </select></label>
+        ${equipped ? `<small>${SIGNATURES[equipped].detail}</small>` : !known.length
+          ? '<div class="club-actions"><button type="button" data-club-section="training">Open signature lessons</button></div>' : ''}
+      </div>`
+    }
+    function signatureLessons(sport: Sport) {
+      const courses = (Object.keys(SIGNATURES) as Signature[]).filter(key => signatureAvailable(key, sport) && !player.learned[sport].includes(key))
       const available = courses.filter(key => canTrain && allowedSports.includes(sport) && canLearnSignature(player, sport, key)
         && canBookCamp(club, { kind: 'lesson', athlete, sport, signature: key }))
       const lessons = courses.map(key => {
@@ -192,13 +217,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <span>${ability.detail}</span></small>
           ${available.includes(key) ? `<button type="button" class="top-action" data-learn-signature="${key}" data-sport="${sport}">Learn ${ability.label.toLowerCase()} for ${SPORT[sport]}</button>` : ''}</div>`
       }).join('')
-      return `<div class="signature-options">
-        <label class="lineup-choice">Signature <select data-signature="${sport}" aria-label="${SPORT[sport]} signature for ${info.name}" ${editable && known.length ? '' : 'disabled'}>
-          <option value="">No signature equipped</option>${options}
-        </select></label>
-        ${equipped ? `<small>${SIGNATURES[equipped].detail}</small>` : ''}
-        ${lessons ? `<details ${available.length ? 'open' : ''}><summary>Learn signatures</summary>${lessons}</details>` : ''}
-      </div>`
+      return `<details class="signature-lessons" ${available.length ? 'open' : ''}><summary>Signature lessons</summary>
+        ${lessons || '<p class="muted">All signatures for this sport have been learned.</p>'}</details>`
     }
     function drillsFor(sport: Sport) {
       const lesson = TECHNICAL_SKILLS.map(skill => {
@@ -231,27 +251,24 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const next = progress.nextAt ? ` · Next +1 ${progress.rating} at ${progress.nextAt}` : ''
         return `<small>${role} · ${starts}/${progress.maxStarts} appearances${boost}${next}</small>`
       }).join('')
-      return `<li><b>${SPORT[sport]}</b> · ${player.xp[sport]} XP · +${development(player, sport)} skill
+      return `<li data-athlete-sport-panel="${sport}" ${sport === athleteSport ? '' : 'hidden'}><h4>${SPORT[sport]} · ${player.xp[sport]} XP <small>+${development(player, sport)} skill</small></h4>
         <small>Passing ${stat.passing} · Finishing ${stat.finishing} · Defensive bonus ${stat.defense}${keeperSlot(sport) >= 0 && stat.keeping ? ` · Keeping ${stat.keeping}` : ''}</small>
         ${SITUATIONAL_DRILLS.map(skill => stat[skill]
           ? `<small>${DRILLS[sport][skill]} rank ${stat[skill]} · ${DRILL_DETAILS[skill][sport]}</small>` : '').join('')}
         ${roles}
         ${info.potential === sport ? '<small>High potential · +4 skill at 12 XP · +5 at 15 XP</small>' : ''}
-        <label class="lineup-choice">Passive <select data-ability="${sport}" aria-label="${SPORT[sport]} ability for ${info.name}" ${editable ? '' : 'disabled'}>
+        <div class="slot-card"><label class="lineup-choice">Passive <select data-ability="${sport}" aria-label="${SPORT[sport]} ability for ${info.name}" ${editable ? '' : 'disabled'}>
           <option value="">No ability equipped</option>${options}
         </select></label>
-        ${stat.technique ? `<small>${TECHNIQUES[stat.technique].detail}</small>` : ''}
-        ${signatureChoices(sport)}${drillsFor(sport)}</li>`
+        ${stat.technique ? `<small>${TECHNIQUES[stat.technique].detail}</small>` : ''}</div>
+        ${signatureChoices(sport)}</li>`
     }).join('')
     const prospects = availableProspects(club)
-    const sign = prospects.length && editable
-      ? `<section class="club-panel"><h3>${club.season > 1 ? `Season ${club.season} prospect class` : 'Recruit one athlete this season'}</h3>
-        ${club.season > 1 ? '<p class="muted">Sign one athlete. Compare current ratings with long-term potential.</p>' : ''}<div class="recruits">${prospects.map(entry =>
-        `<div><b>${entry.name}</b><p>${entry.specialty} · ${ATHLETIC_TRAITS[entry.naturalTrait].name} · Awareness ${entry.awareness}${entry.keeper ? ' · Goalkeeper' : ''}</p>
-        <p>${(club.season > 1 ? SPORTS : allowedSports).map(sport => `${SPORT[sport]} ${baseSkill(entry, sport)}`).join(' · ')}</p>
-        ${entry.potential ? `<p class="scout-potential"><b>${SPORT[entry.potential]} potential</b> · Up to +5 skill through sport XP.</p>`
-          : club.season > 1 ? '<p>Ready now · Standard development</p>' : ''}
-        <button data-recruit="${entry.id}">Sign ${entry.name}</button></div>`).join('')}</div></section>` : ''
+    const recruitment = `<section class="club-panel"><h3>${club.season > 1 ? `Season ${club.season} prospect class` : 'Recruit one athlete this season'}</h3>
+      ${prospects.length ? `<p class="muted">${club.pending ? 'Finish the active fixture to sign a prospect.' : fixture
+        ? 'One signing is available this season.' : 'Recruitment reopens next season.'}</p>
+        <div class="recruits">${scoutCards(prospects, SPORT, allowedSports, Boolean(editable))}</div>`
+        : '<p class="muted">You have used this season’s signing.</p>'}</section>`
     const headline = fixture
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
       : 'Season complete'
@@ -277,7 +294,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ? Math.round(startingStamina.reduce((sum, stamina) => sum + stamina, 0) / startingStamina.length) : 0
     const tired = startingStamina.filter(stamina => stamina < 65).length
 
-    const leaguePanel = standings ? `<section class="club-panel"><h3>League standings</h3>
+    const leaguePanel = standings ? `<section class="club-panel" id="club-league"><h3>League standings</h3>
       <p class="muted league-rule">Top two reach the final. Ties in the final favor the higher seed.</p>
       <div class="schedule-scroll"><table class="schedule league-table">
         <thead><tr><th scope="col">Rank</th><th scope="col">Club</th><th scope="col" title="Played">P</th>
@@ -345,100 +362,164 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${DRILLS[focusInfo.sport][focusInfo.skill].toLowerCase()} up to the skill cap when the fixture ends.</p>` : ''}
     </div>` : savedFocus ? `<p class="muted">${MATCH_FOCUSES[savedFocus.id].label}
       ${savedFocus.athlete ? ` · Completed by ${savedFocus.athlete}` : ''}</p>` : ''
-    container.innerHTML = `<section class="club-hero"><h2>Comets club</h2>
-      <p><b>Season ${club.season} · ${headline}</b>${opponent ? ` · ${opponent}` : ''}</p>
+    const benchSetup = benchOptions.length && rotation ? `<details class="basketball-rotation" ${benchChoice ? 'open' : ''}><summary>Set a bench rotation</summary>
+      <p>Choose a sixth player. At an inbound, spend one order to switch these two athletes.</p>
+      <label>Sixth player <select id="sixth-player"><option value="">Starting five only</option>${benchOptions.map(entry =>
+        `<option value="${entry.id}" ${benchChoice?.reserve === entry.id ? 'selected' : ''}>${profile(entry.id).name} · ${100 - entry.fatigue} STA</option>`).join('')}</select></label>
+      <label>Shares the floor spot with <select id="rotation-slot">${rotation.starters.map((id, i) =>
+        `<option value="${i}" ${benchChoice?.slot === i ? 'selected' : ''}>${ROLES.basketball[i]} · ${profile(id).name}</option>`).join('')}</select></label></details>` : ''
+    const athletePicker = `<label class="athlete-picker-label">Athlete
+      <select data-athlete-picker>${club.roster.map(entry => `<option value="${entry.id}" ${entry.id === athlete ? 'selected' : ''}>
+        ${profile(entry.id).name}${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''}</option>`).join('')}</select></label>`
+    const sportTabs = `<div class="career-sports" aria-label="Athlete sport" data-controller-row>${SPORTS.map(sport =>
+      `<button type="button" data-athlete-sport="${sport}" aria-pressed="${sport === athleteSport}">${SPORT[sport]}</button>`).join('')}</div>`
+    const record = athleteSeason(club, club.season, athlete)
+    const mastery = player.mastery[player.specialty]
+    const steps = [
+      { level: 0, label: 'Specialty', reward: player.specialty },
+      { level: SIGNATURE_MASTERY, label: 'Practiced', reward: 'Signature training' },
+      { level: MAX_MASTERY, label: 'Mastered', reward: branch ? TECHNIQUES[branch].label : 'Choose a branch' },
+    ]
+    const stages = `<ol class="job-path" aria-label="${player.specialty} mastery path">${steps.map(step =>
+      `<li data-reached="${mastery >= step.level}"><b>${step.label}</b><span>${step.reward}</span>
+        <small>${step.level} mastery${mastery >= step.level ? ' · Reached' : ''}</small></li>`).join('')}</ol>`
+    const readiness = startingStamina.length
+      ? `<p class="club-readiness"><b>Avg stamina ${averageStamina}</b> · ${tired} of ${startingStamina.length} starters below 65</p>` : ''
+    const campBalance = fixture ? `<p class="camp-balance">Week ${fixture.week} camp · ${campLeft} of ${CAMP_SESSIONS} sessions left</p>` : ''
+    const prep = `<section class="club-panel fixture-spotlight">
+      <h3>${club.pending ? 'Fixture in progress' : fixture ? 'Match preparation' : 'Season results'}</h3>
+      ${fixture ? `<div class="fixture-crests">
+        <div><canvas data-club-crest="Comets" width="60" height="60" aria-hidden="true"></canvas><b>Comets</b></div>
+        <span>vs</span>
+        <div><canvas data-club-crest="${fixture.rival}" width="60" height="60" aria-hidden="true"></canvas><b>${fixture.rival}</b></div>
+      </div>` : ''}
       ${changedDefense ? `<p class="muted offseason-scout">After a losing league record last season, ${fixture.rival} switched from “${oldDefense}” to “${opponent}”.</p>` : ''}
       ${series ? seriesReport(series) : ''}
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}
-      <p class="season-record">${wins} wins · ${draws} draws · ${losses} losses · ${wins * 3 + draws} league points${titles ? ` · ${titles} league ${titles === 1 ? 'title' : 'titles'}` : ''}${cupTitles ? ` · ${cupTitles} ${cupTitles === 1 ? 'cup' : 'cups'}` : ''}</p>
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
       ${fixture?.stage === 'cup' ? '<p class="muted">Win to lift the cup. A draw leaves it with the rival. League standings are separate.</p>' : ''}
-      ${fixture ? `<p class="camp-balance">Week ${fixture.week} camp · ${campLeft} of ${CAMP_SESSIONS} sessions left</p>` : ''}
-      ${startingStamina.length ? `<p class="muted club-readiness">Next lineup · Avg stamina ${averageStamina} · ${tired} of ${startingStamina.length} below 65</p>` : ''}
-      ${scoutedSignature ? `<p class="muted"><b>Rival signature · ${SIGNATURES[scoutedSignature].label}</b>
-        <br>${SIGNATURES[scoutedSignature].detail}</p>` : ''}
-      ${benchOptions.length && rotation ? `<details class="basketball-rotation" ${benchChoice ? 'open' : ''}><summary>Set a bench rotation</summary>
-        <p>Choose a sixth player. At an inbound, spend one order to switch these two athletes.</p>
-        <label>Sixth player <select id="sixth-player"><option value="">Starting five only</option>${benchOptions.map(entry =>
-          `<option value="${entry.id}" ${benchChoice?.reserve === entry.id ? 'selected' : ''}>${profile(entry.id).name} · ${100 - entry.fatigue} STA</option>`).join('')}</select></label>
-        <label>Shares the floor spot with <select id="rotation-slot">${rotation.starters.map((id, i) =>
-          `<option value="${i}" ${benchChoice?.slot === i ? 'selected' : ''}>${ROLES.basketball[i]} · ${profile(id).name}</option>`).join('')}</select></label></details>` : ''}
-      ${focusPicker}
-      <div class="club-actions">${fixture ? `<button class="primary" data-action="play">${club.pending ? 'Resume fixture' : 'Play fixture'}</button>`
-        : '<button data-action="new">Start another season</button>'}</div>
-    </section>
-    <nav class="club-jump-links" aria-label="Club sections">
-      <a href="#club-calendar">Calendar</a><a href="#club-lineup">Lineup</a><a href="#club-roster">Roster</a><a href="#club-athlete">Athlete</a><a href="#club-builds">Compare builds</a>
-    </nav>
-    <p class="club-status" role="status"></p>
-    <div class="club-grid">
-      <section class="club-panel" id="club-calendar"><h3>Season calendar</h3>
-        ${weekGames ? `<ol class="week-itinerary" aria-label="This week’s fixtures">${weekGames}</ol>` : ''}
-        ${priorityForm}
-        ${club.calendar === 'cups' ? `<p class="muted league-rule">Recover ${SAME_WEEK_RECOVERY} fatigue between fixtures and ${BETWEEN_WEEK_RECOVERY} between weeks. Athletes who sit out recover another ${RESTED_FIXTURE_RECOVERY}.</p>` : ''}
-        <details class="full-calendar" ${!fixture ? 'open' : ''}><summary>Full season schedule</summary><div class="schedule-scroll">
-        <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
-        </div></details></section>
-      ${leaguePanel}
-      <section class="club-panel" id="club-lineup"><h3>Starting lineup</h3><div class="club-actions">
-        ${allowedSports.map(sport => `<button data-lineup="${sport}" aria-pressed="${lineupSport === sport}">${SPORT[sport]}</button>`).join('')}
-      </div>
-      ${lineupSport === 'football' ? '<p class="muted league-rule">Each athlete plays both listed positions and shares one stamina pool.</p>'
-        : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until you call a line change.</p>' : ''}
-      <div class="lineup-options">${lineup}</div></section>
-      <section class="club-panel" id="club-roster"><h3>Roster</h3><div class="roster-list">${roster}</div></section>
-      <section class="club-panel club-athlete-sheet" id="club-athlete"><div class="club-athlete-header">
-        <canvas class="club-athlete-portrait" aria-hidden="true"></canvas><div><h3>${info.name}</h3>
-        <p class="athlete-job">${player.specialty}</p>
-        ${prospectSeason(info.id) ? `<p class="muted">Season ${prospectSeason(info.id)} prospect class</p>` : ''}
-        <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
-        </div></div>
-        <details class="build-study" id="club-builds" ${compareOpen ? 'open' : ''}>
-          <summary>Compare athlete builds</summary>
-          <div class="build-comparison-body">${compareOpen ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
-        </details>
-        ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen)}
-        ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
-          <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
-        <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
-          <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>
-          <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === boostedAttribute ? ` · +1 ${player.specialty}` : ''}</small>
-          <small>${ATHLETIC_TRAITS[trait].detail}</small></li>`).join('')}</ul>
-        <label class="lineup-choice">Specialty <select data-specialty aria-label="Specialty for ${info.name}" ${editable ? '' : 'disabled'}>
-          ${SPECIALTY_NAMES.map(key => {
-            const available = canSpecialize(player, key)
-            return `<option value="${key}" ${key === player.specialty ? 'selected' : ''} ${available ? '' : 'disabled'}>
-              ${key}${available ? '' : ` · requires ${specialtyRequirement(key)}`}</option>`
-          }).join('')}</select></label>
-        <p class="muted">${SPECIALTIES[player.specialty]}</p>
-        <ul class="mastery-list" aria-label="Specialty mastery">${SPECIALTY_NAMES.map(role => `<li>
-          <b>${role}</b> <span>${specialtyRank(player.mastery[role])}</span>
-          <progress aria-label="${role} mastery" value="${player.mastery[role]}" max="${MAX_MASTERY}"></progress>
-          <small>${player.mastery[role]}/${MAX_MASTERY}${role === player.specialty ? ' · Active' : ''}
-            ${player.branches[role] ? ` · ${TECHNIQUES[player.branches[role]!].label}` : !canSpecialize(player, role) ? ` · Requires ${specialtyRequirement(role)}` : ''}</small>
-        </li>`).join('')}</ul>
-        <p class="muted">Earn mastery in your active specialty through fixtures and general sport training. At ${SIGNATURE_MASTERY}, spend a session to learn a signature for a sport. At ${MAX_MASTERY}, choose a mastery passive you can equip in any sport, even after switching roles.</p>
-        ${masteryBranch}
-        ${fixture ? `<div class="camp">
-          <h4 id="camp-heading" tabindex="-1">Weekly training camp</h4>
-          <p>${campLeft} of ${CAMP_SESSIONS} sessions left · Shared by the club</p>
+      ${scoutedSignature ? `<div class="scouting-note"><b>Rival signature · ${SIGNATURES[scoutedSignature].label}</b><p>${SIGNATURES[scoutedSignature].detail}</p></div>` : ''}
+      ${benchSetup}${focusPicker}
+      </section>`
+    const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
+      <dl class="season-scorecard"><div><dt>League rank</dt><dd>${rank || '—'}</dd></div><div><dt>League points</dt><dd>${wins * 3 + draws}</dd></div>
+      <div><dt>Played</dt><dd>${club.results.length}</dd></div></dl>
+      <p class="season-record">${wins} wins · ${draws} draws · ${losses} losses${titles ? ` · ${titles} league ${titles === 1 ? 'title' : 'titles'}` : ''}${cupTitles ? ` · ${cupTitles} ${cupTitles === 1 ? 'cup' : 'cups'}` : ''}</p>
+      ${readiness}${campBalance}
+      <div class="club-actions"><button type="button" data-club-section="schedule">View schedule</button>
+        ${fixture ? '<button type="button" data-club-section="training">Open training</button>' : ''}</div>
+      </section>`
+    const content = (name: ClubSection, markup: string) => `<div class="career-view" id="club-view-${name}" role="region" data-club-view="${name}"
+      aria-label="${CLUB_SECTIONS[name]}" ${name === section ? '' : 'hidden'}>${markup}</div>`
+    container.innerHTML = `<div class="club-hub">
+      <header class="club-hero career-banner" data-sport="${fixture?.sport ?? ''}">
+        <canvas width="60" height="60" data-club-crest="Comets" aria-hidden="true"></canvas>
+        <div><h2>Comets club</h2>
+          <p class="club-match-title">Season ${club.season} · ${headline}${opponent ? ` · ${opponent}` : ''}</p>
+        </div>
+        <div class="club-actions">${fixture ? `<button class="primary" data-action="play">${club.pending ? 'Resume fixture' : 'Play fixture'}</button>`
+          : '<button data-action="new">Start another season</button>'}</div>
+      </header>
+      ${clubNavigation(section)}
+      <p class="club-status" role="status"></p>
+      ${content('overview', `<div class="career-duo overview-deck">${prep}
+        <div>${seasonStats}<div class="continue-athlete"><canvas data-club-portrait="${athlete}" aria-hidden="true"></canvas>
+          <div><b>${info.name}</b><small>${player.specialty} · ${player.fatigue}% fatigue</small>
+            <a href="#club-builds" data-club-section="athlete" data-open-builds>Compare builds</a></div>
+          <button type="button" data-club-section="athlete">View athlete</button></div></div></div>`)}
+      ${content('squad', `<div class="career-duo">
+        <section class="club-panel" id="club-lineup"><h3>Starting lineup</h3>
+          <div class="career-sports" data-controller-row>${allowedSports.map(sport =>
+            `<button type="button" data-lineup="${sport}" aria-pressed="${lineupSport === sport}">${SPORT[sport]}</button>`).join('')}</div>
+          ${lineupSport === 'football' ? '<p class="muted league-rule">Each athlete plays both listed positions and shares one stamina pool.</p>'
+            : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until you call a line change.</p>' : ''}
+          <div class="lineup-options">${lineup}</div></section>
+        <section class="club-panel" id="club-roster"><h3>Roster · ${club.roster.length}</h3><div class="roster-list">${roster}</div></section>
+      </div>`)}
+      ${content('athlete', `<section class="club-panel club-athlete-sheet" id="club-athlete">
+        <header class="club-athlete-header">
+          <canvas class="club-athlete-portrait" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
+          <div class="character-heading"><h3>${info.name}</h3>
+            <p class="athlete-job"><canvas width="58" height="58" data-job-mark="${player.specialty}" aria-hidden="true"></canvas>${player.specialty}</p>
+            ${prospectSeason(info.id) ? `<p class="muted">Season ${prospectSeason(info.id)} prospect class</p>` : ''}
+            <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
+            ${record.goal && record.progress ? `<p class="character-goal">Development goal · ${record.goal.focus === 'multi-sport' ? 'Two sports' : SPORT[record.goal.focus]}
+              · ${Math.min(record.progress.count, record.progress.target)}/${record.progress.target} ${record.progress.count >= record.progress.target ? '· Complete' : ''}</p>` : ''}
+          </div>${athletePicker}
+        </header>
+        <div class="career-duo athlete-content">
+          <div class="job-column"><h4>Specialty mastery</h4>
+            ${stages}
+            <label class="lineup-choice">Specialty <select data-specialty aria-label="Specialty for ${info.name}" ${editable ? '' : 'disabled'}>
+              ${SPECIALTY_NAMES.map(key => {
+                const available = canSpecialize(player, key)
+                return `<option value="${key}" ${key === player.specialty ? 'selected' : ''} ${available ? '' : 'disabled'}>
+                  ${key}${available ? '' : ` · requires ${specialtyRequirement(key)}`}</option>`
+              }).join('')}</select></label>
+            <p class="muted">${SPECIALTIES[player.specialty]}</p>
+            <ul class="mastery-list" aria-label="Specialty mastery">${SPECIALTY_NAMES.map(role => `<li>
+              <b>${role}</b> <span>${specialtyRank(player.mastery[role])}</span>
+              <progress aria-label="${role} mastery" value="${player.mastery[role]}" max="${MAX_MASTERY}"></progress>
+              <small>${player.mastery[role]}/${MAX_MASTERY}${role === player.specialty ? ' · Active' : ''}
+                ${player.branches[role] ? ` · ${TECHNIQUES[player.branches[role]!].label}` : !canSpecialize(player, role) ? ` · Requires ${specialtyRequirement(role)}` : ''}</small>
+            </li>`).join('')}</ul>
+            ${masteryBranch}
+            <h4>Athletic attributes</h4>
+            <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
+              <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>
+              <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === boostedAttribute ? ` · +1 ${player.specialty}` : ''}</small>
+              <small>${ATHLETIC_TRAITS[trait].detail}</small></li>`).join('')}</ul>
+          </div>
+          <div class="loadout-column"><h4>Sport loadout</h4>
+            ${sportTabs}<ul class="sport-stats">${stats}</ul>
+            <details class="build-study" id="club-builds" ${compareOpen ? 'open' : ''}>
+              <summary>Compare athlete builds</summary>
+              <div class="build-comparison-body">${compareOpen && buildDraft ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
+            </details>
+            ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen)}
+            ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
+              <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
+          </div>
+        </div>
+      </section>`)}
+      ${content('training', `<section class="club-panel training-page">
+        <header><div><h3>Training camp</h3>${fixture ? `<p>${campLeft} of ${CAMP_SESSIONS} sessions left this week · Shared by the club</p>`
+          : '<p>Training resumes next season.</p>'}</div>${athletePicker}</header>
+        <div class="career-duo"><div class="camp">
+          <h4 id="camp-heading" tabindex="-1">Practice and recovery</h4>
           ${campLabels.length ? `<ul>${campLabels.map(label => `<li>${label}</li>`).join('')}</ul>` : ''}
-          ${editable ? `<p class="muted">Practice adds 3 sport XP and 1 active mastery up to its cap. Skill drills and signature lessons below also cost a session.</p>
+          ${editable ? `<p class="muted">Sport practice adds 3 XP and 1 mastery in ${info.name}’s active specialty, up to its cap.</p>
           <div class="club-actions">${allowedSports.map(sport => `<button data-train="${sport}" ${campTraining(sport) ? '' : 'disabled'}>Train ${SPORT[sport]}</button>`).join('')}
           <button data-train="film" ${campTraining('film') && player.film < MAX_FILM_BONUS ? '' : 'disabled'}>Study film (+1 awareness)</button>
           <button data-train="recovery" ${campTraining('recovery') && player.fatigue > 0 ? '' : 'disabled'}>Recover (−${Math.min(RECOVERY_SESSION, player.fatigue)} fatigue)</button>
-          ${TRAITS.map(trait => `<button data-train="${trait}" ${campTraining(trait) && player.athletics[trait] < MAX_TRAIT ? '' : 'disabled'}>Train ${ATHLETIC_TRAITS[trait].name}</button>`).join('')}</div>` : ''}
-        </div>` : ''}
-        <ul class="sport-stats">${stats}</ul>
-      </section>
-    </div>${sign}<details class="club-panel rival-records"><summary>Rival records</summary>
-      <div class="schedule-scroll"><table class="schedule"><thead><tr><th scope="col">Club</th>
-        <th scope="col">Basketball defense</th><th scope="col">Soccer defense</th>
-        <th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
-      </tr></thead><tbody>${rivalRows}</tbody></table></div></details>${past ? `<details class="club-panel past-seasons"><summary>Past seasons</summary><ol>${past}</ol></details>` : ''}
-    ${saveControls(true)}`
-    drawAthletePortrait(container.querySelector<HTMLCanvasElement>('.club-athlete-portrait')!, info.name, false,
-      prospectSeason(info.id) ? info.id : undefined)
+          ${TRAITS.map(trait => `<button data-train="${trait}" ${campTraining(trait) && player.athletics[trait] < MAX_TRAIT ? '' : 'disabled'}>Train ${ATHLETIC_TRAITS[trait].name}</button>`).join('')}</div>`
+          : club.pending ? '<p>Finish the active fixture to resume training.</p>' : ''}
+        </div><div class="training-skills"><h4>Sport skills and signatures</h4>${sportTabs}
+          ${SPORTS.map(sport => `<div data-athlete-sport-panel="${sport}" ${sport === athleteSport ? '' : 'hidden'}>
+            <p>${info.name} · ${player.xp[sport]} ${SPORT[sport]} XP</p>
+            ${!allowedSports.includes(sport) ? '<p class="muted">This sport is outside the current season schedule.</p>' : ''}
+            ${drillsFor(sport)}${signatureLessons(sport)}</div>`).join('')}
+        </div></div>
+      </section>`)}
+      ${content('recruitment', recruitment)}
+      ${content('schedule', `<div class="career-duo">
+        <section class="club-panel" id="club-calendar"><h3>Season calendar</h3>
+          ${weekGames ? `<ol class="week-itinerary" aria-label="This week’s fixtures">${weekGames}</ol>` : ''}
+          ${priorityForm}
+          ${club.calendar === 'cups' ? `<p class="muted league-rule">Recover ${SAME_WEEK_RECOVERY} fatigue between fixtures and ${BETWEEN_WEEK_RECOVERY} between weeks. Athletes who sit out recover another ${RESTED_FIXTURE_RECOVERY}.</p>` : ''}
+          <details class="full-calendar" ${!fixture ? 'open' : ''}><summary>Full season schedule</summary><div class="schedule-scroll">
+          <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
+          </div></details>
+        </section>
+        <div>${leaguePanel}<details class="club-panel rival-records"><summary>Rival records</summary>
+          <div class="schedule-scroll"><table class="schedule"><thead><tr><th scope="col">Club</th>
+            <th scope="col">Basketball defense</th><th scope="col">Soccer defense</th><th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
+          </tr></thead><tbody>${rivalRows}</tbody></table></div></details>
+          ${past ? `<details class="club-panel past-seasons"><summary>Past seasons</summary><ol>${past}</ol></details>` : ''}</div>
+      </div>`)}
+      ${saveControls(true)}
+    </div>`
+    paintClubHub(container)
     container.querySelector('.club-status')!.textContent = message
     const seasonLog = container.querySelector<HTMLDetailsElement>('#club-athlete-season')!
     seasonLog.addEventListener('toggle', () => {
@@ -455,7 +536,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   function refreshComparison(focus?: string) {
     const club = controller.getClub()
     const study = container.querySelector<HTMLDetailsElement>('#club-builds')
-    if (!club || !buildDraft || !study?.open) return
+    if (!club || !study?.open) return
+    buildDraft ??= startBuildDraft(club, athlete, athleteSport)
     study.querySelector('.build-comparison-body')!.innerHTML = renderBuildComparison(club, buildDraft, SPORT,
       Boolean(nextFixture(club) && !club.pending))
     if (focus) study.querySelector<HTMLElement>(`#${focus}`)?.focus()
@@ -470,12 +552,29 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('click', event => {
     const target = event.target as Element
-    if (target.closest('a[href="#club-builds"]')) {
-      const study = container.querySelector<HTMLDetailsElement>('#club-builds')
-      if (study) {
+    const destination = target.closest<HTMLElement>('[data-club-section]')
+    if (destination && Object.hasOwn(CLUB_SECTIONS, destination.dataset.clubSection!)) {
+      event.preventDefault()
+      showSection(destination.dataset.clubSection as ClubSection)
+      if (destination.hasAttribute('data-open-builds')) {
+        const study = container.querySelector<HTMLDetailsElement>('#club-builds')!
         study.open = true
-        study.querySelector('summary')?.focus({ preventScroll: true })
+        study.querySelector('summary')?.focus()
+      } else if (!destination.closest('.career-nav')) {
+        container.querySelector<HTMLElement>('.career-nav [aria-current]')?.focus()
       }
+      return
+    }
+    const selectedSport = target.closest<HTMLButtonElement>('[data-athlete-sport]')
+    if (selectedSport) {
+      athleteSport = selectedSport.dataset.athleteSport as Sport
+      for (const tab of container.querySelectorAll<HTMLButtonElement>('[data-athlete-sport]')) {
+        tab.setAttribute('aria-pressed', String(tab.dataset.athleteSport === athleteSport))
+      }
+      for (const panel of container.querySelectorAll<HTMLElement>('[data-athlete-sport-panel]')) {
+        panel.hidden = panel.dataset.athleteSportPanel !== athleteSport
+      }
+      return
     }
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority]')) return
@@ -521,6 +620,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       buildDraft = undefined
       compareOpen = false
       lineupSport = seasonSports(mode)[0]
+      athleteSport = lineupSport
+      section = 'overview'
+      seasonLogOpen = false
+      chosenFocus = undefined
+      benchChoice = undefined
       choosingSeason = false
     } else if (data.action === 'new' || data.action === 'cancel') {
       choosingSeason = data.action === 'new'
@@ -529,16 +633,24 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       return
     } else if (data.athlete) {
       athlete = data.athlete
+      section = 'athlete'
+      compareOpen = false
+      seasonLogOpen = false
       lastDrillSport = undefined
     } else if (data.lineup) {
       lineupSport = data.lineup as Sport
     } else if (data.recruit) {
       controller.recruit(data.recruit)
       athlete = data.recruit
+      section = 'athlete'
+      compareOpen = false
+      seasonLogOpen = false
       message = `${profile(athlete).name} joined the club.`
     } else if (data.learnSignature && data.sport) {
       const key = data.learnSignature as Signature
       controller.learnSignature(athlete, data.sport as Sport, key)
+      section = 'athlete'
+      athleteSport = data.sport as Sport
       message = `${profile(athlete).name} learned ${SIGNATURES[key].label} for ${SPORT[data.sport as Sport]}.`
     } else if (data.drill && data.sport) {
       const sport = data.sport as Sport
@@ -568,8 +680,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     if (data.drill) container.querySelector<HTMLElement>(`[data-drills="${data.sport}"]`)?.focus()
     if (data.learnSignature) container.querySelector<HTMLSelectElement>(`[data-signature="${data.sport}"]`)?.focus()
     if (data.season) container.querySelector<HTMLButtonElement>('[data-action="play"]')?.focus()
-    if (data.athlete || data.lineup) container.querySelector<HTMLButtonElement>('[aria-pressed="true"]' +
-      (data.athlete ? `[data-athlete="${athlete}"]` : `[data-lineup="${lineupSport}"]`))?.focus()
+    if (data.athlete || data.recruit) container.querySelector<HTMLSelectElement>('#club-athlete [data-athlete-picker]')?.focus()
+    if (data.lineup) container.querySelector<HTMLButtonElement>(`[data-lineup="${lineupSport}"]`)?.focus()
   }, { signal })
 
   container.addEventListener('submit', event => {
@@ -609,12 +721,20 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         if (signal.aborted) return
         athlete = 'reed'
         lineupSport = startingTab(controller.getClub())
+        athleteSport = lineupSport
+        section = 'overview'
+        chosenFocus = undefined
         choosingSeason = false
         buildDraft = undefined
         compareOpen = false
         seasonLogOpen = false
         benchChoice = undefined
         message = 'Club save loaded.'
+      } else if (input.hasAttribute('data-athlete-picker')) {
+        athlete = input.value
+        compareOpen = false
+        seasonLogOpen = false
+        lastDrillSport = undefined
       } else if (input.id === 'development-goal') {
         seasonLogOpen = true
         controller.update(setDevelopmentGoal(controller.getClub()!, athlete, input.value ? input.value as GoalFocus : null))
@@ -636,6 +756,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     render()
     if (input.id === 'fixture-focus' || input.id === 'development-goal') container.querySelector<HTMLElement>(`#${input.id}`)?.focus()
     if (input.dataset.signature) container.querySelector<HTMLSelectElement>(`[data-signature="${input.dataset.signature}"]`)?.focus()
+    if (input.dataset.ability) container.querySelector<HTMLSelectElement>(`[data-ability="${input.dataset.ability}"]`)?.focus()
+    if (input.dataset.specialty !== undefined) container.querySelector<HTMLSelectElement>('[data-specialty]')?.focus()
+    if (input.dataset.slot !== undefined) container.querySelector<HTMLSelectElement>(`[data-slot="${input.dataset.slot}"]`)?.focus()
+    if (input.hasAttribute('data-athlete-picker')) {
+      container.querySelector<HTMLSelectElement>(`[data-club-view="${section}"] [data-athlete-picker]`)?.focus()
+    }
   }, { signal })
   render()
 }

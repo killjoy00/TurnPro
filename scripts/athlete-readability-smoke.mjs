@@ -18,6 +18,7 @@ try {
   await clubPage.reload()
   await clubPage.getByRole('button', { name: 'Club season' }).click()
   const artLoaded = canvas => canvas.width === 128
+  await clubPage.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Athlete', exact: true }).click()
   await clubPage.waitForFunction(() => document.querySelector('.club-athlete-portrait')?.width === 128)
   const clubPortrait = await clubPage.locator('.club-athlete-portrait').evaluate(canvas => canvas.toDataURL())
   if (capture) await clubPage.locator('.club-athlete-portrait').scrollIntoViewIfNeeded()
@@ -195,6 +196,7 @@ try {
   await recruitPage.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), career)
   await recruitPage.reload()
   await recruitPage.getByRole('button', { name: 'Club season' }).click()
+  await recruitPage.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Squad' }).click()
   await recruitPage.locator(`[data-athlete="${prospect.id}"]`).click()
   const portrait = recruitPage.locator('.club-athlete-portrait[data-art="illustrated"]')
   const inClub = await portrait.evaluate(canvas => canvas.toDataURL())
