@@ -1,3 +1,4 @@
+import type { AthleteSeasonLog } from './athlete-season.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
@@ -89,6 +90,7 @@ export interface SeasonRecord {
   mode: SeasonMode
   calendar?: 'cups'
   honorLineups?: Record<number, string[]>
+  athleteLog?: AthleteSeasonLog
   results: Score[]
   league: LeagueProgress | null
 }
