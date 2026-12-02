@@ -115,7 +115,12 @@ try {
     } else {
       await page.locator('#actions .options').getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
+    const camera = page.getByRole('button', { name: 'Focus view' })
+    await camera.click()
     await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
+    await page.locator('#skip-playback').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('.court').getAttribute('data-camera'), 'replay')
+    assert.equal(await page.locator('#camera-map').isVisible(), false)
     if (sport.sport === 'basketball') await page.waitForFunction(() => globalThis.courtSignals.has('rim'))
     else await page.waitForFunction(() => globalThis.ballTrails > 0)
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
@@ -140,6 +145,8 @@ try {
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.resolved-ball, .ball-trail, .markers.playing').count(), 0)
+    assert.equal(await camera.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }
 
   const protection = setStarter(createClub('football'), 'football', 2, 'okafor')
@@ -201,7 +208,9 @@ try {
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
   await page.getByRole('button', { name: 'Shoot plays' }).click()
   await page.locator('#actions [data-kind="shoot"]').click()
+  await page.getByRole('button', { name: 'Focus view' }).click()
   await page.getByRole('button', { name: /^Resolve turn/ }).click()
+  assert.equal(await page.locator('#camera-map').isVisible(), false)
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
   assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
   assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)

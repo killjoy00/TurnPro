@@ -81,6 +81,48 @@ try {
         return commit.top >= 0 && commit.bottom <= innerHeight
       })
       await save(page, `${label}-${sport}-crowded`)
+      const camera = page.getByRole('button', { name: 'Focus view' })
+      const map = page.locator('#camera-map')
+      const saved = () => page.evaluate(() => localStorage.getItem('turn-pro-club-v1'))
+      const original = await saved()
+      const marker = id => page.locator(`#markers button[data-athlete="${id}"]`)
+      const selected = page.locator('#markers .marker[aria-pressed="true"]')
+      const scale = () => page.locator('#court-lines').evaluate(canvas => {
+        const matrix = canvas.getContext('2d').getTransform()
+        return Math.hypot(matrix.a / canvas.width, matrix.b / canvas.height)
+      })
+      const overviewScale = await scale()
+      const toggle = () => touch ? camera.tap() : camera.click()
+      await toggle()
+      assert.equal(await camera.getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.court').getAttribute('data-camera'), 'focus')
+      assert.ok(await map.isVisible())
+      assert.ok(await scale() >= overviewScale * 1.4, `${sport}/${label}: expected an enlarged surface`)
+      const subject = match.athletes.find(player => player.id === ball.id)
+      assert.ok(await marker(subject.id).evaluate((element, position) => {
+        const canvas = document.querySelector('#court-lines')
+        const matrix = canvas.getContext('2d').getTransform()
+        const point = new DOMPoint(position.x, position.y).matrixTransform(matrix)
+        return Math.abs(parseFloat(element.style.left) / 100 - point.x / canvas.width) < 1e-5
+          && Math.abs(parseFloat(element.style.top) / 100 - point.y / canvas.height) < 1e-5
+      }, subject.position), `${sport}/${label}: surface and feet must share a projection`)
+      const offscreen = page.locator('#markers .marker[hidden]').first()
+      if (await offscreen.count()) {
+        const id = await offscreen.getAttribute('data-athlete')
+        await page.locator('#match-tools summary').click()
+        await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(id)
+        assert.ok(await marker(id).isVisible())
+        assert.equal(await selected.getAttribute('data-athlete'), id)
+        await page.locator('#match-tools summary').click()
+        await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(ball.id)
+      }
+      assert.equal(await saved(), original)
+      if (label !== 'deck') await save(page, `${label}-${sport}-focus`)
+      await toggle()
+      assert.equal(await map.isVisible(), false)
+      assert.equal(await camera.getAttribute('aria-pressed'), 'false')
+      assert.deepEqual(await page.locator('#markers [data-athlete]').evaluateAll(elements =>
+        elements.map(element => [element.style.left, element.style.top])), before)
       if (sport === 'basketball' && label === 'deck') {
         await page.getByRole('button', { name: 'Shoot plays' }).click()
         assert.match(await page.locator('#actions [data-kind="shoot"]').innerText(), /pt.*ft.*(?:open|contested)/)
@@ -159,7 +201,7 @@ try {
   await phone.getByRole('button', { name: 'Commit turn' }).tap()
   assert.match(await phone.locator('.turn-clock').innerText(), /Turn 2/i)
   await phone.close()
-  console.log('Crowded formations, independent jerseys and selection, identical Reed portraits, and a four-order touch turn passed.')
+  console.log('Crowded formations, camera alignment and overview restoration at three screen sizes, independent jersey labels, matching portraits, and a four-order touch turn passed.')
 } finally {
   await browser.close()
 }

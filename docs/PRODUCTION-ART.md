@@ -16,3 +16,9 @@ OpenAI ImageGen generated the original fictional character artwork specifically 
 The rink uses pale ice, skate marks, rounded boards and glass, bench boxes, seating and shaded goal nets. The football venue includes Comets end-zone paint, sideline benches, pylons, goalpost shadows and end stands. The renderer caches the static venue for each projection and draws the current football down markers on top. Replay uses recorded orders and ball cues for protection, throws, receptions, passes and shots. A football handoff or kick uses a distinct pose and the recorded ball path.
 
 The build embeds the art as data URLs to preserve offline play in the single HTML and desktop packages. The renderer uses existing match events and ground anchors, including compact view and reduced motion. When authoring replacement frames, align the feet at the same anchor and keep the silhouettes inside their cells. Assess the artwork at match scale and during a real replay.
+
+## Match camera
+
+**Focus view** enlarges the area around the selected athlete in all four broadcast sports. When a selected order or football receiver has an explicit target, the frame makes room for that target. The inset shows all player positions and the current camera window. The lineup and **Find athlete** remain available when a player is outside the close-up.
+
+A focused turn can use a close-up for its replay. The camera frames a recorded shot, pass, carry or drive, widening for long plays. Athletes, field markings, route previews, and hit targets share one projection. The next turn starts in full view after a replay, a skip, or an instant resolve with reduced motion.
