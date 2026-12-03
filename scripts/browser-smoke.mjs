@@ -786,6 +786,8 @@ try {
   for (const [sport, drill, outcome] of [
     ['basketball', 'Practice the pick-and-roll', /catches on the roll and shoots/],
     ['basketball', 'Practice the pick-and-pop', /catches on the pop and shoots from three/],
+    ['basketball', 'Practice guarding the pop', /Vale closes on the pop.*Park catches and holds the ball/],
+    ['basketball', 'Practice tagging the roll', /Okafor tags the roll.*Grant catches and holds the ball/],
     ['soccer', 'Practice switching play', /switch of play/],
     ['soccer', 'Practice an overlap and cutback', /Mora finds Reed with a cutback/],
     ['hockey', 'Practice a bank breakout', /banks the puck along the boards/],
@@ -803,8 +805,14 @@ try {
       await page.getByRole('button', { name: 'Find next order' }).click()
       await page.locator('#actions [data-command]:focus').click()
     }
+    if (capture && drill === 'Practice guarding the pop') {
+      await page.screenshot({ path: join(capture, 'basketball-track-pop-assignment.png') })
+    }
     await page.locator('#commit').click()
     assert.match(await page.locator('.timeline').first().innerText(), outcome)
+    if (capture && drill === 'Practice tagging the roll') {
+      await page.screenshot({ path: join(capture, 'basketball-tag-roll-result.png') })
+    }
   }
   await page.getByRole('button', { name: 'How to play' }).click()
   await page.getByRole('button', { name: 'Playtest feedback' }).click()

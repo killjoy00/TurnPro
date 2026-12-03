@@ -61,7 +61,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     ],
   }, {
     name: 'Practice the pick-and-roll',
-    create: basketball.createPickAndRollPractice,
+    create: () => basketball.createPickAndRollPractice(),
     intro: 'Have Okafor screen and roll, then pass to him as he moves toward the rim.',
     steps: [
       { label: 'Okafor · Screen and roll', athlete: '0-4', kind: 'roll-screen' },
@@ -69,11 +69,27 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     ],
   }, {
     name: 'Practice the pick-and-pop',
-    create: basketball.createPickAndPopPractice,
+    create: () => basketball.createPickAndPopPractice(),
     intro: 'Vale screens for Reed and steps out to the wing. Pass to Vale for a three before the defense recovers.',
     steps: [
       { label: 'Vale · Screen and pop', athlete: '0-1', kind: 'pop-screen' },
       { label: 'Reed · Pass to Vale', athlete: '0-0', kind: 'pass', target: '0-1' },
+    ],
+  }, {
+    name: 'Practice guarding the pop',
+    create: () => basketball.createScreenDefensePractice('track-pop'),
+    intro: 'Park can step to the wing for a three after screening Reed. Keep Reed on the ball and send Vale out to meet Park.',
+    steps: [
+      { label: 'Reed · Mark Quinn', athlete: '0-0', kind: 'mark', target: '1-0' },
+      { label: 'Vale · Track Park’s pop', athlete: '0-1', kind: 'track-pop', target: '1-1' },
+    ],
+  }, {
+    name: 'Practice tagging the roll',
+    create: () => basketball.createScreenDefensePractice('tag-roll'),
+    intro: 'Grant can roll to the rim after screening Reed. Keep Reed on the ball and send Okafor into the paint to meet Grant.',
+    steps: [
+      { label: 'Reed · Mark Quinn', athlete: '0-0', kind: 'mark', target: '1-0' },
+      { label: 'Okafor · Tag Grant’s roll', athlete: '0-4', kind: 'tag-roll', target: '1-4' },
     ],
   }],
   limit: () => basketball.COMMAND_LIMIT,
@@ -84,7 +100,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
     if (command.kind === 'pass' || command.kind === 'lead' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot' || command.kind === 'catch-shoot' || command.kind === 'cut-and-finish') return 'Shoot'
-    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay'].includes(command.kind) ? 'Defend' : 'Support'
+    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay', 'track-pop', 'tag-roll'].includes(command.kind) ? 'Defend' : 'Support'
   },
   preview(match, command, plan) {
     if (command.kind === 'drive') {
@@ -108,6 +124,14 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'pop-screen') return 'Screen, pop to the wing, then shoot a three on a completed pass · '
     if (command.kind === 'substitute') return 'Switch at the inbound · one order · '
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') {
+      const defender = basketball.athleteById(match, command.athlete)
+      const reach = basketball.projectAssignment(match, defender, command)
+      const target = basketball.screenCoverageTarget(match, command)
+      const gap = distance(reach, target)
+      const assignment = command.kind === 'track-pop' ? 'Meet the screener at the wing' : 'Meet the screener in the paint'
+      return `${assignment}${gap > 3 ? ` · ~${Math.round(gap)} ft short of coverage` : ''} · `
+    }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind !== 'shoot') return ''
@@ -116,6 +140,13 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   },
   noOrders: () => 'Recover stamina on base assignments this turn.',
   previewRoute(match, command, plan) {
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') {
+      const defender = basketball.athleteById(match, command.athlete)
+      const goal = basketball.screenCoverageTarget(match, command)
+      const reach = basketball.projectAssignment(match, defender, command)
+      return { intended: [defender.position, goal], path: [defender.position, reach], blocked: distance(reach, goal) > 3,
+        stamina: basketball.ACTIONS[command.kind].stamina }
+    }
     const route = basketball.previewDrive(match, command, plan)
     return route && { intended: route.intended, path: route.path, blocked: route.cause !== 'clear', stamina: route.stamina }
   },
@@ -131,6 +162,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     }
     if (command.kind === 'pop-screen') return basketball.popTarget(match, basketball.athleteById(match, command.athlete))
     if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete), match)
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') return basketball.screenCoverageTarget(match, command)
     if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.cutTargets(match, basketball.possessionTeam(match))[command.target]
     if ('target' in command && typeof command.target === 'string') {
       const receiver = basketball.athleteById(match, command.target)
