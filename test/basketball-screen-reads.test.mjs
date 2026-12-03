@@ -29,6 +29,9 @@ for (const { coverage, other, route, slot, hold } of [
     const caught = stopped.events.findIndex(event => event.cue?.action === 'pass')
     assert.ok(caught > stopped.events.findIndex(event => event.cue?.type === 'contact'))
     assert.ok(stopped.events.findIndex(event => hold.test(event.text)) > caught)
+    assert.deepEqual(stopped.events.find(event => hold.test(event.text)).cue, {
+      type: 'screen-coverage', route: route === 'pop-screen' ? 'pop' : 'roll', defender: athlete, receiver: target,
+    })
     assert.ok(!stopped.events.some(event => event.cue?.action === 'shot'))
     assert.equal(stopped.match.holder, target)
     assert.equal(basketball.athleteById(stopped.match, athlete).stamina, defender.stamina - basketball.ACTIONS[coverage].stamina)

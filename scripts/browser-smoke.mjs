@@ -42,6 +42,23 @@ try {
   assert.match(await playback.locator('.turn-clock').innerText(), /Turn 1 \/ 18/i)
   assert.equal(await playback.locator('.resolved-ball').count(), 0)
   assert.equal(await playback.locator('.timeline').count(), 0)
+  await playback.locator('#sport').selectOption('basketball')
+  await playback.locator('#match-tools > summary').click()
+  await playback.getByRole('button', { name: 'Practice guarding the pop' }).click()
+  for (let step = 0; step < 2; step++) {
+    await playback.getByRole('button', { name: 'Find next order' }).click()
+    await playback.locator('#actions [data-command]:focus').click()
+  }
+  await playback.getByRole('button', { name: 'Focus view' }).click()
+  await playback.locator('#commit').click()
+  const coverage = playback.locator('.court-call[data-cue="coverage"]')
+  await coverage.waitFor()
+  assert.match(await coverage.innerText(), /Pop covered\s+Vale/i)
+  assert.equal(await playback.locator('.court').getAttribute('data-camera'), 'replay')
+  assert.equal(await playback.locator('#markers.playing [data-athlete="1-1"][data-carrier]').count(), 1)
+  if (capture) await playback.screenshot({ path: join(capture, 'deck-basketball-pop-covered-replay.png') })
+  await skip.waitFor({ state: 'hidden' })
+  assert.match(await playback.locator('#summary').innerText(), /Vale closes on the pop.*Park catches and holds the ball/)
   assert.deepEqual(playbackErrors, [])
   await playback.close()
 
@@ -810,8 +827,9 @@ try {
     }
     await page.locator('#commit').click()
     assert.match(await page.locator('.timeline').first().innerText(), outcome)
-    if (capture && drill === 'Practice tagging the roll') {
-      await page.screenshot({ path: join(capture, 'basketball-tag-roll-result.png') })
+    if (drill === 'Practice tagging the roll') {
+      assert.match(await page.locator('#summary').innerText(), outcome)
+      if (capture) await page.screenshot({ path: join(capture, 'basketball-tag-roll-result.png') })
     }
   }
   await page.getByRole('button', { name: 'How to play' }).click()

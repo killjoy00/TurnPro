@@ -857,7 +857,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const order = nextOrder?.kind
       if (rolls.has(receiver.id) && distance(receiver.position, hoop) <= rollShotRange(next)) {
         const tag = screenContest(receiver, 'tag-roll')
-        if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`)
+        if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
+          { type: 'screen-coverage', route: 'roll', defender: tag.id, receiver: receiver.id })
         else {
           emit('ball', `${receiver.name} catches on the roll and shoots.`)
           takeShot(receiver, true)
@@ -868,7 +869,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         const shot = shotEstimate(next, receiver, screened)
         if (shot.points === 3 && shot.range <= 34) {
           const track = screenContest(receiver, 'track-pop')
-          if (track) emit('ball', `${track.name} closes on the pop. ${receiver.name} catches and holds the ball.`)
+          if (track) emit('ball', `${track.name} closes on the pop. ${receiver.name} catches and holds the ball.`,
+            { type: 'screen-coverage', route: 'pop', defender: track.id, receiver: receiver.id })
           else {
             emit('ball', `${receiver.name} catches on the pop and shoots from three.`)
             takeShot(receiver)
