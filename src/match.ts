@@ -107,6 +107,7 @@ export type PlayCue =
   | { type: 'plan'; team: Team; commands: readonly PlanCommand[] }
   | { type: 'move'; moves: readonly ResolvedMove[] }
   | { type: 'contact'; athlete: string; opponent: string }
+  | { type: 'screen-coverage'; route: 'pop' | 'roll'; defender: string; receiver: string }
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
       from: Point; to: Point; holder?: string; via?: Point; receive?: ResolvedMove }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string; reason?: RestartKind }

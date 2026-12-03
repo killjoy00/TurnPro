@@ -3,7 +3,7 @@ import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
-import { planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
+import { planTurn as basketballAI, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
@@ -150,11 +150,13 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
-    let match = options && options.rulesVersion < basketball.RULES_VERSION
-      ? basketball.createHalfCourtMatch(seed, openingTeam, options.rulesVersion) : basketball.createMatch(seed, openingTeam)
+    const rules = options?.rulesVersion ?? basketball.RULES_VERSION
+    let match = basketball.fullCourtRules(rules)
+      ? basketball.createMatch(seed, openingTeam, rules) : basketball.createHalfCourtMatch(seed, openingTeam, rules)
+    const plan = rules === basketball.RULES_VERSION ? basketballAI : basketballV3
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
-        basketballAI(match, 0, home.basketball), basketballAI(match, 1, away.basketball),
+        plan(match, 0, home.basketball), plan(match, 1, away.basketball),
       ]).match
     }
     return match.score

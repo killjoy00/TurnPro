@@ -955,6 +955,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   background: #d8fff328;
 }
 .tactical-broadcast .court-signal[data-cue="contact"] { border-color: #ffd08e; background: #ff94573a; }
+.tactical-broadcast .court-signal[data-cue="coverage"] { border-color: #efd2fc; background: #592a6e65; }
 .tactical-broadcast .court-signal:is([data-cue="rim"], [data-cue="goal"]) {
   width: 29px; height: 26px; border: 2px solid #ecfff3; box-shadow: 0 0 14px #9dffff;
 }
@@ -972,6 +973,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .court-call[data-edge="left"][data-vertical="below"] { translate: 4px 15px; }
 .tactical-broadcast .court-call[data-edge="right"][data-vertical="below"] { translate: calc(-100% - 4px) 15px; }
 .tactical-broadcast .court-call[data-cue="contact"] { border-left-color: #ffbf7c; }
+.tactical-broadcast .court-call[data-cue="coverage"] { border-left-color: #efd2fc; }
 .tactical-broadcast .court-call small { color: #bcd0d8; font: 620 .64rem/1.12 system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .tactical-broadcast .court-call small:empty { display: none; }
 @media (prefers-reduced-motion: reduce) {

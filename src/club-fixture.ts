@@ -4,11 +4,11 @@ import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
-import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2, type DefenseStyle } from './opponent.ts'
+import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
-import { FIXTURE_START_V1, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
+import { FIXTURE_START_V1, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
 import { rivalSignature, TURN_LIMITS, type Fixture } from './league.ts'
 
@@ -42,11 +42,12 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   const { sport, seed, rival } = fixture
   const scouted = legacy ? undefined : rivalSignature(fixture)
   if (sport === 'basketball') {
-    const match = rules === basketball.RULES_VERSION
-      ? basketball.createMatch(seed) : basketball.createHalfCourtMatch(seed, 0, rules)
+    const match = basketball.fullCourtRules(rules)
+      ? basketball.createMatch(seed, 0, rules) : basketball.createHalfCourtMatch(seed, 0, rules)
     applyLineup(lineup, sport, match, rival)
     if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
-    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : basketball.fullCourt(match) ? OPPONENT_POLICY_V3 : OPPONENT_POLICY_V2
+    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : rules === basketball.RULES_VERSION ? OPPONENT_POLICY_V7
+      : basketball.fullCourt(match) ? OPPONENT_POLICY_V3 : OPPONENT_POLICY_V2
     return { ...header, sport, match, opponentPolicy, defense: fixture.basketball }
   }
   if (sport === 'soccer') {
@@ -119,7 +120,8 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
 function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureStart) {
   if (start.sport === 'basketball') {
     const plan = start.opponentPolicy === OPPONENT_POLICY_V1 ? basketballV1
-      : start.opponentPolicy === OPPONENT_POLICY_V2 ? basketballV2 : basketballAI
+      : start.opponentPolicy === OPPONENT_POLICY_V2 ? basketballV2
+        : start.opponentPolicy === OPPONENT_POLICY_V3 ? basketballV3 : basketballAI
     const opponent = (match: basketball.Match, team: Team) => plan(match, team, start.defense)
     return { sport: start.sport, defense: start.defense, ...replay(pending, start.match, opponent, basketball.resolveTurn) }
   }

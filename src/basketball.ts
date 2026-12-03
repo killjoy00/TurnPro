@@ -15,7 +15,8 @@ export type { Team, TurnEvent } from './match.ts'
 export const COURT = { width: 50, length: 47, hoop: { x: 25, y: 5 }, arc: 23.75 }
 export const PREVIOUS_RULES_VERSION = 2
 export const LANE_RULES_VERSION = 3
-export const RULES_VERSION = 4
+export const FULL_COURT_RULES_VERSION = 4
+export const RULES_VERSION = 5
 export const TURN_LIMIT = 12
 export const PERIOD_TURNS = 10
 export const FULL_TURN_LIMIT = PERIOD_TURNS * 2
@@ -54,9 +55,11 @@ export interface Match extends MatchSnapshot {
   inboundFrom?: Point
 }
 
-export function fullCourt(match: Match) { return match.rulesVersion === RULES_VERSION }
+export function fullCourtRules(rules: number) { return rules === FULL_COURT_RULES_VERSION || rules === RULES_VERSION }
 
-export function matchTurnLimit(rules: number) { return rules === RULES_VERSION ? FULL_TURN_LIMIT : TURN_LIMIT }
+export function fullCourt(match: Match) { return fullCourtRules(match.rulesVersion) }
+
+export function matchTurnLimit(rules: number) { return fullCourtRules(rules) ? FULL_TURN_LIMIT : TURN_LIMIT }
 
 export function attackingBasket(match: Match, team: Team): Point {
   return fullCourt(match) && team === 1 ? { x: COURT.hoop.x, y: FULL_COURT.length - COURT.hoop.y } : COURT.hoop
@@ -85,6 +88,9 @@ export function cutTargets(match: Match, team: Team) {
 
 export const DRIVE_LANES = ['left', 'middle', 'right'] as const
 type DriveLane = typeof DRIVE_LANES[number]
+type ScreenRoute = 'roll-screen' | 'pop-screen'
+type ScreenCoverage = { athlete: string; kind: 'tag-roll' | 'track-pop'; target: string }
+export const SCREEN_CONTEST_RANGE = 5
 
 export type Command =
   | { athlete: string; kind: 'drive'; target?: DriveLane }
@@ -94,6 +100,7 @@ export type Command =
   | { athlete: string; kind: 'relay'; target: string }
   | { athlete: string; kind: 'kickout'; target: string }
   | { athlete: string; kind: 'mark' | 'deny'; target: string }
+  | ScreenCoverage
   | { athlete: string; kind: 'cut'; target: number }
   | { athlete: string; kind: 'cut-and-finish'; target: number }
 
@@ -118,6 +125,8 @@ export const ACTIONS = {
   switch: { label: 'Switch on screen', stamina: 8 },
   help: { label: 'Help on drive', stamina: 8 },
   stay: { label: 'Stay with matchup', stamina: 6 },
+  'tag-roll': { label: 'Tag roll', stamina: 9 },
+  'track-pop': { label: 'Track pop', stamina: 9 },
 } satisfies Record<Command['kind'], { label: string; stamina: number }>
 
 const HOMES = [
@@ -186,8 +195,9 @@ function fullMatch(match: Match, openingTeam: Team, positioned: boolean): Match 
   return match
 }
 
-export function createMatch(seed: number, openingTeam: Team = 0): Match {
+export function createMatch(seed: number, openingTeam: Team = 0, rules = RULES_VERSION): Match {
   const match = fullMatch(createHalfCourtMatch(seed, openingTeam), openingTeam, false)
+  match.rulesVersion = rules
   const attackStart = [{ x: 25, y: 77 }, { x: 8, y: 64 }, { x: 41, y: 57 }, { x: 37, y: 46 }, { x: 18, y: 63 }]
   const defenseStart = [{ x: 26, y: 59 }, { x: 10, y: 48 }, { x: 39, y: 40 }, { x: 32, y: 28 }, { x: 21, y: 36 }]
   for (const athlete of match.athletes) {
@@ -201,22 +211,35 @@ export function createKickOutPractice(seed = 2026): Match {
   return fullMatch(createHalfCourtMatch(seed), 0, true)
 }
 
-export function createPickAndRollPractice(): Match {
+export function createPickAndRollPractice(rep: 'offense' | 'defense' = 'offense'): Match {
   const match = createKickOutPractice(0)
   athleteById(match, '0-0').position = { x: 25, y: 24 }
   athleteById(match, '0-4').position = { x: 20, y: 20 }
   athleteById(match, '1-0').position = { x: 26, y: 21 }
-  athleteById(match, '1-4').position = { x: 17, y: 17 }
+  athleteById(match, '1-4').position = rep === 'defense' ? { x: 17, y: 17 } : { x: 18, y: 34 }
+  if (rep === 'offense') {
+    athleteById(match, '1-1').position = { x: 7, y: 30 }
+    athleteById(match, '1-2').position = { x: 41, y: 30 }
+    athleteById(match, '1-3').position = { x: 41, y: 14 }
+  }
   return match
 }
 
-export function createPickAndPopPractice(): Match {
+export function createPickAndPopPractice(rep: 'offense' | 'defense' = 'offense'): Match {
   const match = createKickOutPractice(2026)
   athleteById(match, '0-0').position = { x: 18, y: 27 }
   athleteById(match, '0-1').position = { x: 12, y: 27 }
   athleteById(match, '1-0').position = { x: 17, y: 24 }
-  athleteById(match, '1-1').position = { x: 14, y: 17 }
+  athleteById(match, '1-1').position = rep === 'defense' ? { x: 14, y: 17 } : { x: 29, y: 23 }
   return match
+}
+
+export function createScreenDefensePractice(kind: ScreenCoverage['kind']): Match {
+  const setup = kind === 'track-pop' ? createPickAndPopPractice('defense') : createPickAndRollPractice('defense')
+  const athletes = setup.athletes.map(player => ({
+    ...player, position: orient(setup, 1, matchedAthlete(setup, player).position),
+  }))
+  return { ...setup, athletes, holder: '1-0', openingTeam: 1 }
 }
 
 export function finished(match: Match): boolean {
@@ -280,6 +303,11 @@ export function legalCommands(match: Match, id: string): Command[] {
     for (const opponent of opponents) {
       commands.push({ athlete: id, kind: 'mark', target: opponent.id })
       if (opponent.id !== holder.id) commands.push({ athlete: id, kind: 'deny', target: opponent.id })
+      if (match.rulesVersion === RULES_VERSION && opponent.id !== holder.id && match.phase === 'half-court'
+        && distance(holder.position, attackingBasket(match, holder.team)) <= 34 && distance(opponent.position, holder.position) <= 15) {
+        if (opponent.stamina >= ACTIONS['roll-screen'].stamina) commands.push({ athlete: id, kind: 'tag-roll', target: opponent.id })
+        if (opponent.stamina >= ACTIONS['pop-screen'].stamina) commands.push({ athlete: id, kind: 'track-pop', target: opponent.id })
+      }
     }
   }
   if (match.rotation && match.phase === 'inbound' && id === `0-${match.rotation.slot}`) {
@@ -449,6 +477,8 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
     case 'protect': return orient(match, holder.team, { x: 25, y: 11 })
     case 'mark': return stepToward(athleteById(match, command.target).position, hoop, 2.4)
     case 'deny': return stepToward(athleteById(match, command.target).position, holder.position, 4)
+    case 'tag-roll':
+    case 'track-pop': return screenCoverageTarget(match, command)
     case 'pass':
     case 'lead':
     case 'relay':
@@ -510,9 +540,48 @@ export function rollTarget(player: Athlete, match?: Match): Point {
   return { x: hoop.x + (player.position.x < hoop.x ? -3.5 : 3.5), y: hoop.y === COURT.hoop.y ? 9 : FULL_COURT.length - 9 }
 }
 
+export function rollShotRange(match: Match) {
+  return match.rulesVersion === RULES_VERSION ? 17 : 15
+}
+
+function screenRunReach(match: Match, athlete: Athlete, kind: ScreenRoute) {
+  const release = match.rulesVersion === RULES_VERSION && kind === 'roll-screen' ? 1.35 : 1
+  return movementReach(match, athlete, true, 'route') * release
+}
+
 export function popTarget(match: Match, athlete: Athlete): Point {
   const position = orient(match, athlete.team, athlete.position)
   return orient(match, athlete.team, { x: position.x < 25 ? 7 : 43, y: 26 })
+}
+
+function screenDefender(match: Match, holder: Athlete, screened?: ReadonlySet<string>) {
+  return defendersNear(match, holder, 8)
+    .sort((a, b) => distance(a.position, holder.position) - distance(b.position, holder.position))
+    .find(athlete => !screened?.has(athlete.id))
+}
+
+export function projectScreen(match: Match, athlete: Athlete, kind: ScreenRoute) {
+  const holder = athleteById(match, match.holder)
+  const defender = screenDefender(match, holder)
+  if (!defender) return
+  const screener = { ...athlete }
+  const screen = stepToward(defender.position, screener.position, 2.3)
+  moveAthlete(screener, screen, reach(screener, true) * 0.8, match.athletes, FULL_COURT.length)
+  if (distance(screener.position, defender.position) > 4) return
+  const target = kind === 'pop-screen' ? popTarget(match, screener) : rollTarget(screener, match)
+  const travel = moveAthlete(screener, target, screenRunReach(match, screener, kind), match.athletes, FULL_COURT.length)
+  return { position: screener.position, defender: defender.id, travel }
+}
+
+export function screenCoverageTarget(match: Match, order: ScreenCoverage): Point {
+  const holder = athleteById(match, match.holder)
+  const screener = athleteById(match, order.target)
+  const pop = order.kind === 'track-pop'
+  const forecast = projectScreen(match, screener, pop ? 'pop-screen' : 'roll-screen')
+  const range = forecast ? distance(forecast.position, attackingBasket(match, screener.team)) : Infinity
+  const inRange = pop ? range >= COURT.arc && range <= 34 : range <= rollShotRange(match)
+  const catchPoint = forecast && inRange ? forecast.position : pop ? popTarget(match, screener) : rollTarget(screener, match)
+  return stepToward(catchPoint, holder.position, 2)
 }
 
 function substitute(match: Match, events: TurnEvent[]) {
@@ -545,7 +614,7 @@ export function baseAssignment(match: Match, id: string) {
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
-  if (![PREVIOUS_RULES_VERSION, LANE_RULES_VERSION, RULES_VERSION].includes(match.rulesVersion)) throw new Error('Unsupported rules version.')
+  if (!fullCourt(match) && ![PREVIOUS_RULES_VERSION, LANE_RULES_VERSION].includes(match.rulesVersion)) throw new Error('Unsupported rules version.')
   if (finished(match)) throw new Error('This match is over.')
   validatePlans(match, plans, COMMAND_LIMIT, legalCommands)
 
@@ -584,9 +653,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   for (const screener of ordered) {
     const action = commands.get(screener.id)?.kind
     if (action !== 'screen' && action !== 'roll-screen' && action !== 'pop-screen') continue
-    const defender = defendersNear(next, holder, 8)
-      .sort((a, b) => distance(a.position, holder.position) - distance(b.position, holder.position))
-      .find(athlete => !screened.has(athlete.id))
+    const defender = screenDefender(next, holder, screened)
     if (!defender) {
       emit('movement', `${screener.name} has no nearby defender to screen.`)
       continue
@@ -630,7 +697,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const destinations = new Map(ordered.map(athlete => {
     const chosen = commands.get(athlete.id)
     const order = chosen?.kind === 'help' && !driving ? { ...chosen, kind: 'stay' as const } : chosen
-    return [athlete.id, switches.get(athlete.id) ?? rolls.get(athlete.id) ?? pops.get(athlete.id) ?? assignment(next, athlete, order)]
+    const coverage = order?.kind === 'tag-roll' || order?.kind === 'track-pop' ? screenCoverageTarget(match, order) : undefined
+    return [athlete.id, switches.get(athlete.id) ?? rolls.get(athlete.id) ?? pops.get(athlete.id) ?? coverage ?? assignment(next, athlete, order)]
   }))
   const movementStart = events.length
   const moves: ResolvedMove[] = []
@@ -639,7 +707,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const command = commands.get(athlete.id)
     const adjustment = screened.has(athlete.id) ? 0 : switches.has(athlete.id) ? 0.7 : command ? 1 : 0.65
     const from = athlete.position
-    const traveled = moveAthlete(athlete, destinations.get(athlete.id)!, movementReach(next, athlete, Boolean(command), attackingMovement(command)) * adjustment, next.athletes, length)
+    const maximum = rolls.has(athlete.id) ? screenRunReach(next, athlete, 'roll-screen')
+      : movementReach(next, athlete, Boolean(command), attackingMovement(command))
+    const traveled = moveAthlete(athlete, destinations.get(athlete.id)!, maximum * adjustment, next.athletes, length)
     if (traveled > 0) moves.push({ athlete: athlete.id, from, to: athlete.position })
     logAcceleration(events, athlete, attackingMovement(command), traveled)
     if (pops.has(athlete.id)) emit('movement', traveled >= 2
@@ -647,6 +717,16 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (rolls.has(athlete.id)) {
       emit('movement', traveled >= 2
         ? `${athlete.name} rolls toward the rim.` : `${athlete.name} cannot roll through the traffic.`)
+    }
+    if (command?.kind === 'tag-roll' || command?.kind === 'track-pop') {
+      const runner = athleteById(next, command.target)
+      const area = command.kind === 'track-pop' ? 'wing' : 'paint'
+      if (screened.has(athlete.id)) emit('movement', `${athlete.name} is screened before reaching the ${area}.`)
+      else if (distance(athlete.position, destinations.get(athlete.id)!) > 3) {
+        emit('movement', `${athlete.name} falls short of the planned spot to cover ${runner.name}.`)
+      } else emit('movement', command.kind === 'track-pop'
+        ? `${athlete.name} shades the wing for ${runner.name}'s pop.`
+        : `${athlete.name} shades the paint for ${runner.name}'s roll.`)
     }
     const cuts = command?.kind === 'cut' || command?.kind === 'cut-and-finish'
     if (cuts || drives(command)) {
@@ -721,6 +801,14 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const efficientPassers = new Set<string>()
   const playRefunds = new Map<string, number>()
   let contactReward: { id: string; stamina: number } | undefined
+  function screenContest(receiver: Athlete, kind: ScreenCoverage['kind']) {
+    return next.athletes.find(defender => {
+      const order = commands.get(defender.id)
+      return order?.kind === kind && order.target === receiver.id && !screened.has(defender.id)
+        && distance(defender.position, receiver.position) <= SCREEN_CONTEST_RANGE
+    })
+  }
+
   function passBall(passer: Athlete, target: string, kickout: boolean, allowRelay = true, lead = false) {
     const receiver = athleteById(next, target)
     const reaction = reacted === undefined ? laneReaction(next.athletes.filter(athlete => athlete.team === defense
@@ -767,14 +855,26 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         return
       }
       const order = nextOrder?.kind
-      if (rolls.has(receiver.id) && distance(receiver.position, hoop) <= 15) {
-        emit('ball', `${receiver.name} catches on the roll and shoots.`)
-        takeShot(receiver, true)
+      if (rolls.has(receiver.id) && distance(receiver.position, hoop) <= rollShotRange(next)) {
+        const tag = screenContest(receiver, 'tag-roll')
+        if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
+          { type: 'screen-coverage', route: 'roll', defender: tag.id, receiver: receiver.id })
+        else {
+          emit('ball', `${receiver.name} catches on the roll and shoots.`)
+          takeShot(receiver, true)
+        }
+      } else if (rolls.has(receiver.id) && next.rulesVersion === RULES_VERSION) {
+        emit('ball', `${receiver.name} catches before reaching the lane and holds the ball.`)
       } else if (pops.has(receiver.id)) {
         const shot = shotEstimate(next, receiver, screened)
         if (shot.points === 3 && shot.range <= 34) {
-          emit('ball', `${receiver.name} catches on the pop and shoots from three.`)
-          takeShot(receiver)
+          const track = screenContest(receiver, 'track-pop')
+          if (track) emit('ball', `${track.name} closes on the pop. ${receiver.name} catches and holds the ball.`,
+            { type: 'screen-coverage', route: 'pop', defender: track.id, receiver: receiver.id })
+          else {
+            emit('ball', `${receiver.name} catches on the pop and shoots from three.`)
+            takeShot(receiver)
+          }
         } else emit('ball', `${receiver.name} catches short of the perimeter look and holds the ball.`)
       } else if (order === 'cut-and-finish' && distance(receiver.position, hoop) > 34) {
         emit('ball', `${receiver.name} catches outside shooting range and holds the ball.`)

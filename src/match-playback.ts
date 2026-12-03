@@ -101,7 +101,7 @@ export async function playResolution(
     }
   }
 
-  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart' | 'advance', name = '', detail = '') {
+  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart' | 'advance' | 'coverage', name = '', detail = '') {
     if (!broadcast || signal.aborted) return
     const mark = document.createElement('span')
     mark.className = 'court-signal'
@@ -454,6 +454,13 @@ export async function playResolution(
           { scale: 1 }, { scale: 1.12 }, { scale: 1 },
         ], 215)))
         for (const marker of engaged) marker?.classList.remove('screening')
+      }
+      if (cue?.type === 'screen-coverage') {
+        const catchPoint = positions.get(cue.receiver)
+        if (broadcast && catchPoint) {
+          await inPose(cue.defender, 'guard', () => courtSignal(catchPoint, 'coverage',
+            cue.route === 'pop' ? 'Pop covered' : 'Roll tagged', players.get(cue.defender)?.name))
+        } else await pause(420)
       }
 
       if (!signal.aborted && !impactShown && feedback.impact(event)) {

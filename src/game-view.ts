@@ -495,7 +495,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         context.restore()
       }
       const broadcast = broadcastView()
-      const color = route?.blocked ? '#842f49' : fullCourt() ? '#225d83'
+      const coverage = command.kind === 'track-pop' || command.kind === 'tag-roll'
+      const color = route?.blocked ? '#842f49' : coverage ? '#682549' : fullCourt() ? '#225d83'
         : sport.id === 'hockey' ? '#365bb3' : sport.id === 'football' ? '#92502e' : '#075559'
       if (route) {
         context.lineWidth = .22
@@ -504,10 +505,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         for (const point of route.intended.slice(1)) context.lineTo(point.x, point.y)
         if (broadcast) {
           context.strokeStyle = '#fff5db'
-          context.lineWidth = .54
+          context.lineWidth = coverage ? .7 : .54
           context.stroke()
           context.strokeStyle = color
-          context.lineWidth = .25
+          context.lineWidth = coverage ? .36 : .25
         } else {
           context.strokeStyle = '#fff3ce'
         }
@@ -517,10 +518,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const paintRoute = () => {
         if (broadcast) {
           context.strokeStyle = '#fff5db'
-          context.lineWidth = .68
+          context.lineWidth = coverage ? .9 : .68
           context.stroke()
           context.strokeStyle = color
-          context.lineWidth = .34
+          context.lineWidth = coverage ? .45 : .34
         } else if (route) {
           context.strokeStyle = route.blocked ? '#a13333' : '#004e55'
           context.lineWidth = .39
@@ -538,7 +539,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       if (turn || command.kind === 'shoot') {
         const spot = turn ?? to
         context.beginPath()
-        context.arc(spot.x, spot.y, via || command.kind === 'shoot' ? 1.15 : .8, 0, Math.PI * 2)
+        context.arc(spot.x, spot.y, coverage || via || command.kind === 'shoot' ? 1.15 : .8, 0, Math.PI * 2)
         paintRoute()
       }
       const tail = via ?? from
@@ -1073,6 +1074,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   function recordTurn(turn: number, events: TurnEvent[], score = match.score) {
     const important = events.find(event => event.kind === 'score')
       ?? events.find(event => event.kind === 'turnover')
+      ?? events.find(event => event.cue?.type === 'screen-coverage')
       ?? events.find(event => event.drive)
       ?? events.find(event => event.kind === 'save')
       ?? events.find(event => event.kind === 'rebound')
