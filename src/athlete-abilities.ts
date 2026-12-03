@@ -2,9 +2,22 @@ import { CALL_PLAY_REFUND, CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_REFUND, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
-import type { AthleteSnapshot } from './match.ts'
+import type { AthleteSnapshot, Technique } from './match.ts'
+import { ADVANCED_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
 
 export const SIGNATURES = {
+  'change-of-pace': {
+    label: 'Change of pace', sports: ['soccer'], specialty: 'Speedster', slot: 'Active',
+    detail: 'Lane runner unlocks Burst behind for a through ball. First step unlocks Check to feet for a short outlet. At 15 mastery this signature grants both orders.',
+  },
+  'paint-control': {
+    label: 'Paint control', sports: ['basketball'], specialty: 'Enforcer', slot: 'Active',
+    detail: 'Hold ground unlocks Seal the post. Close down unlocks Wall at the rim against a roll. At 15 mastery this signature grants both orders.',
+  },
+  'box-rotation': {
+    label: 'Box rotation', sports: ['soccer'], specialty: 'Tactician', slot: 'Active',
+    detail: 'Cover the press unlocks rotation to either post. Combination play unlocks rotation to the cutback spot. At 15 mastery this signature grants both options.',
+  },
   'call-play': {
     label: 'Call the play',
     sports: ['basketball', 'soccer', 'hockey', 'football'],
@@ -92,8 +105,22 @@ export const SIGNATURES = {
 } as const
 
 export type Signature = keyof typeof SIGNATURES
+export type SignatureVariant = 'primary' | 'alternate' | 'both'
+export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique; alternate: Technique; moves: readonly [string, string] }>> = {
+  'change-of-pace': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst behind', 'Check to feet'] },
+  'paint-control': { primary: 'hold-ground', alternate: 'close-down', moves: ['Seal the post', 'Wall at the rim'] },
+  'box-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to either post', 'Rotate to the cutback spot'] },
+}
 export const SIGNATURE_XP = 3
 export const LANE_REACTION_COST = 8
+
+export function signatureMastery(signature: Signature) {
+  return ADVANCED_SIGNATURES[signature] ? ADVANCED_MASTERY : SIGNATURE_MASTERY
+}
+
+export function hasSignatureMove(athlete: AthleteSnapshot, signature: Signature, move: Exclude<SignatureVariant, 'both'>) {
+  return athlete.signature === signature && (athlete.signatureVariant === 'both' || athlete.signatureVariant === move)
+}
 
 export function signatureAvailable(signature: Signature, sport: Sport): boolean {
   const sports: readonly Sport[] = SIGNATURES[signature].sports

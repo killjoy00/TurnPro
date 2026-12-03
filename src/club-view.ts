@@ -11,10 +11,10 @@ import {
   roleName, roleProgress, setDevelopmentGoal, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
-import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, type AthleticTrait } from './athletics.ts'
 import {
-  DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
+  ADVANCED_MASTERY, BRANCH_MASTERY, COMPLETE_MASTERY, DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, masteryCap, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type TechnicalSkill,
 } from './progression.ts'
 import { DEFENSE_NAMES } from './opponent.ts'
@@ -213,7 +213,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         && canBookCamp(club, { kind: 'lesson', athlete, sport, signature: key }))
       const lessons = courses.map(key => {
         const ability = SIGNATURES[key]
-        return `<div class="signature-lesson"><small><b>${ability.label}</b> · ${ability.slot} · ${ability.specialty} · ${SIGNATURE_MASTERY} mastery · ${SIGNATURE_XP} sport XP
+        return `<div class="signature-lesson"><small><b>${ability.label}</b> · ${ability.slot} · ${ability.specialty} · ${signatureMastery(key)} mastery · ${SIGNATURE_XP} sport XP${ADVANCED_SIGNATURES[key] ? ' · Choose a mastery branch' : ''}
           <span>${ability.detail}</span></small>
           ${available.includes(key) ? `<button type="button" class="top-action" data-learn-signature="${key}" data-sport="${sport}">Learn ${ability.label.toLowerCase()} for ${SPORT[sport]}</button>` : ''}</div>`
       }).join('')
@@ -240,7 +240,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const stat = ratings(player, sport)
       const options = (Object.keys(TECHNIQUES) as Technique[]).map(key => {
         const role = TECHNIQUES[key].specialty
-        if (role && role !== player.specialty && player.mastery[role] < MAX_MASTERY) return ''
+        if (role && role !== player.specialty && player.mastery[role] < BRANCH_MASTERY) return ''
         const available = unlocked(player, sport, key)
         return `<option value="${key}" ${player.equipped[sport] === key ? 'selected' : ''} ${available ? '' : 'disabled'}>
           ${TECHNIQUES[key].label}${available ? '' : ` · ${unlockRequirement(key)}`}</option>`
@@ -340,12 +340,16 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const awareness = awarenessProfile(player)
     const boostedAttribute = specialtyAttribute(player.specialty)
     const branch = player.branches[player.specialty]
+    const advanced = (Object.keys(ADVANCED_SIGNATURES) as Signature[]).find(key => SIGNATURES[key].specialty === player.specialty)
+    const path = advanced && ADVANCED_SIGNATURES[advanced]
+    const branchMove = path && branch && (branch === path.primary ? path.moves[0] : path.moves[1])
     const masteryBranch = branch ? `<p class="mastery-branch" tabindex="-1"><b>${TECHNIQUES[branch].label}</b> is available in every sport.</p>`
-      : player.mastery[player.specialty] === MAX_MASTERY ? `<div class="mastery-branch">
+      : player.mastery[player.specialty] >= BRANCH_MASTERY ? `<div class="mastery-branch">
         <h4>Choose a ${player.specialty} branch</h4>
         <p class="muted">One permanent choice for this specialty. It unlocks the passive in every sport. Equip one passive per sport.</p>
         <div class="branch-options">${MASTERY_BRANCHES[player.specialty].map(key => `<div>
           <b>${TECHNIQUES[key].label}</b><p>${TECHNIQUES[key].detail}</p>
+          ${path ? `<small>At ${ADVANCED_MASTERY} mastery · ${key === path.primary ? path.moves[0] : path.moves[1]}</small>` : ''}
           <button type="button" data-branch="${key}" ${editable ? '' : 'disabled'}>Choose ${TECHNIQUES[key].label}</button>
         </div>`).join('')}</div>
       </div>` : ''
@@ -378,9 +382,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const steps = [
       { level: 0, label: 'Specialty', reward: player.specialty },
       { level: SIGNATURE_MASTERY, label: 'Practiced', reward: 'Signature training' },
-      { level: MAX_MASTERY, label: 'Mastered', reward: branch ? TECHNIQUES[branch].label : 'Choose a branch' },
+      { level: BRANCH_MASTERY, label: 'Mastered', reward: branch ? TECHNIQUES[branch].label : 'Choose a branch' },
+      ...(advanced && path ? [
+        { level: ADVANCED_MASTERY, label: 'Advanced', reward: branchMove || SIGNATURES[advanced].label + ' lesson' },
+        { level: COMPLETE_MASTERY, label: 'Expert', reward: 'Both orders in one signature' },
+      ] : []),
     ]
-    const stages = `<ol class="job-path" aria-label="${player.specialty} mastery path">${steps.map(step =>
+    const stages = `<ol class="job-path" data-advanced="${Boolean(path)}" aria-label="${player.specialty} mastery path">${steps.map(step =>
       `<li data-reached="${mastery >= step.level}"><b>${step.label}</b><span>${step.reward}</span>
         <small>${step.level} mastery${mastery >= step.level ? ' · Reached' : ''}</small></li>`).join('')}</ol>`
     const readiness = startingStamina.length
@@ -459,8 +467,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             <p class="muted">${SPECIALTIES[player.specialty]}</p>
             <ul class="mastery-list" aria-label="Specialty mastery">${SPECIALTY_NAMES.map(role => `<li>
               <b>${role}</b> <span>${specialtyRank(player.mastery[role])}</span>
-              <progress aria-label="${role} mastery" value="${player.mastery[role]}" max="${MAX_MASTERY}"></progress>
-              <small>${player.mastery[role]}/${MAX_MASTERY}${role === player.specialty ? ' · Active' : ''}
+              <progress aria-label="${role} mastery" value="${player.mastery[role]}" max="${masteryCap(role)}"></progress>
+              <small>${player.mastery[role]}/${masteryCap(role)}${role === player.specialty ? ' · Active' : ''}
                 ${player.branches[role] ? ` · ${TECHNIQUES[player.branches[role]!].label}` : !canSpecialize(player, role) ? ` · Requires ${specialtyRequirement(role)}` : ''}</small>
             </li>`).join('')}</ul>
             ${masteryBranch}

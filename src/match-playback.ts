@@ -445,7 +445,7 @@ export async function playResolution(
         if (broadcast && screener && defender) {
           const point = { x: (screener.x + defender.x) / 2, y: (screener.y + defender.y) / 2 }
           await inPose(cue.athlete, 'brace', () => inPose(cue.opponent, 'recoil',
-            () => courtSignal(point, 'contact', 'Screen', players.get(cue.athlete)?.name)))
+            () => courtSignal(point, 'contact', cue.action === 'seal' ? 'Post sealed' : 'Screen', players.get(cue.athlete)?.name)))
           continue
         }
         const engaged = [markers.get(cue.athlete), markers.get(cue.opponent)]

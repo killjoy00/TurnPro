@@ -6,13 +6,13 @@ import { FOCUS_XP, focusMatchesAthlete, isFocusForSport, MATCH_FOCUSES, type Mat
 import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
 import { generatedProspect, prospectClass, prospectSeason, type Profile } from './prospects.ts'
 import { clamp } from './math.ts'
-import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature, type SignatureVariant } from './athlete-abilities.ts'
 import type { Appearance, AthleteBuild, PlanCommand, Technique } from './match.ts'
 import { isSoccerTactics, PREVIOUS_RULES_VERSION as ORIGINAL_SOCCER_RULES, type SoccerTactics } from './soccer.ts'
 import { isHockeyTactics, type HockeyTactics } from './hockey.ts'
 import { isDefensiveScheme, isFormation, type DefensiveScheme, type Formation } from './football.ts'
 import {
-  canChooseBranch, emptyProgression, MAX_MASTERY, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
+  ADVANCED_MASTERY, BRANCH_MASTERY, canChooseBranch, COMPLETE_MASTERY, emptyProgression, masteryCap, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type Mastery, type MasteryBranches, type Specialty, type TechnicalSkill, type TechnicalTraining,
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
@@ -268,12 +268,14 @@ function bookCamp(club: Club, activity: CampActivity): Camp {
 }
 
 function growMastery(player: ClubAthlete, points: number): Mastery {
-  return { ...player.mastery, [player.specialty]: Math.min(MAX_MASTERY, player.mastery[player.specialty] + points) }
+  return { ...player.mastery, [player.specialty]: Math.min(masteryCap(player.specialty), player.mastery[player.specialty] + points) }
 }
 
 function masteryMilestone(player: ClubAthlete, mastery: Mastery): MasteryMilestone | undefined {
   const specialty = player.specialty
-  if (player.mastery[specialty] < MAX_MASTERY && mastery[specialty] >= MAX_MASTERY) return [specialty, 'Mastered']
+  if (player.mastery[specialty] < COMPLETE_MASTERY && mastery[specialty] >= COMPLETE_MASTERY) return [specialty, 'Expert']
+  if (player.mastery[specialty] < ADVANCED_MASTERY && mastery[specialty] >= ADVANCED_MASTERY) return [specialty, 'Advanced']
+  if (player.mastery[specialty] < BRANCH_MASTERY && mastery[specialty] >= BRANCH_MASTERY) return [specialty, 'Mastered']
   if (player.mastery[specialty] < SIGNATURE_MASTERY && mastery[specialty] >= SIGNATURE_MASTERY) return [specialty, 'Practiced']
 }
 
@@ -361,7 +363,7 @@ export function chooseMasteryBranch(club: Club, id: string, branch: Technique): 
   openWeek(club)
   const player = clubAthlete(club, id)
   const role = player.specialty
-  if (player.mastery[role] < MAX_MASTERY || player.branches[role] || !canChooseBranch(role, branch)) {
+  if (player.mastery[role] < BRANCH_MASTERY || player.branches[role] || !canChooseBranch(role, branch)) {
     throw new Error('This mastery branch is unavailable.')
   }
   const advanced = { ...player, branches: { ...player.branches, [role]: branch } }
@@ -447,7 +449,7 @@ export function unlocked(player: ClubAthlete, sport: Sport, technique: Technique
   if (ability.branchOnly) return false
   if (ability.trait) return physicalProfile(player)[ability.trait] >= 1 && player.xp[sport] >= 3
   return ability.specialty ? player.xp[sport] >= 6
-    && (player.specialty === ability.specialty || player.mastery[ability.specialty] >= MAX_MASTERY)
+    && (player.specialty === ability.specialty || player.mastery[ability.specialty] >= BRANCH_MASTERY)
     : SPORTS.reduce((total, played) => total + player.xp[played], 0) >= 5
 }
 
@@ -461,9 +463,24 @@ export function equip(club: Club, id: string, sport: Sport, technique: Technique
 
 export function canLearnSignature(player: ClubAthlete, sport: Sport, signature: Signature): boolean {
   return Object.hasOwn(SIGNATURES, signature) && signatureAvailable(signature, sport)
-    && player.specialty === SIGNATURES[signature].specialty && player.xp[sport] >= SIGNATURE_XP
-    && player.mastery[player.specialty] >= SIGNATURE_MASTERY
+    && player.specialty === SIGNATURES[signature].specialty && qualifiesForSignature(player, sport, signature)
     && !player.learned[sport].includes(signature)
+}
+
+function qualifiesForSignature(player: ClubAthlete, sport: Sport, signature: Signature) {
+  const role = SIGNATURES[signature].specialty
+  return player.xp[sport] >= SIGNATURE_XP && player.mastery[role] >= signatureMastery(signature)
+    && (!ADVANCED_SIGNATURES[signature] || Boolean(player.branches[role]))
+}
+
+export function signatureVariant(player: ClubAthlete, signature: Signature, preview = false): SignatureVariant | undefined {
+  const path = ADVANCED_SIGNATURES[signature]
+  if (!path) return
+  const role = SIGNATURES[signature].specialty
+  if (player.mastery[role] >= COMPLETE_MASTERY && (preview || player.branches[role])) return 'both'
+  const branch = player.branches[role]
+  if (branch === path.primary || preview && !branch) return 'primary'
+  if (branch === path.alternate) return 'alternate'
 }
 
 export function learnSignature(club: Club, id: string, sport: Sport, signature: Signature): Club {
@@ -531,7 +548,12 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   if (drills.timing) result.timing = drills.timing
   if (drills.footwork) result.footwork = drills.footwork
   if (player.equipped[sport]) result.technique = player.equipped[sport]
-  if (player.signature[sport]) result.signature = player.signature[sport]
+  const signature = player.signature[sport]
+  if (signature) {
+    result.signature = signature
+    const variant = signatureVariant(player, signature)
+    if (variant) result.signatureVariant = variant
+  }
   if (Object.values(athletics).some(Boolean)) result.athletics = { ...athletics }
   if (slot !== undefined) {
     const role = roleName(sport, slot)
@@ -635,7 +657,7 @@ function integer(input: unknown, min: number, max: number): boolean {
 
 function validMasteryMilestone(input: unknown): input is MasteryMilestone {
   return Array.isArray(input) && input.length === 2 && SPECIALTY_NAMES.includes(input[0])
-    && (input[1] === 'Practiced' || input[1] === 'Mastered')
+    && ['Practiced', 'Mastered', 'Advanced', 'Expert'].includes(input[1])
 }
 
 function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: ReadonlySet<string>): boolean {
@@ -908,9 +930,9 @@ export function readClub(raw: string): Club {
       || typeof player.specialty !== 'string' || !Object.hasOwn(SPECIALTIES, player.specialty) || !integer(player.fatigue, 0, 65)
       || !integer(player.film, 0, MAX_FILM_BONUS) || !record(player.xp) || !record(player.equipped)
       || !record(player.athletics) || !Object.keys(ATHLETIC_TRAITS).every(trait => integer(player.athletics[trait as AthleticTrait], 0, MAX_TRAIT))
-      || !record(player.mastery) || SPECIALTY_NAMES.some(role => !integer(player.mastery[role], 0, MAX_MASTERY))
+      || !record(player.mastery) || SPECIALTY_NAMES.some(role => !integer(player.mastery[role], 0, masteryCap(role)))
       || !record(player.branches) || Object.entries(player.branches).some(([role, branch]) =>
-        !SPECIALTY_NAMES.includes(role as Specialty) || player.mastery[role as Specialty] !== MAX_MASTERY
+        !SPECIALTY_NAMES.includes(role as Specialty) || player.mastery[role as Specialty] < BRANCH_MASTERY
         || !canChooseBranch(role as Specialty, branch as Technique))
       || !record(player.technical) || !record(player.roleStarts) || !record(player.learned) || !record(player.signature)
       || SPORTS.some(sport => {
@@ -926,8 +948,7 @@ export function readClub(raw: string): Club {
         const signature = player.signature[sport]
         if (!Array.isArray(learned) || learned.length > Object.keys(SIGNATURES).length || new Set(learned).size !== learned.length
           || learned.some(key => typeof key !== 'string' || !Object.hasOwn(SIGNATURES, key)
-            || !signatureAvailable(key as Signature, sport) || player.xp[sport] < SIGNATURE_XP
-            || player.mastery[SIGNATURES[key as Signature].specialty] < SIGNATURE_MASTERY)
+            || !signatureAvailable(key as Signature, sport) || !qualifiesForSignature(player, sport, key as Signature))
           || (signature !== null && !learned.includes(signature))) return true
         const selected = player.equipped[sport]
         return selected !== null && (typeof selected !== 'string' || !Object.hasOwn(TECHNIQUES, selected)

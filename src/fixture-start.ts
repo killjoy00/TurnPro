@@ -9,7 +9,7 @@ import { prospectSeason } from './prospects.ts'
 import type { AthleteBuild, MatchSnapshot } from './match.ts'
 import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
 import { MAX_TECHNICAL_RANK } from './progression.ts'
-import { SIGNATURES } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
 import type { Fixture } from './league.ts'
 
 export const FIXTURE_START_V1 = 1
@@ -56,7 +56,7 @@ function safeLabel(value: unknown): value is string {
 const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control', 'first-step', 'lane-runner', 'hold-ground', 'close-down', 'combination-play', 'cover-press']
 
 function loadout(value: Record<string, unknown>): boolean {
-  const { technique, signature, athletics, speedster, footwork, enforcer, contact, timing } = value
+  const { technique, signature, signatureVariant, athletics, speedster, footwork, enforcer, contact, timing } = value
   return (speedster === undefined || speedster === true)
     && (enforcer === undefined || enforcer === true)
     && (timing === undefined || Number.isInteger(timing) && number(timing, 1, MAX_TECHNICAL_RANK))
@@ -64,6 +64,9 @@ function loadout(value: Record<string, unknown>): boolean {
     && (footwork === undefined || Number.isInteger(footwork) && number(footwork, 1, MAX_TECHNICAL_RANK))
     && (technique === undefined || (typeof technique === 'string' && TECHNIQUES.includes(technique)))
     && (signature === undefined || (typeof signature === 'string' && Object.hasOwn(SIGNATURES, signature)))
+    && (Object.hasOwn(ADVANCED_SIGNATURES, signature as Signature)
+      ? signatureVariant === 'primary' || signatureVariant === 'alternate' || signatureVariant === 'both'
+      : signatureVariant === undefined)
     && (athletics === undefined || (record(athletics)
       && Object.keys(ATHLETIC_TRAITS).every(trait => Number.isInteger(athletics[trait]) && number(athletics[trait], 0, MAX_TRAIT + 1))))
 }
@@ -80,7 +83,7 @@ function athlete(value: unknown, id: string, team: number, basketball = false): 
 
 function build(value: unknown, id: string): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
-    ['name', 'clubId', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
+    ['name', 'clubId', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'signatureVariant', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
     && value.clubId === (prospectSeason(id) ? id : undefined) && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
       .every(key => number(value[key], 0, 30)) && loadout(value)
 }

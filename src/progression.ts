@@ -5,7 +5,14 @@ export const SPECIALTY_NAMES = ['Playmaker', 'Defender', 'Finisher', 'Speedster'
 export type Specialty = typeof SPECIALTY_NAMES[number]
 export type Mastery = Record<Specialty, number>
 export const SIGNATURE_MASTERY = 3
-export const MAX_MASTERY = 6
+export const BRANCH_MASTERY = 6
+export const ADVANCED_MASTERY = 10
+export const COMPLETE_MASTERY = 15
+export const ADVANCED_JOBS = ['Speedster', 'Enforcer', 'Tactician'] as const
+
+export function masteryCap(role: Specialty): number {
+  return ADVANCED_JOBS.some(job => job === role) ? COMPLETE_MASTERY : BRANCH_MASTERY
+}
 
 export const MASTERY_BRANCHES = {
   Playmaker: ['thread-pass', 'tempo-control'],
@@ -70,7 +77,9 @@ export function emptyProgression(): { mastery: Mastery; technical: TechnicalTrai
 }
 
 export function specialtyRank(points: number): string {
-  if (points >= MAX_MASTERY) return 'Mastered'
+  if (points >= COMPLETE_MASTERY) return 'Expert'
+  if (points >= ADVANCED_MASTERY) return 'Advanced'
+  if (points >= BRANCH_MASTERY) return 'Mastered'
   if (points >= SIGNATURE_MASTERY) return 'Practiced'
   return 'Learning'
 }
