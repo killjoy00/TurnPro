@@ -495,7 +495,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         context.restore()
       }
       const broadcast = broadcastView()
-      const coverage = command.kind === 'track-pop' || command.kind === 'tag-roll'
+      const coverage = command.kind === 'track-pop' || command.kind === 'tag-roll' || command.kind === 'mark-runner'
       const color = route?.blocked ? '#842f49' : coverage ? '#682549' : fullCourt() ? '#225d83'
         : sport.id === 'hockey' ? '#365bb3' : sport.id === 'football' ? '#92502e' : '#075559'
       if (route) {
@@ -1074,10 +1074,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   function recordTurn(turn: number, events: TurnEvent[], score = match.score) {
     const important = events.find(event => event.kind === 'score')
       ?? events.find(event => event.kind === 'turnover')
-      ?? events.find(event => event.cue?.type === 'screen-coverage')
+      ?? events.find(event => event.cue?.type === 'screen-coverage' || event.cue?.type === 'box-coverage')
       ?? events.find(event => event.drive)
       ?? events.find(event => event.kind === 'save')
       ?? events.find(event => event.kind === 'rebound')
+      ?? events.find(event => event.cue?.type === 'ball' && event.cue.firstTime)
       ?? events.find(event => event.kind === 'ball')
       ?? events.find(event => event.kind === 'possession')
       ?? events.find(event => event.kind === 'restart')

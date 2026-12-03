@@ -1,5 +1,5 @@
 import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
-import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
+import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
 import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
@@ -20,6 +20,7 @@ export const OPPONENT_POLICY_V4 = 4
 export const OPPONENT_POLICY_V5 = 5
 export const OPPONENT_POLICY_V6 = 6
 export const OPPONENT_POLICY_V7 = 7
+export const OPPONENT_POLICY_V8 = 8
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -29,7 +30,8 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4 | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
+    | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8
   starters: string[]
 }
 
@@ -104,8 +106,9 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === FULL_COURT_RULES_VERSION)
     && !(value.opponentPolicy === OPPONENT_POLICY_V7 && sport === 'basketball' && rules === BASKETBALL_RULES)
     && !(value.opponentPolicy === OPPONENT_POLICY_V6 && sport === 'hockey' && rules === HOCKEY_RULES)
-    && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === SOCCER_RULES)
-    && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === OVERLAP_RULES_VERSION)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V8 && sport === 'soccer' && rules === SOCCER_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === OVERLAP_RULES_VERSION)
       || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && (rules === FOOTBALL_RULES || rules === FORMATION_FOOTBALL_RULES))))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
   const rotation = match.rotation
@@ -149,7 +152,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
       && (!fullCourtRules(rules) || (match.phase === 'inbound' && match.possessionClock === POSSESSION_TURNS
         && match.openingTeam === 0 && match.frontcourt === false && point(match.inboundFrom, FULL_COURT.width, FULL_COURT.length)))
-    case 'soccer': return (rules === SOCCER_RULES || rules === PREVIOUS_SOCCER_RULES)
+    case 'soccer': return [SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_SOCCER_RULES].includes(rules)
       && (match.homeTactics === undefined || isSoccerTactics(match.homeTactics))
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)

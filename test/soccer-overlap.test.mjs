@@ -92,6 +92,8 @@ test('either side can overlap on either flank and after the change of ends', () 
 test('a club can build the move from kickoff and restore every committed turn under its saved opponent policy', () => {
   let club = beginClubFixture(createClub('soccer'))
   const previous = structuredClone(club)
+  previous.pending.rules = soccer.OVERLAP_RULES_VERSION
+  previous.pending.start.match.rulesVersion = soccer.OVERLAP_RULES_VERSION
   previous.pending.start.opponentPolicy = 4
   const older = openClubFixture(readClub(JSON.stringify(previous)))
   const drill = soccer.createOverlapPractice()

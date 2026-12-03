@@ -59,6 +59,22 @@ try {
   if (capture) await playback.screenshot({ path: join(capture, 'deck-basketball-pop-covered-replay.png') })
   await skip.waitFor({ state: 'hidden' })
   assert.match(await playback.locator('#summary').innerText(), /Vale closes on the pop.*Park catches and holds the ball/)
+  await playback.locator('#sport').selectOption('soccer')
+  await playback.locator('#match-tools > summary').click()
+  await playback.getByRole('button', { name: 'Practice marking a box runner' }).click()
+  for (let step = 0; step < 2; step++) {
+    await playback.getByRole('button', { name: 'Find next order' }).click()
+    await playback.keyboard.press('Enter')
+  }
+  await playback.getByRole('button', { name: 'Focus view' }).click()
+  await playback.locator('#commit').click()
+  await coverage.waitFor()
+  assert.match(await coverage.innerText(), /Runner marked\s+Okafor/i)
+  assert.equal(await playback.locator('.court').getAttribute('data-camera'), 'replay')
+  assert.equal(await playback.locator('#markers.playing [data-athlete="1-9"][data-carrier]').count(), 1)
+  if (capture) await playback.screenshot({ path: join(capture, 'deck-soccer-box-mark-replay.png') })
+  await skip.waitFor({ state: 'hidden' })
+  assert.match(await playback.locator('#summary').innerText(), /Okafor gets goal-side of Duarte/)
   assert.deepEqual(playbackErrors, [])
   await playback.close()
 
@@ -147,11 +163,12 @@ try {
   assert.equal(await page.locator('#orders .empty').count(), 4)
   await page.getByRole('button', { name: 'Cross to Adeyemi' }).click()
   await page.getByRole('button', { name: /Adeyemi, 100 stamina/ }).click()
-  await page.getByRole('button', { name: 'Run into the middle' }).click()
+  await page.getByRole('button', { name: 'Attack near post' }).click()
   await page.locator('#commit').click()
   const crossed = await page.locator('.timeline').innerText()
-  assert.match(crossed, /Adeyemi runs/)
+  assert.match(crossed, /Adeyemi attacks the near post/)
   assert.match(crossed, /Vale finds Adeyemi with a cross/)
+  assert.match(crossed, /Adeyemi meets the cross and shoots first time/)
   await page.locator('#match-tools > summary').click()
   await page.getByRole('button', { name: 'Beat the press' }).click()
   const through = page.getByRole('button', { name: /Through ball to Adeyemi/ })
@@ -807,6 +824,8 @@ try {
     ['basketball', 'Practice tagging the roll', /Okafor tags the roll.*Grant catches and holds the ball/],
     ['soccer', 'Practice switching play', /switch of play/],
     ['soccer', 'Practice an overlap and cutback', /Mora finds Reed with a cutback/],
+    ['soccer', 'Practice a byline cutback', /Adeyemi meets the cutback and shoots first time/],
+    ['soccer', 'Practice marking a box runner', /Okafor gets goal-side of Duarte/],
     ['hockey', 'Practice a bank breakout', /banks the puck along the boards/],
     ['hockey', 'Practice a back-post one-timer', /reaches the back post and takes a one-timer/],
     ['football', 'Practice play-action', /run fake draws 2 defenders/],
@@ -824,6 +843,10 @@ try {
     }
     if (capture && drill === 'Practice guarding the pop') {
       await page.screenshot({ path: join(capture, 'basketball-track-pop-assignment.png') })
+    }
+    if (capture && drill === 'Practice a byline cutback') {
+      await page.mouse.move(100, 350)
+      await page.screenshot({ path: join(capture, 'soccer-byline-cutback-assignment.png') })
     }
     await page.locator('#commit').click()
     assert.match(await page.locator('.timeline').first().innerText(), outcome)
