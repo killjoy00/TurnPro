@@ -84,14 +84,6 @@ try {
     globalThis.footballStrides = new Set()
     globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
-    const drawImage = CanvasRenderingContext2D.prototype.drawImage
-    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-      if (this.canvas.matches('.field-athlete') && image instanceof HTMLImageElement && args.length === 8) {
-        const [column, , width] = args
-        globalThis.authoredActions.add(`${image.naturalWidth}/${column / width}`)
-      }
-      return drawImage.call(this, image, ...args)
-    }
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
       if (this.canvas.id === 'court-lines' && text === 'SNAP') globalThis.snapMarks.add(x)
@@ -99,6 +91,10 @@ try {
     }
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
+        if (change.attributeName === 'data-sprite-frame' && change.target.closest('.markers.playing')) {
+          const { sprite, spriteFrame } = change.target.dataset
+          globalThis.authoredActions.add(`${sprite}/${spriteFrame}`)
+        }
         if (change.attributeName === 'data-stride' && change.target.dataset.sprite === 'football-motion') {
           globalThis.footballStrides.add(change.target.dataset.stride)
         }
@@ -119,7 +115,7 @@ try {
         }
       }
     })
-    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride'] })
+    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride', 'data-sprite-frame'] })
     const create = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       globalThis.soundOscillators++
@@ -150,7 +146,7 @@ try {
       await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
     }
     if (sport.sport === 'hockey') {
-      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('960/3')))
+      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('hockey/3')))
     }
     await page.waitForFunction(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'run' : 'shoot')
     const impact = page.locator('#match-impact strong')
@@ -198,7 +194,7 @@ try {
   await page.locator('#skip-playback').waitFor({ state: 'visible' })
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
-  assert.deepEqual(await page.evaluate(() => ['720/2', '720/3', '720/4'].filter(action =>
+  assert.deepEqual(await page.evaluate(() => ['football/2', 'football/3', 'football/4'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
   assert.ok(await page.evaluate(() => globalThis.footballStrides.size >= 3))
   assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])

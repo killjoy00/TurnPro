@@ -190,6 +190,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   ctx.restore()
   canvas.dataset.art = 'illustrated'
   canvas.dataset.sprite = sprite.sheet
+  canvas.dataset.spriteFrame = String(sprite.col)
   canvas.dataset.portrait = portraitKey(look)
   if (sprite.height) canvas.dataset.stride = String(sprite.col)
   else delete canvas.dataset.stride
