@@ -80,6 +80,7 @@ try {
     globalThis.courtSignals = new Set()
     globalThis.lastImpactLabel = ''
     globalThis.authoredActions = new Set()
+    globalThis.footballStrides = new Set()
     globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
     const drawImage = CanvasRenderingContext2D.prototype.drawImage
@@ -97,6 +98,9 @@ try {
     }
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
+        if (change.attributeName === 'data-stride' && change.target.dataset.sprite === 'football-motion') {
+          globalThis.footballStrides.add(change.target.dataset.stride)
+        }
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
           globalThis.livePoses.add(change.target.dataset.pose)
           if (change.target.dataset.pose === 'catch' && change.target.querySelector('canvas[data-sprite="keepers"]')) {
@@ -114,7 +118,7 @@ try {
         }
       }
     })
-    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose'] })
+    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride'] })
     const create = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       globalThis.soundOscillators++
@@ -193,8 +197,9 @@ try {
   await page.locator('#skip-playback').waitFor({ state: 'visible' })
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
-  assert.deepEqual(await page.evaluate(() => ['720/0', '720/2', '720/3', '720/4'].filter(action =>
+  assert.deepEqual(await page.evaluate(() => ['720/2', '720/3', '720/4'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
+  assert.ok(await page.evaluate(() => globalThis.footballStrides.size >= 3))
   assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
 
   const rotation = changeFixture()
