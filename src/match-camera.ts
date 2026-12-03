@@ -47,7 +47,8 @@ export function closeUp(bounds: SurfaceBounds, subjects: readonly Point[], maxZo
 }
 
 // Use one stable frame for the decisive recorded action. Wide plays get extra room.
-export function replaySubjects(events: readonly TurnEvent[], fallback: Point): readonly Point[] {
+export function replaySubjects(events: readonly TurnEvent[], fallback: Point,
+  startingPlayers: readonly { id: string; position: Point }[] = []): readonly Point[] {
   const timeline = events.flatMap(event => event.cue ? [event.cue] : [])
   const shot = timeline.findIndex(cue => cue.type === 'ball' && (cue.action === 'shot' || cue.action === 'kick'))
   const firstPlay = timeline.findIndex(cue => cue.type === 'ball' || cue.type === 'drive')
@@ -62,11 +63,35 @@ export function replaySubjects(events: readonly TurnEvent[], fallback: Point): r
   }
   while (start > 0 && !endsSequence(start - 1)) start--
   while (shot < 0 && end + 1 < timeline.length && !endsSequence(end + 1)) end++
-  const points = timeline.slice(start, end + 1).flatMap(cue => {
-    if (cue.type === 'drive') return cue.result.path
-    if (cue.type !== 'ball') return []
-    return [cue.from, ...(cue.via ? [cue.via] : []), ...(cue.receive ? [cue.receive.from] : []), cue.to]
-  })
+  const rebound = timeline[end + 1]
+  if (shot >= 0 && rebound?.type === 'ball' && rebound.action === 'rebound') end++
+  const positions = new Map(startingPlayers.map(player => [player.id, player.position]))
+  const points: Point[] = []
+  function include(athlete: string) {
+    const position = positions.get(athlete)
+    if (position) points.push(position)
+  }
+  for (let index = 0; index <= end; index++) {
+    const cue = timeline[index]
+    if ('moves' in cue) for (const move of cue.moves) positions.set(move.athlete, move.to)
+    if ('athletes' in cue) for (const athlete of cue.athletes) positions.set(athlete.id, athlete.position)
+    if (cue.type === 'drive') {
+      positions.set(cue.result.athlete, cue.result.path.at(-1)!)
+      if (index < start) continue
+      points.push(...cue.result.path)
+      if (cue.result.blocker) include(cue.result.blocker)
+    } else if (cue.type === 'ball') {
+      if (cue.receive) positions.set(cue.receive.athlete, cue.receive.to)
+      if (index < start) continue
+      points.push(cue.from, ...(cue.via ? [cue.via] : []), ...(cue.receive ? [cue.receive.from] : []), cue.to)
+    } else if (index >= start && cue.type === 'contact') {
+      include(cue.athlete)
+      include(cue.opponent)
+    } else if (index >= start && (cue.type === 'screen-coverage' || cue.type === 'box-coverage')) {
+      include(cue.defender)
+      include(cue.receiver)
+    }
+  }
   return points.length ? points : [fallback]
 }
 

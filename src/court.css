@@ -942,7 +942,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .match-impact strong::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 6px 2px 0; background: #b6e2e2; }
 .basketball.full-court .marker[data-pose="recoil"]::before { border: 2px dashed #ffba8b; }
 .basketball.full-court .marker[data-pose="brace"]::before { border: 2px solid #ffca87; }
-.basketball.full-court .dribble-active .resolved-ball { animation: dribble-bounce 170ms ease-in infinite alternate; }
+.basketball.full-court .dribble-active .resolved-ball { animation: dribble-bounce var(--dribble-beat, 170ms) ease-in infinite alternate; }
 @keyframes dribble-bounce { from { margin-top: 0; } to { margin-top: -9px; } }
 
 .tactical-broadcast .court-signal,
