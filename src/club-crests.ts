@@ -6,7 +6,10 @@ const palettes: Readonly<Record<string, readonly [string, string]>> = {
 }
 
 export function drawClubCrest(canvas: HTMLCanvasElement, club: string) {
-  const ctx = canvas.getContext('2d')!
+  paintClubCrest(canvas.getContext('2d')!, club)
+}
+
+export function paintClubCrest(ctx: CanvasRenderingContext2D, club: string) {
   const [background, foreground] = Object.hasOwn(palettes, club) ? palettes[club] : ['#253346', '#e1eced']
   ctx.beginPath()
   ctx.moveTo(6, 4)

@@ -4,7 +4,7 @@ import test from 'node:test'
 import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { OPPONENT_POLICY_V5 } from '../src/fixture-start.ts'
-import { athleteHonors, finalSeries, nextRivalDefenses, rivalDefenses, seasonCalendar, seasonOutcome, rivalPair, SPORTS } from '../src/league.ts'
+import { athleteHonors, finalSeries, leagueTable, nextRivalDefenses, rivalDefenses, seasonCalendar, seasonOutcome, seasonSchedule, rivalPair, SPORTS } from '../src/league.ts'
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
@@ -22,6 +22,33 @@ function finalists(mode) {
   }
   return club
 }
+
+test('venue assignments follow the schedule through road games, cups, and the seeded final', () => {
+  const club = finalists('all')
+  const calendar = seasonCalendar(club)
+  for (const game of calendar) {
+    assert.ok(game.venueHost === 'Comets' || game.venueHost === game.rival)
+    if (game.stage === 'cup') assert.equal(game.venueHost, game.rival)
+  }
+  for (const rival of ['Forge', 'Breakers', 'Rovers']) {
+    const games = calendar.filter(game => game.stage === 'regular' && game.rival === rival)
+    assert.equal(games.filter(game => game.venueHost === 'Comets').length, 2)
+    assert.equal(games.filter(game => game.venueHost === rival).length, 2)
+  }
+  const finalistsByRank = leagueTable(club, club.season).slice(0, 2).map(row => row.team)
+  const final = seasonSchedule(club, club.season).slice(calendar.length)
+  assert.deepEqual(final.map(game => game.venueHost), [...finalistsByRank, ...finalistsByRank])
+
+  club.results = club.results.slice(0, 1)
+  club.league.otherResults = club.league.otherResults.slice(0, 1)
+  const fixture = nextFixture(club)
+  const active = beginClubFixture(club)
+  const started = openClubFixture(active)
+  const restored = openClubFixture(reload(active))
+  assert.equal(started.venueHost, fixture.rival)
+  assert.equal(restored.venueHost, started.venueHost)
+  assert.deepEqual(restored.match, started.match)
+})
 
 test('rivals review both regular-season games by sport, retaining successful and idle playbooks', () => {
   const first = finalists('all')

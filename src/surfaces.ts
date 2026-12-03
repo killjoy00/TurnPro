@@ -2,7 +2,9 @@ import { RINK } from './hockey.ts'
 import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './basketball.ts'
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
-import { endZoneWordmark, footballApron, hockeyApron } from './venue-art.ts'
+import { endZoneWordmark, footballApron, hockeyApron, surfaceCrest, venueStands } from './venue-art.ts'
+import { VENUES } from './venue-profiles.ts'
+import type { Team } from './league.ts'
 
 function floor(context: CanvasRenderingContext2D, width: number, height: number, colors: [string, string, string]) {
   const wash = context.createLinearGradient(0, 0, width, height)
@@ -28,19 +30,20 @@ function net(context: CanvasRenderingContext2D, x: number, y: number, depth: num
   context.restore()
 }
 
-export function drawBasketball(context: CanvasRenderingContext2D, match: BasketballMatch) {
+export function drawBasketball(context: CanvasRenderingContext2D, match: BasketballMatch, host: Team = 'Comets') {
+  const venue = VENUES[host]
   if (fullCourt(match)) {
-    drawFullBasketball(context)
+    drawFullBasketball(context, host)
     return
   }
-  context.fillStyle = '#242334'
+  context.fillStyle = venue.shell
   context.fillRect(-7, -13, 64, 66)
   context.fillStyle = '#121727'
   context.fillRect(-7, -13, 64, 4)
-  const seats = ['#653745', '#4b4058', '#31545a', '#8e584f', '#56443e', '#734052']
+  const seats = venue.crowd
   for (let row = 0; row < 4; row++) {
     const y = -10.9 + row * 1.55
-    context.fillStyle = row % 2 ? '#222b3f' : '#363449'
+    context.fillStyle = row % 2 ? '#222b3f' : venue.terrace
     context.fillRect(-5, y, 60, 1.38)
     for (let seat = 0; seat < 47; seat++) {
       const x = -4.55 + seat * 1.26 + (row % 2) * .48
@@ -54,14 +57,14 @@ export function drawBasketball(context: CanvasRenderingContext2D, match: Basketb
   }
   context.fillStyle = '#142a3a'
   context.fillRect(20, -10.3, 10, 5.8)
-  context.fillStyle = '#b9946c'
+  context.fillStyle = venue.light
   context.fillRect(20, -4.64, 10, .18)
   context.textAlign = 'center'
   context.font = 'bold 1.18px monospace'
-  context.fillText('COMETS', 25, -8.12)
+  context.fillText(host.toUpperCase(), 25, -8.12)
   context.fillStyle = '#f5cc7b'
   context.font = '.83px monospace'
-  context.fillText('FIELDHOUSE', 25, -6.7)
+  context.fillText(venue.names.basketball.toUpperCase(), 25, -6.7, 9.3)
   for (const left of [1.5, 32.5]) {
     context.fillStyle = '#503d48'
     context.fillRect(left, -3.12, 16, 1.66)
@@ -76,7 +79,7 @@ export function drawBasketball(context: CanvasRenderingContext2D, match: Basketb
   context.fillRect(-2.55, -.9, 55.1, 49.66)
   context.fillStyle = '#843f3d'
   context.fillRect(-2.27, -.65, 54.54, 49.12)
-  context.fillStyle = '#163844'
+  context.fillStyle = venue.paint[0]
   context.fillRect(-1.6, -.32, 53.2, 48.3)
   floor(context, COURT.width, COURT.length, ['#f4c277', '#e5a65f', '#b7763d'])
   for (let row = 0; row < 45; row++) {
@@ -87,7 +90,7 @@ export function drawBasketball(context: CanvasRenderingContext2D, match: Basketb
     for (let x = row * 3.35 % 12; x < COURT.width; x += 12) context.fillRect(x, y, .1, 1.05)
     context.fillRect(0, y, COURT.width, .04)
   }
-  context.fillStyle = '#213b3d'
+  context.fillStyle = venue.paint[0]
   context.fillRect(0, 0, COURT.width, 1.45)
   context.fillRect(0, 0, .9, COURT.length)
   context.fillRect(COURT.width - .9, 0, .9, COURT.length)
@@ -158,70 +161,15 @@ export function drawBasketball(context: CanvasRenderingContext2D, match: Basketb
   context.restore()
 }
 
-function drawFullBasketball(context: CanvasRenderingContext2D) {
+function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   const { length, width } = FULL_COURT
   const center = { x: width / 2, y: length / 2 }
-  // Keep atmosphere outside the boundary so markings, sprites and arrows own the playing surface.
-  context.fillStyle = '#18243c'
-  context.fillRect(-18, -30, 87, length + 60)
-  for (const side of [-1, 1]) {
-    const sideline = side < 0 ? 0 : width
-    context.save()
-    context.translate(sideline, 0)
-    context.scale(side, 1)
-    context.fillStyle = '#121b30'
-    context.fillRect(5.4, -12, 10.5, length + 24)
-    for (const row of [6.2, 9.05, 11.9]) {
-      context.fillStyle = '#303f59'
-      context.fillRect(row, -7, 2.15, length + 14)
-      for (let seat = -2; seat < 38; seat++) {
-        const y = seat * 2.85 + row * .4
-        if (Math.abs(y - center.y) < 5) continue
-        context.fillStyle = ['#566078', '#434f6d', '#4b6480', '#655a78', '#627185'][(seat + 5) % 5]
-        context.fillRect(row + .38, y, 1.22, 1.2)
-      }
-    }
-    context.fillStyle = '#233451'
-    context.fillRect(-.25, -4, 5.8, length + 8)
-    context.fillStyle = '#304766'
-    context.fillRect(4.8, -4, .65, length + 8)
-    for (const start of [4, length - 19]) {
-      for (let stripe = 0; stripe < 6; stripe++) {
-        const y = start + stripe * 2.2
-        context.fillStyle = stripe % 2 ? '#397293' : '#4d91a7'
-        context.beginPath()
-        context.moveTo(1, y)
-        context.lineTo(4.4, y + 3)
-        context.lineTo(4.4, y + 4.05)
-        context.lineTo(1, y + 1.05)
-        context.closePath()
-        context.fill()
-      }
-    }
-    context.restore()
-  }
-  for (const end of [-1, 1]) {
-    context.save()
-    context.translate(0, end < 0 ? 0 : length)
-    context.scale(1, end)
-    context.fillStyle = '#233451'
-    context.fillRect(3, 3.1, width - 6, 10.4)
-    context.fillStyle = '#324563'
-    for (const rail of [6.2, 8.6, 11]) context.fillRect(5, rail, width - 10, .56)
-    for (const corner of [5, width - 13.6]) {
-      context.fillStyle = '#426c89'
-      context.fillRect(corner, 4.3, 8.6, .81)
-      context.fillStyle = '#6fb2be'
-      context.fillRect(corner + .7, 4.3, 3.3, .81)
-    }
-    context.restore()
-  }
-  context.fillStyle = '#10192c'
-  context.fillRect(-4.1, -4.1, width + 8.2, length + 8.2)
-  context.fillStyle = '#3d6986'
-  context.fillRect(-3.25, -3.25, width + 6.5, length + 6.5)
-  context.fillStyle = '#273954'
-  context.fillRect(-2.9, -2.9, width + 5.8, length + 5.8)
+  const venue = VENUES[host]
+  venueStands(context, width, length, host, { sides: 13, ends: 13, setback: 4.2 })
+  context.fillStyle = venue.rail
+  context.fillRect(-3.45, -3.45, width + 6.9, length + 6.9)
+  context.fillStyle = venue.shell
+  context.fillRect(-3.08, -3.08, width + 6.16, length + 6.16)
   context.fillStyle = '#eed3a0'
   context.fillRect(0, 0, width, length)
 
@@ -258,17 +206,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.beginPath()
   context.arc(center.x, center.y, 6, 0, 2 * Math.PI)
   context.stroke()
-  context.fillStyle = '#37617b'
-  context.beginPath()
-  context.moveTo(center.x - 3, center.y + 4)
-  context.lineTo(center.x - 1.2, center.y - 1)
-  context.lineTo(center.x + 2.5, center.y - 4)
-  context.lineTo(center.x + 1.8, center.y + 1)
-  context.lineTo(center.x - .5, center.y + 1.7)
-  context.closePath()
-  context.fill()
-  context.fillStyle = '#ffd783'
-  context.fillRect(center.x - .45, center.y - .9, 1.05, 1.72)
+  surfaceCrest(context, host, center.x, center.y, 10.6, .78, true)
 
   for (const end of [0, 1]) {
     context.save()
@@ -277,9 +215,9 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
       context.rotate(Math.PI)
     }
     const paint = context.createLinearGradient(17, 0, 33, 17)
-    paint.addColorStop(0, '#22414f')
-    paint.addColorStop(.58, '#3c737e')
-    paint.addColorStop(1, '#244756')
+    paint.addColorStop(0, venue.paint[0])
+    paint.addColorStop(.58, venue.paint[1])
+    paint.addColorStop(1, venue.paint[0])
     context.fillStyle = paint
     context.fillRect(17, 0, 16, 19)
     context.fillStyle = '#c3ecdf21'
@@ -340,9 +278,9 @@ function drawFullBasketball(context: CanvasRenderingContext2D) {
   context.rotate(Math.PI / 2)
   context.scale(1, -1)
   context.textAlign = 'center'
-  context.fillStyle = '#d4eefa'
+  context.fillStyle = venue.light
   context.font = 'italic 900 1.52px system-ui, sans-serif'
-  context.fillText('COMETS FIELDHOUSE', 0, 0)
+  context.fillText(venue.names.basketball.toUpperCase(), 0, 0)
   context.restore()
 }
 
@@ -377,22 +315,12 @@ function centerCircle(context: CanvasRenderingContext2D, x: number, y: number, r
   context.fillRect(x - .34, y - .34, .68, .68)
 }
 
-export function drawSoccer(context: CanvasRenderingContext2D) {
+export function drawSoccer(context: CanvasRenderingContext2D, _match?: unknown, host: Team = 'Comets') {
   const { width, length } = PITCH
   const mid = length / 2
-  for (const end of [-1, 1]) {
-    context.save()
-    context.translate(end === 1 ? width : 0, 0)
-    context.scale(end, 1)
-    context.fillStyle = '#162d3b'
-    context.fillRect(4, 4, 15, length - 8)
-    for (const row of [6, 9.5, 13]) {
-      context.fillStyle = '#294b54'
-      for (const start of [6, mid + 3]) context.fillRect(row, start, 1.8, mid - 9)
-    }
-    context.restore()
-  }
-  arenaRail(context, width, length, '#1d534d', '#55a688')
+  const venue = VENUES[host]
+  venueStands(context, width, length, host, { sides: 14, ends: 14, setback: 4 })
+  arenaRail(context, width, length, venue.terrace, venue.rail)
   const strip = width / 12
   for (let stripe = 0; stripe < 12; stripe++) {
     context.fillStyle = stripe % 2 === 0 ? '#408761' : '#367b58'
@@ -415,6 +343,7 @@ export function drawSoccer(context: CanvasRenderingContext2D) {
   context.fillStyle = '#d6e3aa'
   for (const x of [width * .33, width * .61]) context.fillRect(x, length + .8, width * .075, .18)
 
+  surfaceCrest(context, host, width / 2, mid, 15.8, .35)
   context.strokeStyle = '#ecf6d6'
   context.lineWidth = .29
   context.strokeRect(.25, .25, width - .5, length - .5)
@@ -449,10 +378,10 @@ export function drawSoccer(context: CanvasRenderingContext2D) {
   }
 }
 
-export function drawHockey(context: CanvasRenderingContext2D) {
+export function drawHockey(context: CanvasRenderingContext2D, _match?: unknown, host: Team = 'Comets') {
   const { width, height } = RINK
   const mid = height / 2
-  hockeyApron(context, width, height)
+  hockeyApron(context, width, height, host)
   context.save()
   context.beginPath()
   context.roundRect(.35, .35, width - .7, height - .7, 5)
@@ -476,6 +405,7 @@ export function drawHockey(context: CanvasRenderingContext2D) {
     context.quadraticCurveTo(x + 1.1, y - .43 * direction, x + 2.8, y + .23 * direction)
     context.stroke()
   }
+  surfaceCrest(context, host, width / 2, mid, 8.7, .24)
   for (const x of [5, 33, 50, 67, 95]) {
     context.strokeStyle = x === 33 || x === 67 ? '#3f68b6' : '#ae4c65'
     context.lineWidth = x === 5 || x === 95 ? .25 : .65
@@ -523,21 +453,22 @@ export function drawHockey(context: CanvasRenderingContext2D) {
   context.stroke()
 }
 
-export function drawFootball(context: CanvasRenderingContext2D) {
+export function drawFootball(context: CanvasRenderingContext2D, _match?: unknown, host: Team = 'Comets') {
   const { width, height, goal } = FIELD
-  footballApron(context, width, height)
+  footballApron(context, width, height, host)
+  const { paint } = VENUES[host]
   for (let x = goal; x < width - goal; x += 10) {
     context.fillStyle = (x / 10) % 2 ? '#457352' : '#3a694b'
     context.fillRect(x, 0, 10, height)
   }
-  for (const [x, color] of [[0, '#285065'], [width - goal, '#384764']] as const) {
+  for (const [x, color] of [[0, paint[0]], [width - goal, paint[0]]] as const) {
     context.save()
     context.fillStyle = color
     context.fillRect(x, 0, goal, height)
     context.beginPath()
     context.rect(x, 0, goal, height)
     context.clip()
-    context.strokeStyle = '#bde2d51a'
+    context.strokeStyle = paint[1] + '85'
     context.lineWidth = 1.25
     for (let lane = -goal; lane < height; lane += 5.4) {
       context.beginPath()
@@ -548,9 +479,9 @@ export function drawFootball(context: CanvasRenderingContext2D) {
     context.restore()
   }
   turfDetail(context, width, height, ['#182e1736', '#c5d68b40', '#294e233c'])
-  endZoneWordmark(context, goal / 2, height, true)
-  endZoneWordmark(context, width - goal / 2, height, false)
-
+  surfaceCrest(context, host, width / 2, height / 2, 13.5, .42)
+  endZoneWordmark(context, goal / 2, height, true, host)
+  endZoneWordmark(context, width - goal / 2, height, false, host)
 
   context.strokeStyle = '#edf2d6'
   context.lineWidth = .28

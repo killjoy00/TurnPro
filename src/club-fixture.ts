@@ -168,7 +168,7 @@ export function openClubFixture(club: Club) {
   const pending = club.pending
   const fixture = nextFixture(club)
   if (!fixture || !pending) throw new Error('Start your fixture first.')
-  return replayFromStart(pending, pending.start ?? captureStart(club, fixture, pending.rules, true))
+  return { ...replayFromStart(pending, pending.start ?? captureStart(club, fixture, pending.rules, true)), venueHost: fixture.venueHost }
 }
 
 export function saveClubTurn(

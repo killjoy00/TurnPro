@@ -1,3 +1,5 @@
+import { isVenueHost, VENUES } from './venue-profiles.ts'
+import type { Team as VenueHost } from './league.ts'
 import { drawClubCrest } from './club-crests.ts'
 import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
@@ -48,7 +50,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   previewTarget(match: S, command: C, plan: readonly C[]): Point | undefined
   opponent(match: S, team: Team): C[]
   resolveTurn(match: S, plans: Plans<C>): { match: S; events: TurnEvent[] }
-  draw(context: CanvasRenderingContext2D, match: S): void
+  draw(context: CanvasRenderingContext2D, match: S, host: VenueHost): void
   drawLive?(context: CanvasRenderingContext2D, match: S): void
   baseAssignment(match: S, athlete: string): BaseAssignment
   clockDetail(match: S, portrait: boolean): string
@@ -108,6 +110,9 @@ const cameraFocus = element<HTMLButtonElement>('camera-focus')
 const cameraMap = element<HTMLCanvasElement>('camera-map')
 const athletePicker = element<HTMLSelectElement>('athlete-picker')
 const toolsMenu = element('match-tools-menu')
+const venueLabel = element('venue-name')
+const venuePicker = element<HTMLSelectElement>('venue-picker')
+let quickVenue: VenueHost = 'Comets'
 let compact = false
 const liveBar = document.querySelector<HTMLElement>('.broadcast-live')!
 const practiceAnchor = document.createComment('practice')
@@ -136,6 +141,7 @@ export interface FixtureFeedback {
 export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   match: S
   history: LoggedTurn[]
+  venueHost: VenueHost
   focus?: MatchFocus
   opponent(match: S, team: Team): C[]
   saveTurn(orders: readonly C[], match: S, formation: Formation | undefined, opponent: readonly C[],
@@ -146,6 +152,20 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   sport: SportView<S, C>, signal: AbortSignal, season?: SeasonMatch<S, C>,
 ) {
   const hoops = sport.id === 'basketball'
+  const chooseVenue = !season && !sport.trialAthlete
+  let venueHost = season?.venueHost ?? (chooseVenue ? quickVenue : 'Comets')
+  element('venue-choice').hidden = !chooseVenue
+  function labelVenue() {
+    venueLabel.textContent = VENUES[venueHost].names[sport.id]
+    arena.dataset.venue = venueHost
+    arena.style.setProperty('--venue-shell', VENUES[venueHost].shell)
+  }
+  if (chooseVenue) {
+    const entries = Object.entries(VENUES)
+    venuePicker.replaceChildren(...entries.map(([host, venue]) =>
+      new Option(venue.names[sport.id], host, false, venueHost === host)))
+  }
+  labelVenue()
   playbackSpeed.hidden = false
   matchTools.open = false
   const budgetPreset = element('budget-preset')
@@ -225,7 +245,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, venuePicker, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -410,7 +430,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (hoops && !fullCourt()) {
       context.setTransform(canvas.width * .83 / sport.width, 0, 0, canvas.height * .757 / sport.height,
         canvas.width * .085, canvas.height * .193)
-      sport.draw(context, surface)
+      sport.draw(context, surface, venueHost)
     } else {
       const frame = fullCourt() ? fullCourtFrame() : undefined
       const base = frame
@@ -420,7 +440,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const transform = camera ? new DOMMatrix([camera.zoom, 0, 0, camera.zoom,
         camera.offset.x * canvas.width, camera.offset.y * canvas.height]).multiply(base) : base
       // The surface follows the same projection as markers. Orientation and resolution changes rebuild it.
-      const size = [arena.clientWidth, arena.clientHeight, canvas.width, canvas.height,
+      const size = [venueHost, arena.clientWidth, arena.clientHeight, canvas.width, canvas.height,
         transform.a, transform.b, transform.c, transform.d, transform.e, transform.f].join('/')
       if (!venueSurface || size !== venueSurfaceSize) {
         venueSurface = document.createElement('canvas')
@@ -428,7 +448,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         venueSurface.height = canvas.height
         const venue = venueSurface.getContext('2d')!
         venue.setTransform(transform)
-        sport.draw(venue, surface)
+        sport.draw(venue, surface, venueHost)
         venueSurfaceSize = size
       }
       context.resetTransform()
@@ -589,6 +609,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   athletePicker.addEventListener('change', () => {
     if (!athletePicker.value) return
     selectAthleteById(athletePicker.value)
+  }, { signal })
+
+  venuePicker.addEventListener('change', () => {
+    if (!chooseVenue || playback || !isVenueHost(venuePicker.value)) return
+    venueHost = quickVenue = venuePicker.value
+    labelVenue()
+    renderBoard()
   }, { signal })
 
   toolsMenu.addEventListener('change', () => {

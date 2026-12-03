@@ -1,60 +1,151 @@
+import { paintClubCrest } from './club-crests.ts'
+import type { Team } from './league.ts'
+import { VENUES } from './venue-profiles.ts'
+
 function rect(context: CanvasRenderingContext2D, color: string, x: number, y: number, width: number, height: number) {
   context.fillStyle = color
   context.fillRect(x, y, width, height)
 }
 
-function seating(context: CanvasRenderingContext2D, width: number, palette: readonly string[], bands: readonly number[]) {
-  const seats = Math.floor((width - 12) / 2.15)
-  for (const [row, y] of bands.entries()) {
-    rect(context, palette[0], 5, y, width - 10, 1.85)
-    rect(context, palette[1], 5, y + 1.56, width - 10, .17)
-    for (let seat = 0; seat < seats; seat++) {
-      if (seat % 12 < 2) continue
-      const x = 6 + seat * 2.15 + row % 2 * .4
-      const hue = (seat * 7 + row * 3) % (palette.length - 2) + 2
-      rect(context, palette[hue], x, y + .28, 1.48, .88)
-      rect(context, palette[1], x + .19, y + .37, 1.08, .11)
-    }
+function concourse(context: CanvasRenderingContext2D, length: number, depth: number, host: Team) {
+  const { shell, terrace, rail, light } = VENUES[host]
+  const top = -depth - 9
+  const shade = context.createLinearGradient(0, top, 0, -depth)
+  shade.addColorStop(0, shell)
+  shade.addColorStop(.68, terrace)
+  shade.addColorStop(1, shell)
+  context.fillStyle = shade
+  context.fillRect(0, top, length, 9)
+  rect(context, rail + '88', 0, top + 2.6, length, .24)
+  rect(context, rail + '55', 0, top + 7.3, length, .19)
+  const bays = Math.ceil(length / 14)
+  for (let bay = 0; bay < bays; bay++) {
+    const x = length * (bay + .5) / bays
+    const lamp = context.createRadialGradient(x, top + 3, 0, x, top + 3, 3.8)
+    lamp.addColorStop(0, light + '55')
+    lamp.addColorStop(1, light + '00')
+    context.fillStyle = lamp
+    context.fillRect(x - 3.8, top, 7.6, 6.8)
+    rect(context, light + 'ba', x - .66, top + 2.9, 1.32, .3)
+    rect(context, rail + '50', x - .24, top + 5.5, .48, 1.8)
   }
 }
 
-function endStands(context: CanvasRenderingContext2D, width: number, height: number, palette: readonly string[]) {
-  for (const side of [-1, 1]) {
-    context.save()
-    context.translate(side === 1 ? width : 0, 0)
-    context.scale(side, 1)
-    rect(context, palette[0], 6.2, 4, 14.4, height - 8)
-    rect(context, palette[1], 6.2, 4, .48, height - 8)
-    for (let row = 0; row < 5; row++) {
-      const x = 7 + row * 2.46
-      rect(context, palette[2], x, 5, 1.91, height - 10)
-      for (let seat = 0; seat < Math.floor((height - 12) / 2.15); seat++) {
-        const y = 6.4 + seat * 2.15
-        if (Math.abs(y - height / 2) < 2.5) continue
-        const color = palette[3 + (seat * 7 + row) % (palette.length - 3)]
-        rect(context, color, x + .18, y, 1.22, 1.28)
-      }
+// Draw in sideline coordinates, with the playing boundary at y = 0.
+function terrace(context: CanvasRenderingContext2D, length: number, depth: number, setback: number, host: Team) {
+  const { shell, terrace, rail, light, crowd, canopy } = VENUES[host]
+  const section = length / Math.max(3, Math.round(length / 17))
+  const stairs = Math.min(1.25, section * .11)
+  const tread = (depth - setback - 2.1) / 3
+  const outer = -depth + .45
+  concourse(context, length, depth, host)
+  rect(context, shell, -depth, -depth, length + 2 * depth, depth)
+  rect(context, terrace, 0, -depth, length, depth - setback)
+  rect(context, rail, 0, -setback - .27, length, .24)
+
+  for (let row = 0; row < 3; row++) {
+    const y = -setback - (row + 1) * tread
+    rect(context, shell, .2, y + tread * .78, length - .4, tread * .22)
+    for (let seat = 1; seat < length - .8; seat += 1.45) {
+      const x = seat + (row % 2) * .4
+      const aisle = (x + stairs / 2) % section
+      if (aisle < stairs || (seat * 19 + row * 13) % 9 < 1.2) continue
+      const color = crowd[Math.floor(seat * 19 + row * 13) % crowd.length]
+      rect(context, color, x - .4, y + .21, .8, tread * .52)
+      rect(context, light + '75', x - .17, y + .08, .34, .35)
     }
-    rect(context, palette[0], 6.15, height / 2 - 2, 14.5, 4)
-    rect(context, palette[1], 6.2, height / 2 - 2.1, 14.4, .17)
-    rect(context, palette[1], 6.2, height / 2 + 1.9, 14.4, .17)
+  }
+
+  for (let x = 0; x <= length + .01; x += section) {
+    rect(context, shell, x - stairs / 2, -depth + 1.55, stairs, depth - setback - 1.55)
+    for (let step = 0; step < 3; step++) {
+      rect(context, rail, x - stairs / 2, -setback - step * tread, stairs, .16)
+    }
+    const span = Math.min(section, length - x)
+    if (span < 1) break
+    context.strokeStyle = rail
+    context.lineWidth = .32
+    context.beginPath()
+    if (canopy === 'truss') {
+      // Triangular steel bracing and amber fixtures in each bay.
+      context.moveTo(x, outer + 1.68)
+      context.lineTo(x + span * .25, outer)
+      context.lineTo(x + span * .5, outer + 1.68)
+      context.lineTo(x + span * .75, outer)
+      context.lineTo(x + span, outer + 1.68)
+      rect(context, light, x + 1, outer + 1.48, 1.4, .42)
+      rect(context, light, x + span - 2.4, outer + 1.48, 1.4, .42)
+    } else if (canopy === 'glass') {
+      // Slanted glass panes catch the harbor light along their inner edge.
+      for (let pane = 0; pane < 4; pane++) {
+        const left = x + pane * span / 4 + .3
+        const w = span / 4 - .7
+        context.fillStyle = pane % 2 ? rail : light + '95'
+        context.beginPath()
+        context.moveTo(left + .5, outer)
+        context.lineTo(left + w, outer)
+        context.lineTo(left + w - .5, outer + 1.6)
+        context.lineTo(left, outer + 1.6)
+        context.fill()
+      }
+    } else if (canopy === 'timber') {
+      context.moveTo(x + .35, outer + 1.7)
+      context.quadraticCurveTo(x + span / 2, outer - 2.2, x + span - .35, outer + 1.7)
+      rect(context, light + 'b0', x + span * .25, outer + .9, span * .5, .25)
+      rect(context, rail, x - .27, outer, .54, 2.25)
+    } else {
+      rect(context, rail, x + 1, outer, span - 2, 1.55)
+      rect(context, light, x + 1.5, outer + .37, span - 3, .33)
+      rect(context, light + '65', x + 1.5, outer + .9, span - 3, .26)
+    }
+    if (canopy === 'truss' || canopy === 'timber') context.stroke()
+  }
+  rect(context, rail, 0, -depth, length, .18)
+}
+
+export function venueStands(context: CanvasRenderingContext2D, width: number, height: number, host: Team,
+  { sides, ends, setback }: { sides: number; ends: number; setback: number },
+) {
+  const { shell } = VENUES[host]
+  rect(context, shell, -ends, -sides, width + 2 * ends, height + 2 * sides)
+  for (const [x, y, angle, length, depth] of [
+    [0, 0, 0, width, sides], [width, height, Math.PI, width, sides],
+    [width, 0, Math.PI / 2, height, ends], [0, height, -Math.PI / 2, height, ends],
+  ]) {
+    context.save()
+    context.translate(x, y)
+    context.rotate(angle)
+    terrace(context, length, depth, setback, host)
     context.restore()
   }
 }
 
+export function surfaceCrest(context: CanvasRenderingContext2D, host: Team,
+  x: number, y: number, size: number, opacity: number, across = false,
+) {
+  context.save()
+  context.translate(x, y)
+  // Basketball's court transform transposes the canvas axes.
+  if (across) {
+    context.rotate(Math.PI / 2)
+    context.scale(1, -1)
+  }
+  context.scale(size / 60, size / 60)
+  context.translate(-30, -30)
+  context.globalAlpha = opacity
+  paintClubCrest(context, host)
+  context.restore()
+}
+
 // The playing surface draws over the inner lip of these off-field structures.
-export function hockeyApron(context: CanvasRenderingContext2D, width: number, height: number) {
-  context.fillStyle = '#101d30'
-  context.beginPath()
-  context.roundRect(-23, -13, width + 46, height + 26, 10)
-  context.fill()
-  endStands(context, width, height, ['#14263a', '#425a70', '#2a3f58', '#394e69', '#516781', '#374960'])
+export function hockeyApron(context: CanvasRenderingContext2D, width: number, height: number, host: Team) {
+  venueStands(context, width, height, host, { sides: 13, ends: 15, setback: 5.5 })
+  const { rail, terrace } = VENUES[host]
   for (const side of [-1, 1]) {
     context.save()
     context.translate(0, side === 1 ? height : 0)
     context.scale(1, side)
-    seating(context, width, ['#253957', '#526582', '#334d6c', '#425977', '#56647f'], [6.2, 8.6, 11])
-    rect(context, '#192f44', 1, .3, width - 2, 5.7)
+    rect(context, terrace, 1, .3, width - 2, 5.7)
     rect(context, '#62798d', 2, 4.93, width - 4, .25)
     const rooms = side === -1
       ? [{ x: width / 2 - 24, width: 19 }, { x: width / 2 + 5, width: 19 }]
@@ -71,7 +162,7 @@ export function hockeyApron(context: CanvasRenderingContext2D, width: number, he
   }
   for (const border of [
     { inset: -2.4, radius: 8, weight: .67, color: '#7caecc70' },
-    { inset: -1.4, radius: 7, weight: 1.03, color: '#314f6a' },
+    { inset: -1.4, radius: 7, weight: 1.03, color: rail },
     { inset: -.55, radius: 6, weight: .84, color: '#c8deea' },
   ]) {
     const { inset, radius, weight, color } = border
@@ -86,16 +177,15 @@ export function hockeyApron(context: CanvasRenderingContext2D, width: number, he
   }
 }
 
-export function footballApron(context: CanvasRenderingContext2D, width: number, height: number) {
-  rect(context, '#142331', -23, -19, width + 46, height + 38)
-  endStands(context, width, height, ['#263340', '#9a846a', '#394250', '#4d5567', '#656077', '#596575'])
+export function footballApron(context: CanvasRenderingContext2D, width: number, height: number, host: Team) {
+  venueStands(context, width, height, host, { sides: 15, ends: 16, setback: 5 })
+  const { rail, terrace } = VENUES[host]
   for (const side of [-1, 1]) {
     context.save()
     context.translate(0, side === 1 ? height : 0)
     context.scale(1, side)
-    seating(context, width, ['#343d52', '#6d7184', '#585365', '#454e69', '#50596a'], [8, 10.3, 12.6])
-    rect(context, '#313c47', 0, 3.9, width, 3.76)
-    rect(context, '#b49c79', 0, 7.24, width, .25)
+    rect(context, terrace, 0, 3.9, width, 2.03)
+    rect(context, rail, 0, 5.68, width, .25)
     rect(context, '#355747', -.4, .25, width + .8, 3.67)
     rect(context, '#b8c7a1', 0, 1.21, width, .17)
     rect(context, '#21332f', 23, 2.08, width - 46, 1.68)
@@ -112,7 +202,7 @@ export function footballApron(context: CanvasRenderingContext2D, width: number, 
   }
 }
 
-export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: number, height: number, left: boolean) {
+export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: number, height: number, left: boolean, host: Team) {
   context.save()
   context.translate(centerX, height / 2)
   context.rotate(left ? -Math.PI / 2 : Math.PI / 2)
@@ -122,8 +212,8 @@ export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: numb
   context.lineJoin = 'round'
   context.lineWidth = .52
   context.strokeStyle = '#182535ba'
-  context.strokeText('COMETS', .19, .31)
-  context.fillStyle = '#fff0c6d9'
-  context.fillText('COMETS', 0, 0)
+  context.strokeText(host.toUpperCase(), .19, .31)
+  context.fillStyle = VENUES[host].light
+  context.fillText(host.toUpperCase(), 0, 0)
   context.restore()
 }
