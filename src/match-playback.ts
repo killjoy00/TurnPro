@@ -365,7 +365,7 @@ export async function playResolution(
         const hard = cue.action === 'shot' || cue.action === 'kick'
         const collision = cue.action === 'strip' || cue.action === 'carry'
         feedback.sound(hard ? 'shot' : collision ? 'contact' : 'pass')
-        const duration = broadcast ? hard ? 475 : 250 : hard ? 340 : 230
+        const duration = broadcast ? hard || cue.delivery === 'cross' ? 475 : 250 : hard ? 340 : 230
         const points = cue.via ? [cue.from, cue.via, cue.to] : [cue.from, cue.to]
         const sender: string | undefined = holder
         const source = holder && markers.get(holder)
@@ -390,7 +390,7 @@ export async function playResolution(
           const from = points[index - 1]
           const to = points[index]
           const flight = async () => {
-            const arc = (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
+            const arc = cue.delivery === 'cross' || (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
             const throwBall = arc
               ? (Object.assign(ball.style, location(to)), animate(ball, [
                 location(from),
@@ -455,11 +455,11 @@ export async function playResolution(
         ], 215)))
         for (const marker of engaged) marker?.classList.remove('screening')
       }
-      if (cue?.type === 'screen-coverage') {
+      if (cue?.type === 'screen-coverage' || cue?.type === 'box-coverage') {
         const catchPoint = positions.get(cue.receiver)
         if (broadcast && catchPoint) {
-          await inPose(cue.defender, 'guard', () => courtSignal(catchPoint, 'coverage',
-            cue.route === 'pop' ? 'Pop covered' : 'Roll tagged', players.get(cue.defender)?.name))
+          const label = cue.type === 'box-coverage' ? 'Runner marked' : cue.route === 'pop' ? 'Pop covered' : 'Roll tagged'
+          await inPose(cue.defender, 'guard', () => courtSignal(catchPoint, 'coverage', label, players.get(cue.defender)?.name))
         } else await pause(420)
       }
 

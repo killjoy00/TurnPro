@@ -108,8 +108,9 @@ export type PlayCue =
   | { type: 'move'; moves: readonly ResolvedMove[] }
   | { type: 'contact'; athlete: string; opponent: string }
   | { type: 'screen-coverage'; route: 'pop' | 'roll'; defender: string; receiver: string }
+  | { type: 'box-coverage'; defender: string; receiver: string }
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';
-      from: Point; to: Point; holder?: string; via?: Point; receive?: ResolvedMove }
+      from: Point; to: Point; holder?: string; via?: Point; receive?: ResolvedMove; delivery?: 'cross'; firstTime?: true }
   | { type: 'reset'; moves: readonly ResolvedMove[]; holder: string; reason?: RestartKind }
   | { type: 'substitution'; athletes: readonly AthleteSnapshot[] }
   | { type: 'line-change'; team: Team; line: number; athletes: readonly AthleteSnapshot[] }

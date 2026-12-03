@@ -3,6 +3,7 @@ import { FORMATION_RULES_VERSION } from '../src/football.ts'
 import test from 'node:test'
 import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
+import { OPPONENT_POLICY_V5 } from '../src/fixture-start.ts'
 import { athleteHonors, finalSeries, nextRivalDefenses, rivalDefenses, seasonCalendar, seasonOutcome, rivalPair, SPORTS } from '../src/league.ts'
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
@@ -87,10 +88,15 @@ test('settlement plays the other league match with both clubs’ scouted systems
     club.league.seedOffset = offset
     const otherScore = state => {
       const active = beginClubFixture(state)
-      // Keep the existing football golden scores tied to the saved formation-era rules.
+      // Keep the existing golden scores tied to the rules and opponents they were recorded under.
       if (sport === 'football') {
         active.pending.rules = FORMATION_RULES_VERSION
         active.pending.start.match.rulesVersion = FORMATION_RULES_VERSION
+      }
+      if (sport === 'soccer') {
+        active.pending.rules = soccer.OVERLAP_RULES_VERSION
+        active.pending.start.match.rulesVersion = soccer.OVERLAP_RULES_VERSION
+        active.pending.start.opponentPolicy = OPPONENT_POLICY_V5
       }
       return settleFixture(active, [1, 0], openClubFixture(active).match.athletes).league.otherResults[0]
     }

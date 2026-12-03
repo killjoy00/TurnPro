@@ -4,7 +4,7 @@ import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { planTurn as basketballAI, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
-import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
+import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4, planTurnV5 as soccerV5 } from './soccer-opponent.ts'
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 
@@ -175,10 +175,10 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
     return match.score
   }
   let match = soccer.createMatch(seed, openingTeam, 3, away.soccer)
-  if (options?.rulesVersion === soccer.PREVIOUS_RULES_VERSION) match.rulesVersion = soccer.PREVIOUS_RULES_VERSION
+  if (options) match.rulesVersion = options.rulesVersion
   match.shapes[0] = home.soccer
   const plan = options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2
-    : options?.opponentPolicy === 4 ? soccerV4 : soccerAI
+    : options?.opponentPolicy === 4 ? soccerV4 : match.rulesVersion === soccer.RULES_VERSION ? soccerAI : soccerV5
   while (!soccer.finished(match)) {
     match = soccer.resolveTurn(match, [plan(match, 0), plan(match, 1)]).match
   }

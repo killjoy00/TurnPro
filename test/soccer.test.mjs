@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  athleteById, createCrossingPractice, createMatch, createPressPractice, direction, finished, HALF_TURNS, legalCommands, previewPass, resolveTurn, TURN_LIMIT,
+  athleteById, createCrossingPractice, createMatch, createPressPractice, direction, finished, HALF_TURNS, legalCommands, OVERLAP_RULES_VERSION, previewPass, resolveTurn, TURN_LIMIT,
 } from '../src/soccer.ts'
 import { planTurn } from '../src/soccer-opponent.ts'
 
@@ -133,6 +133,7 @@ test('timed through balls beat the high press while the compact defense holds sh
   assert.ok(result.events.some(event => /in the lane/.test(event.text)))
 
   const compact = createCrossingPractice()
+  compact.rulesVersion = OVERLAP_RULES_VERSION
   const defense = planTurn(compact, 1)
   assert.ok(defense.every(order => order.kind === 'hold'))
   const cross = order(compact, '0-8', 'cross', '0-9')

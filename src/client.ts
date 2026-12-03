@@ -215,11 +215,11 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     },
     {
       name: 'Practice a cross',
-      create: soccer.createCrossingPractice,
-      intro: 'Queue Vale’s cross to Adeyemi. Send Adeyemi into the middle, then commit.',
+      create: soccer.createBoxCrossPractice,
+      intro: 'The defenders are crowded at the far post. Send Adeyemi to the near post to meet Vale’s cross.',
       steps: [
         { label: 'Vale · Cross to Adeyemi', athlete: '0-8', kind: 'cross', target: '0-9' },
-        { label: 'Adeyemi · Run into the middle', athlete: '0-9', kind: 'run', target: 1 },
+        { label: 'Adeyemi · Attack near post', athlete: '0-9', kind: 'box-run', target: 0 },
       ],
     },
     {
@@ -240,6 +240,24 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
         { label: 'Vale · Pass to Mora', athlete: '0-8', kind: 'pass', target: '0-1' },
       ],
     },
+    {
+      name: 'Practice a byline cutback',
+      create: soccer.createBylinePractice,
+      intro: 'Vale has reached the byline. Bring Adeyemi back toward the penalty spot and pull the pass behind the defense.',
+      steps: [
+        { label: 'Adeyemi · Arrive for cutback', athlete: '0-9', kind: 'box-run', target: 2 },
+        { label: 'Vale · Cutback to Adeyemi', athlete: '0-8', kind: 'cutback', target: '0-9' },
+      ],
+    },
+    {
+      name: 'Practice marking a box runner',
+      create: soccer.createBoxMarkPractice,
+      intro: 'Park has room to cross. Keep Diaz on the ball and send Okafor goal-side of Duarte in the box.',
+      steps: [
+        { label: 'Diaz · Press Park', athlete: '0-4', kind: 'press' },
+        { label: 'Okafor · Mark Duarte', athlete: '0-3', kind: 'mark-runner', target: '1-9' },
+      ],
+    },
   ],
   limit: match => match.commandLimit,
   legalCommands: soccer.legalCommands,
@@ -257,6 +275,9 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
       return `~${soccer.shotEstimate(match, player).goal}% goal now · `
     }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
+    if (command.kind === 'box-run') return command.target === 2 ? 'Pull back for a first-time shot on a cutback · '
+      : 'Meet a cross and shoot first time if free · '
+    if (command.kind === 'mark-runner') return `Stay goal-side within ${soccer.BOX_MARK_RANGE} m of the catch to deny the shot · `
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind === 'overlap') {
       if (!command.target) return 'Run outside the winger to offer a pass · '
@@ -268,6 +289,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     if (soccer.isPass(command)) {
       const pass = soccer.previewPass(match, command, plan)
       if (pass.offside) return 'Offside · '
+      if (!pass.available) return 'Receiver is outside the delivery lane on these orders · '
       const lane = pass.defenders.length === 0 ? 'Clear' : pass.defenders.length === 1 ? 'Guarded' : 'Crowded'
       return `${lane}${command.kind === 'switch-field' ? ' landing' : ''} · ~${Math.round(pass.chance)}%${combinationDetail(player, pass.matched)} · `
     }
@@ -276,6 +298,14 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   noOrders: athlete => athlete.role === 'GK'
     ? 'Your keeper tracks the ball and attempts saves automatically.'
     : 'Recover stamina while your team keeps its shape.',
+  previewRoute(match, command) {
+    if (command.kind !== 'box-run' && command.kind !== 'mark-runner') return
+    const start = soccer.athleteById(match, command.athlete).position
+    const target = soccer.commandTarget(match, command)!
+    const to = soccer.previewMovement(match, command)!
+    return { intended: [start, target], path: [start, to], blocked: distance(to, target) > 3,
+      stamina: soccer.ACTIONS[command.kind].stamina }
+  },
   previewTarget(match, command, plan) {
     return soccer.isPass(command)
       ? soccer.previewPass(match, command, plan).destination : soccer.previewMovement(match, command) ?? soccer.commandTarget(match, command)
