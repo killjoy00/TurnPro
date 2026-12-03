@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { spriteLook, paintSpriteColors } from '../src/sprite-look.ts'
+import { paintSpriteEquipment } from '../src/sprite-equipment.ts'
 import { prospectClass } from '../src/prospects.ts'
 import { closeUp, projectCamera, replaySubjects } from '../src/match-camera.ts'
 import * as soccer from '../src/soccer.ts'
@@ -14,7 +15,13 @@ test('a generated recruit keeps its look by ID even when another athlete has its
     .map(second => [first, second]))[0]
   assert.ok(pair)
   const [first, second] = pair
-  assert.notDeepEqual(spriteLook(first.name, first.id, false), spriteLook(second.name, second.id, false))
+  assert.notEqual(spriteLook(first.name, first.id, false).portrait, spriteLook(second.name, second.id, false).portrait)
+  for (let season = 2; season < 70; season++) {
+    const faces = prospectClass(season).map(prospect => spriteLook(prospect.name, prospect.id, false).portrait)
+    assert.equal(new Set(faces).size, 4)
+  }
+  assert.equal(spriteLook('Reed', 'reed', false).portrait, undefined)
+  assert.notEqual(spriteLook('Blake', 'blake', false).portrait, spriteLook('Mora', 'mora', false).portrait)
   assert.deepEqual(spriteLook(first.name, first.id, false), spriteLook('Temporary display name', first.id, false))
   const forge = spriteLook(first.name, first.id, true, 'Forge')
   const breakers = spriteLook(first.name, first.id, true, 'Breakers')
@@ -25,6 +32,25 @@ test('a generated recruit keeps its look by ID even when another athlete has its
   paintSpriteColors(rival, forge)
   assert.ok(rival[0] > rival[1])
   assert.deepEqual(rival.slice(3), sample.slice(3))
+})
+
+test('football helmet paint separates rival shells and preserves the stripe, shoulders, and alpha', () => {
+  const data = new Uint8ClampedArray(144 * 144 * 4)
+  const index = (x, y) => (y * 144 + x) * 4
+  const original = [194, 190, 180, 255]
+  for (let y = 28; y < 80; y++) {
+    for (let x = 64; x <= 88; x++) data.set(original, index(x, y))
+  }
+  const forge = data.slice()
+  const breakers = data.slice()
+  const tile = { sheet: 'ready', col: 3, row: 0 }
+  paintSpriteEquipment({ data: forge, width: 144, height: 144 }, 'football', tile, spriteLook('Bell', undefined, true, 'Forge'))
+  paintSpriteEquipment({ data: breakers, width: 144, height: 144 }, 'football', tile, spriteLook('Bell', undefined, true, 'Breakers'))
+  const pixel = (bytes, x, y) => Array.from(bytes.slice(index(x, y), index(x, y) + 4))
+  assert.notDeepEqual(pixel(forge, 84, 32), pixel(breakers, 84, 32))
+  assert.deepEqual(pixel(forge, 76, 32), pixel(breakers, 76, 32))
+  assert.deepEqual(pixel(forge, 76, 63), original)
+  assert.deepEqual(pixel(forge, 61, 32), [0, 0, 0, 0])
 })
 
 test('whole-play framing covers both soccer cutback legs, a hockey board bounce, and a basketball drive', () => {

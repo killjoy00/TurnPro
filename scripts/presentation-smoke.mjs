@@ -7,6 +7,7 @@ import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
 import { createClub, setStarter } from '../src/club.ts'
+import { spriteLook } from '../src/sprite-look.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -224,7 +225,10 @@ try {
   for (const [index, athlete] of line.entries()) {
     const onIce = page.locator(`#markers.playing [data-athlete="0-${index}"]`)
     assert.match(await onIce.getAttribute('aria-label'), new RegExp(athlete.name))
-    assert.equal(await onIce.locator('canvas').getAttribute('data-art'), 'illustrated')
+    const canvas = onIce.locator('canvas')
+    assert.equal(await canvas.getAttribute('data-art'), 'illustrated')
+    const { portrait, row } = spriteLook(athlete.name, athlete.clubId, false)
+    assert.equal(await canvas.getAttribute('data-portrait'), portrait === undefined ? `original-${row}` : String(portrait))
   }
   await capture(page, 'deck-hockey-replay-line-change')
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })

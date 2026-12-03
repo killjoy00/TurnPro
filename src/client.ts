@@ -5,6 +5,7 @@ import soccerArt from './art/soccer.webp'
 import hockeyArt from './art/hockey.webp'
 import footballArt from './art/football.webp'
 import athletePortraits from './art/portraits.webp'
+import rosterPortraits from './art/roster-portraits.webp'
 import backArt from './art/backs.webp'
 import keeperArt from './art/keepers.webp'
 import footballContactArt from './art/football-contact.webp'
@@ -769,7 +770,7 @@ clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : sh
 installAuthoredAthletes({
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
   'football-motion': footballMotion, 'keepers-motion': keeperMotion,
-  ready: readyArt, portraits: athletePortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,
+  ready: readyArt, portraits: athletePortraits, 'roster-portraits': rosterPortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,
   basketball: basketballArt, soccer: soccerArt, hockey: hockeyArt, football: footballArt,
 })
 showQuick(true)

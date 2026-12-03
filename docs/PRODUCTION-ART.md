@@ -9,14 +9,30 @@ The first asset pass uses the Modern Tactical Broadcast direction in issue #13. 
 | soccer.webp | Two running key poses, pass and shot for the same three athletes |
 | hockey.webp | Skate push, glide, sweep pass and shot finish for the same three athletes |
 | football.webp | Two sprint strides, throw, catch and pass protection for the same three athletes |
-| portraits.webp | Three reusable illustrated portrait and hair archetypes |
+| portraits.webp | The original portraits of Reed, Vale and Okafor |
+| roster-portraits.webp | Nine additional illustrated portraits with distinct hairstyles and facial features |
 | backs.webp | Rear stance across the four sports for each of the three silhouettes |
 | keepers.webp | Soccer and hockey ready, save, distribution, and rear poses |
 | football-contact.webp | Low handoff and kick follow-through for the three silhouettes |
 | basketball-motion.webp, soccer-motion.webp, hockey-motion.webp, football-motion.webp | Twelve stride phases for each identity in side, front and rear views |
 | keepers-motion.webp | Separate soccer and hockey goalkeeper shuffles in front and rear views |
 
-OpenAI ImageGen generated the original fictional character artwork specifically for Turn Pro. No team logos, real athlete likenesses or third-party sprite packs are sourced. The runtime atlases use WebP with alpha. The first atlases use 144 px square cells. The hockey action cells are 240 × 144 to keep the entire stick visible during a shot. The new hockey and football sprites started with generated alpha. Packing removes disconnected edge artifacts and aligns the playable frames to a baseline at row 132. The athlete row order is Reed, Vale, Okafor. The portrait atlas uses 128 px square cells. The illustration family now covers both active lineups and reserves. Three underlying silhouettes and hairstyles are reused with stable recruit ID, body scale, skin palette and kit palette. The three featured athletes retain their original faces and colors at home. Procedural artwork serves as a loading and unsupported-asset fallback.
+OpenAI ImageGen generated the original fictional character artwork specifically for Turn Pro. No team logos, real athlete likenesses or third-party sprite packs are sourced. The runtime atlases use WebP with alpha. The first atlases use 144 px square cells. The hockey action cells are 240 × 144 to keep the entire stick visible during a shot. The new hockey and football sprites started with generated alpha. Packing removes disconnected edge artifacts and aligns the playable frames to a baseline at row 132. The athlete row order is Reed, Vale, Okafor. The portrait atlas uses 128 px square cells. The illustration family now covers both active lineups and reserves. The three original body rigs support reusable appearance layers. The three featured home athletes keep their original portraits. Other portraits are cast by athlete ID, and each recurring prospect class has four different faces. Procedural artwork serves as a loading and unsupported-asset fallback.
+
+## Roster portraits and equipment
+
+The new portrait sheet follows the original sports illustration style. It adds nine fictional adult athletes, including a twist-and-band style, undercut, auburn crop, braided ponytail, bob, blonde ponytail, shaved head, a short beard and an angular crewcut. The three rows correspond to the existing body rigs. Shoulder shape, stature, complexion and hair accents carry the portrait style into the match art. The football shells keep their highlights and carry the club's helmet paint and stripe. Hockey has matching helmet accents and colored keeper pad panels. The cutouts, motion and ball anchors still use the original match assets.
+
+The [portrait source sheet](art/roster-portrait-source.webp) is the source for the runtime atlas. Rebuild it with `python scripts/pack-athlete-art.py portraits docs/art/roster-portrait-source.webp src/art/roster-portraits.webp`. The runtime portrait sheet is a 3 × 3 grid of 128 px cells. Keep the existing order when adding future faces so established prospect IDs retain their assignments. `sprite-equipment.ts` registers the head centers on the source frames. Update those registrations when editing the underlying poses. Gear and body details share the existing bounded frame cache and work offline.
+
+<details>
+<summary>Original portrait generation prompt</summary>
+
+The supplied style reference was the original three-character portrait atlas.
+
+> Create a production sprite atlas of NINE entirely fictional adult athlete bust portraits for Turn Pro, an illustrated pro sports tactics game. The attached image is a style guide only. Use its detailed 2D sports-comic rendering, crisp contours, hard soft-edged face shadow planes, clean teal jersey and warm cream edge trim. Nobody from the reference sheet should be reproduced. Nine busts in a STRICT even 3 by 3 grid, each centered in its own square of the square canvas, each with fully transparent clear gutters on every side and air above their hair. Render head, both shoulders and upper chest, crop bottom of jersey naturally, every other contour completely visible. Each fills approximately 77% of its own cell. Same scale and slight three-quarter turn toward viewer-right, purposeful competitive neutral expressions. Match color material intent across busts, jersey dark blue-green and cream, transparent background. Top row left to right: light brown skin short black twists with a cream headband, olive skin slick dark brushed-back undercut and trimmed stubble, pale skin short auburn crop with freckles. Middle row: deep brown skin woman with dark braids tied high and white hair tie, tan woman with a black straight short bob and long bangs, light-skinned athletic woman with blonde raised ponytail and dark teal fabric headband. Bottom row: dark brown skin stocky clean-shaven man with shaved head, warm brown skin stocky man with neat short beard and buzzcut, lighter olive skin man with dark crewcut and broad angular jaw. Make all nine clearly different in jaw, brow, nose, eye shape and hair. Strong illustrated likeness at a 120px thumbnail. Keep clothes purely generic and original. Zero words, numbers, logos, grid lines, panels, badges, props, equipment or background. Do not soften contours like a photo. Transparent RGBA, square canvas.
+
+</details>
 
 ## Motion and release timing
 
