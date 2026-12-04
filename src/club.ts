@@ -5,7 +5,7 @@ import {
 import { matchTurnLimit as basketballTurnLimit } from './basketball.ts'
 import { FOCUS_XP, focusMatchesAthlete, isFocusForSport, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
 import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
-import { generatedProspect, prospectClass, prospectSeason, type Profile } from './prospects.ts'
+import { PROSPECTS, prospectClass, prospectProfile, prospectSeason, technicalCeiling, type Profile } from './prospects.ts'
 import { clamp } from './math.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature, type SignatureVariant } from './athlete-abilities.ts'
 import type { Appearance, AthleteBuild, PlanCommand, Technique } from './match.ts'
@@ -13,7 +13,7 @@ import { isSoccerTactics, PREVIOUS_RULES_VERSION as ORIGINAL_SOCCER_RULES, type 
 import { isHockeyTactics, type HockeyTactics } from './hockey.ts'
 import { isDefensiveScheme, isFormation, type DefensiveScheme, type Formation } from './football.ts'
 import {
-  ADVANCED_MASTERY, BRANCH_MASTERY, canChooseBranch, COMPLETE_MASTERY, emptyProgression, masteryCap, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
+  ADVANCED_MASTERY, BRANCH_MASTERY, canChooseBranch, COMPLETE_MASTERY, emptyProgression, masteryCap, SIGNATURE_MASTERY, SPECIALTY_NAMES, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type Mastery, type MasteryBranches, type Specialty, type TechnicalSkill, type TechnicalTraining,
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
@@ -65,14 +65,7 @@ const profiles: Profile[] = [
   { id: 'rowan', name: 'Rowan', awareness: 6, basketball: 2, soccer: 2, specialty: 'Playmaker', naturalTrait: 'endurance' },
 ]
 
-export const PROSPECTS: readonly Profile[] = [
-  { id: 'imani', name: 'Imani', awareness: 8, basketball: 1, soccer: 3, specialty: 'Defender', naturalTrait: 'composure', keeper: true },
-  { id: 'cruz', name: 'Cruz', awareness: 6, basketball: 3, soccer: 2, specialty: 'Finisher', naturalTrait: 'strength' },
-  { id: 'lin', name: 'Lin', awareness: 9, basketball: 2, soccer: 2, specialty: 'Playmaker', naturalTrait: 'composure' },
-  { id: 'foster', name: 'Foster', awareness: 7, basketball: 2, soccer: 3, specialty: 'Defender', naturalTrait: 'endurance', keeper: true },
-  { id: 'sato', name: 'Sato', awareness: 8, basketball: 1, soccer: 3, specialty: 'Finisher', naturalTrait: 'speed' },
-  { id: 'miles', name: 'Miles', awareness: 8, basketball: 3, soccer: 1, specialty: 'Playmaker', naturalTrait: 'endurance' },
-]
+export { PROSPECTS } from './prospects.ts'
 
 export const ROLES: Record<Sport, readonly string[]> = {
   basketball: ['PG', 'SG', 'SF', 'PF', 'C'],
@@ -173,7 +166,7 @@ export interface Club extends SeasonRecord {
 }
 
 export function profile(id: string): Profile {
-  const found = [...profiles, ...PROSPECTS].find(candidate => candidate.id === id) ?? generatedProspect(id)
+  const found = profiles.find(candidate => candidate.id === id) ?? prospectProfile(id)
   if (!found) throw new Error('Unknown club athlete.')
   return found
 }
@@ -311,7 +304,7 @@ export function train(club: Club, id: string, focus: TrainingFocus): Club {
 
 export function canTrainTechnical(player: ClubAthlete, sport: Sport, skill: TechnicalSkill): boolean {
   return SPORTS.includes(sport) && TECHNICAL_SKILLS.includes(skill)
-    && player.xp[sport] >= TECHNICAL_PREREQUISITE && player.technical[sport][skill] < MAX_TECHNICAL_RANK
+    && player.xp[sport] >= TECHNICAL_PREREQUISITE && player.technical[sport][skill] < technicalCeiling(profile(player.id), sport, skill)
 }
 
 export function trainTechnical(club: Club, id: string, sport: Sport, skill: TechnicalSkill): Club {
@@ -635,7 +628,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     const milestone = masteryMilestone(player, mastery)
     participants.push([player.id, courtSlot, appearance.orders, xp, milestone ?? null, contribution])
     const technical = rewarded && skill ? { ...player.technical,
-      [sport]: { ...player.technical[sport], [skill]: Math.min(MAX_TECHNICAL_RANK, player.technical[sport][skill] + 1) },
+      [sport]: { ...player.technical[sport], [skill]: Math.min(technicalCeiling(profile(player.id), sport, skill), player.technical[sport][skill] + 1) },
     } : player.technical
     return {
       ...player, fatigue: clamp(player.fatigue + 23 + Math.round(exertion / 3), 0, 65),
@@ -961,7 +954,8 @@ export function readClub(raw: string): Club {
           !ROLES[sport].some((_, slot) => roleName(sport, slot) === role) || !integer(starts, 0, MAX_ROLE_STARTS))) return true
         if (!integer(player.xp[sport], 0, Number.MAX_SAFE_INTEGER)) return true
         const drills = player.technical[sport]
-        if (!record(drills) || TECHNICAL_SKILLS.some(skill => !integer(drills[skill], 0, MAX_TECHNICAL_RANK))) return true
+        const potential = prospectProfile(player.id)
+        if (!record(drills) || TECHNICAL_SKILLS.some(skill => !integer(drills[skill], 0, technicalCeiling(potential, sport, skill)))) return true
         const totalDrills = TECHNICAL_SKILLS.reduce((total, skill) => total + drills[skill], 0)
         if (totalDrills > 0 && player.xp[sport] < TECHNICAL_PREREQUISITE + totalDrills) return true
         const learned = player.learned[sport]

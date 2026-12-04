@@ -201,7 +201,9 @@ function seasonPoints([a, b]: Score): number {
   return a > b ? 3 : a === b ? 1 : 0
 }
 
-function* leagueResults(record: SeasonRecord) {
+interface LeagueGame { sport: Sport; home: Team; away: Team; score: Score }
+
+function* leagueResults(record: SeasonRecord): Generator<LeagueGame> {
   let round = 0
   for (const [index, fixture] of seasonCalendar(record).entries()) {
     if (fixture.stage !== 'regular') continue
@@ -209,9 +211,27 @@ function* leagueResults(record: SeasonRecord) {
     const score = record.results[index]
     if (!score || !other) continue
     const [home, away] = rivalPair(fixture)
-    yield { sport: fixture.sport, home: 'Comets' as Team, away: fixture.rival, score }
+    yield { sport: fixture.sport, home: 'Comets', away: fixture.rival, score }
     yield { sport: fixture.sport, home, away, score: other }
   }
+}
+
+function formAgainstLeague(games: Iterable<LeagueGame>, rival: Rival, sport: Sport) {
+  let wins = 0
+  let draws = 0
+  let losses = 0
+  for (const game of games) {
+    if (game.sport !== sport || (game.home !== rival && game.away !== rival)) continue
+    const margin = (game.score[0] - game.score[1]) * (game.home === rival ? 1 : -1)
+    if (margin > 0) wins++
+    else if (margin < 0) losses++
+    else draws++
+  }
+  return { wins, draws, losses }
+}
+
+export function rivalSportForm(record: SeasonRecord, rival: Rival, sport: Sport) {
+  return formAgainstLeague(leagueResults(record), rival, sport)
 }
 
 export function nextRivalDefenses(record: SeasonRecord): AlternateDefenses {
@@ -219,14 +239,9 @@ export function nextRivalDefenses(record: SeasonRecord): AlternateDefenses {
   const next: AlternateDefenses = {}
   for (const sport of SPORTS) {
     const usingAlternate = RIVALS.filter(({ rival }) => {
-      let netWins = 0
-      for (const game of games) {
-        if (game.sport !== sport || (game.home !== rival && game.away !== rival)) continue
-        const result = Math.sign(game.score[0] - game.score[1])
-        netWins += game.home === rival ? result : -result
-      }
+      const { wins, losses } = formAgainstLeague(games, rival, sport)
       const usingSecond = record.league?.alternateDefenses?.[sport]?.includes(rival) ?? false
-      return netWins < 0 ? !usingSecond : usingSecond
+      return losses > wins ? !usingSecond : usingSecond
     })
     if (usingAlternate.length) next[sport] = usingAlternate.map(club => club.rival)
   }

@@ -33,7 +33,8 @@ export const TECHNICAL_SKILLS = ['passing', 'finishing', 'defense', 'footwork', 
 export type TechnicalSkill = typeof TECHNICAL_SKILLS[number]
 export type TechnicalTraining = Record<Sport, Record<TechnicalSkill, number>>
 export const TECHNICAL_PREREQUISITE = 3
-export const MAX_TECHNICAL_RANK = 2
+export const STANDARD_TECHNICAL_RANK = 2
+export const PROSPECT_TECHNICAL_RANK = 3
 
 export const DRILLS: Record<Sport, Record<TechnicalSkill, string>> = {
   basketball: { passing: 'Passing', finishing: 'Shooting', defense: 'Shot contests', footwork: 'Cut timing', contact: 'Box-out timing', timing: 'Passing to cutters' },

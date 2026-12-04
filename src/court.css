@@ -1363,10 +1363,18 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .fixture-crests canvas { width: clamp(61px, 8vw, 96px); height: auto; filter: drop-shadow(0 4px 7px #0d19299d); }
 .fixture-crests > span { padding: 3px 8px; background: #223e51; border-radius: 5px; }
 .fixture-crests b { font-size: 1.1rem; }
-.fixture-spotlight .fixture-focus, .fixture-spotlight .scouting-note {
+.fixture-spotlight .fixture-focus, .rival-scouting-report {
   margin-top: 12px; padding: 10px 12px; background: #15273ad4; border: 1px solid #3d5b74; border-radius: 5px;
 }
-.fixture-spotlight .fixture-focus p, .scouting-note p { margin-top: 6px; color: var(--hub-muted); }
+.fixture-spotlight .fixture-focus p, .rival-scouting-report p { margin-top: 6px; color: var(--hub-muted); }
+.rival-scouting-report h4 { margin: 0; color: #baece5; }
+.scouting-form { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.scouting-form > div { flex: 1 1 112px; padding: 6px 8px; border-radius: 4px; background: #14293d; }
+.scouting-form dt { color: var(--hub-muted); font-size: .79rem; }
+.scouting-form dd { margin: 3px 0 0; color: #d5efef; font-weight: 700; font-variant-numeric: tabular-nums; }
+.scout-response { margin: 8px 0; border-left: 2px solid #78b7ab; padding: 0 9px; }
+.scout-response p { margin-block: 4px 7px; }
+.scout-signature summary { cursor: pointer; }
 .fixture-spotlight .basketball-rotation { padding: 8px 0 0; }
 .fixture-spotlight .basketball-rotation summary { cursor: pointer; color: #e9f4f4; }
 .season-scorecard, .scout-skills { display: grid; gap: 6px; margin: 8px 0; }
@@ -1435,14 +1443,20 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .training-page .signature-lessons { margin-block-start: 10px; }
 .training-page summary { cursor: pointer; font-weight: 650; }
 .club-hub .recruits { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; }
-.scout-card { display: grid; grid-template-rows: auto auto auto 1fr auto; padding: 12px; background: #12263c; border: 1px solid #476782; border-radius: 6px; }
+.scout-card { display: flex; flex-direction: column; padding: 12px; background: #12263c; border: 1px solid #476782; border-radius: 6px; }
+.scout-card button { margin-top: auto; }
 .scout-card header { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; align-items: center; }
 .scout-card header canvas { width: 66px; height: 66px; border: 1px solid #527588; border-radius: 5px; }
 .scout-card header h4 { font-size: 1.13rem; margin: 0; }
-.scout-card-fit p, .scout-card header p { margin-block: 4px; }
+.scout-traits, .scout-card header p { margin-block: 4px; }
 .scout-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .scout-skills > div { background: #1c354b; }
-.club-hub .scout-potential { color: #ffe1a5; }
+.scout-skills > .scout-fit { box-shadow: inset 0 -2px #78b7ab; }
+.scout-fit small { margin-inline-start: 7px; color: #a9d4d2; font-weight: 500; white-space: nowrap; }
+.club-hub .scout-potential, .club-hub .drill-aptitude { color: #ffe1a5; }
+.scout-aptitudes { display: grid; gap: 5px; padding: 0; margin: 4px 0 10px; list-style: none; }
+.scout-aptitudes li { display: grid; gap: 2px; border-left: 2px solid #c9ab75; padding-inline: 8px; }
+.scout-aptitudes span { color: var(--hub-muted); font-size: .82rem; }
 .club-hub .save-controls { margin-block: 16px 6px; }
 @media (max-width: 760px) {
   .career-duo, .athlete-content.career-duo { grid-template-columns: minmax(0, 1fr); }

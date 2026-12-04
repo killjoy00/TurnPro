@@ -5,12 +5,12 @@ import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERS
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
 import { DEFENSE_NAMES, type DefenseStyle } from './opponent.ts'
-import { prospectSeason } from './prospects.ts'
+import { prospectProfile, prospectSeason, technicalCeiling } from './prospects.ts'
 import type { AthleteBuild, MatchSnapshot } from './match.ts'
 import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
-import { MAX_TECHNICAL_RANK } from './progression.ts'
+import { SITUATIONAL_DRILLS } from './progression.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
-import type { Fixture } from './league.ts'
+import type { Fixture, Sport } from './league.ts'
 
 export const FIXTURE_START_V1 = 1
 export const OPPONENT_POLICY_V1 = 1
@@ -55,13 +55,13 @@ function safeLabel(value: unknown): value is string {
 
 const TECHNIQUES = ['thread-pass', 'read-play', 'clean-look', 'second-wind', 'quick-step', 'anchor', 'tempo-control', 'first-step', 'lane-runner', 'hold-ground', 'close-down', 'combination-play', 'cover-press']
 
-function loadout(value: Record<string, unknown>): boolean {
-  const { technique, signature, signatureVariant, athletics, speedster, footwork, enforcer, contact, timing } = value
+function loadout(value: Record<string, unknown>, sport: Sport, rosterId?: string): boolean {
+  const { technique, signature, signatureVariant, athletics, speedster, enforcer } = value
+  const potential = rosterId ? prospectProfile(rosterId) : undefined
   return (speedster === undefined || speedster === true)
     && (enforcer === undefined || enforcer === true)
-    && (timing === undefined || Number.isInteger(timing) && number(timing, 1, MAX_TECHNICAL_RANK))
-    && (contact === undefined || Number.isInteger(contact) && number(contact, 1, MAX_TECHNICAL_RANK))
-    && (footwork === undefined || Number.isInteger(footwork) && number(footwork, 1, MAX_TECHNICAL_RANK))
+    && SITUATIONAL_DRILLS.every(skill => value[skill] === undefined
+      || Number.isInteger(value[skill]) && number(value[skill], 1, technicalCeiling(potential, sport, skill)))
     && (technique === undefined || (typeof technique === 'string' && TECHNIQUES.includes(technique)))
     && (signature === undefined || (typeof signature === 'string' && Object.hasOwn(SIGNATURES, signature)))
     && (Object.hasOwn(ADVANCED_SIGNATURES, signature as Signature)
@@ -71,32 +71,32 @@ function loadout(value: Record<string, unknown>): boolean {
       && Object.keys(ATHLETIC_TRAITS).every(trait => Number.isInteger(athletics[trait]) && number(athletics[trait], 0, MAX_TRAIT + 1))))
 }
 
-function athlete(value: unknown, id: string, team: number, basketball = false): value is Record<string, unknown> {
+function athlete(value: unknown, id: string, team: number, sport: Sport, rosterId?: string): value is Record<string, unknown> {
   return record(value) && value.id === id && value.team === team && safeLabel(value.number)
     && safeLabel(value.name) && safeLabel(value.role)
-    && (basketball ? point(value.position, FULL_COURT.width, FULL_COURT.length) : point(value.position))
+    && (sport === 'basketball' ? point(value.position, FULL_COURT.width, FULL_COURT.length) : point(value.position))
     && number(value.stamina)
     && ['awareness', 'defense', 'keeping', 'passing', 'finishing'].every(key =>
       value[key] === undefined || number(value[key], 0, 30))
-    && loadout(value)
+    && loadout(value, sport, rosterId)
 }
 
-function build(value: unknown, id: string): value is AthleteBuild {
+function build(value: unknown, id: string, sport: Sport): value is AthleteBuild {
   return record(value) && Object.keys(value).every(key =>
     ['name', 'clubId', 'stamina', 'awareness', 'passing', 'finishing', 'defense', 'keeping', 'technique', 'signature', 'signatureVariant', 'athletics', 'speedster', 'footwork', 'enforcer', 'contact', 'timing'].includes(key))
     && value.clubId === (prospectSeason(id) ? id : undefined) && safeLabel(value.name) && number(value.stamina) && ['awareness', 'passing', 'finishing', 'defense', 'keeping']
-      .every(key => number(value[key], 0, 30)) && loadout(value)
+      .every(key => number(value[key], 0, 30)) && loadout(value, sport, id)
 }
 
 function values(value: unknown, length: number, check: (entry: unknown) => boolean): boolean {
   return Array.isArray(value) && value.length === length && value.every(check)
 }
 
-function clubLineup(value: unknown, starters: string[], hockey: boolean): boolean {
+function clubLineup(value: unknown, starters: string[], sport: 'hockey' | 'football'): boolean {
   return record(value) && Array.isArray(value.lineup) && value.lineup.length === 11
-    && value.lineup.every((player, slot) => build(player, starters[slot]))
+    && value.lineup.every((player, slot) => build(player, starters[slot], sport))
     && values(value.orders, 11, orders => orders === 0)
-    && (!hockey || values(value.played, 11, played => played === false))
+    && (sport !== 'hockey' || values(value.played, 11, played => played === false))
 }
 
 export function validFixtureStart(value: unknown, fixture: Fixture, rules: number, roster: readonly string[]): value is FixtureStart {
@@ -117,8 +117,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const rotation = match.rotation
   if (rotation !== undefined && (sport !== 'basketball' || !fullCourtRules(rules) || !record(rotation)
     || !Number.isInteger(rotation.slot) || !number(rotation.slot, 0, 4) || rotation.active !== 0
-    || !Array.isArray(rotation.players) || rotation.players.length !== 2 || !build(rotation.players[0], starters[rotation.slot])
-    || !build(rotation.players[1], starters[5]) || !values(rotation.turns, 2, n => n === 0)
+    || !Array.isArray(rotation.players) || rotation.players.length !== 2 || !build(rotation.players[0], starters[rotation.slot], sport)
+    || !build(rotation.players[1], starters[5], sport) || !values(rotation.turns, 2, n => n === 0)
     || !values(rotation.orders, 2, n => n === 0))) return false
   const rosterSize = sport === 'hockey' ? 11 : rotation ? 6 : size
   if (value.starters.length !== rosterSize || new Set(value.starters).size !== rosterSize
@@ -131,9 +131,9 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       const team = Math.floor(index / size)
       const slot = index % size
       const id = sport === 'football' ? `${team}-${team === 0 ? 'o' : 'd'}-${slot}` : `${team}-${slot}`
-      if (!athlete(player, id, team, sport === 'basketball') || (sport !== 'basketball' && player.slot !== slot)) return false
-      const starter = starters[sport === 'hockey' && slot === 5 ? 10 : slot]
-      const expectedId = team === 0 && prospectSeason(starter) ? starter : undefined
+      const starter = team === 0 ? starters[sport === 'hockey' && slot === 5 ? 10 : slot] : undefined
+      if (!athlete(player, id, team, sport, starter) || (sport !== 'basketball' && player.slot !== slot)) return false
+      const expectedId = starter && prospectSeason(starter) ? starter : undefined
       if (player.clubId !== expectedId) return false
       switch (sport) {
         case 'basketball': return point(player.home) && number(player.speed, 0, 30) && number(player.strength, 0, 30)
@@ -160,14 +160,14 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
       && (match.homeTactics === undefined || isHockeyTactics(match.homeTactics)) && match.lineChangePending === undefined
-      && clubLineup(match.club, starters, true) && values(match.lines, 2, line => line === 0)
+      && clubLineup(match.club, starters, 'hockey') && values(match.lines, 2, line => line === 0)
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
     case 'football': return [FOOTBALL_RULES, FORMATION_FOOTBALL_RULES, PREVIOUS_FOOTBALL_RULES].includes(rules)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)
       && match.offense === 0 && match.down === 1 && number(match.yard, 1, 99)
       && (match.homeScheme === undefined || isDefensiveScheme(match.homeScheme))
       && number(match.sticks, match.yard, 100) && (match.formation === undefined || isFormation(match.formation))
-      && clubLineup(match.club, starters, false) && values(match.energy, 2, team => record(team)
+      && clubLineup(match.club, starters, 'football') && values(match.energy, 2, team => record(team)
         && values(team.o, 11, stamina => number(stamina)) && values(team.d, 11, stamina => number(stamina)))
   }
 }

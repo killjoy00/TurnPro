@@ -5,7 +5,7 @@ import { athleteSeason, availableDevelopmentGoals, type GoalFocus } from './athl
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
-import { prospectSeason } from './prospects.ts'
+import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
@@ -16,15 +16,16 @@ import {
 import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, type AthleticTrait } from './athletics.ts'
 import {
-  ADVANCED_MASTERY, BRANCH_MASTERY, COMPLETE_MASTERY, DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, masteryCap, MAX_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
+  ADVANCED_MASTERY, BRANCH_MASTERY, COMPLETE_MASTERY, DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, masteryCap, PROSPECT_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
   TECHNICAL_SKILLS, type TechnicalSkill,
 } from './progression.ts'
 import { DEFENSE_NAMES } from './opponent.ts'
 import { SHAPE_NAMES } from './soccer.ts'
 import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
+import { scoutFixture } from './rival-scouting.ts'
 import type { Technique } from './match.ts'
-import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalSignature, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
+import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
 
 export interface ClubView {
   getClub(): Club | null
@@ -52,15 +53,6 @@ const competition = (game: Fixture) => game.stage === 'cup' ? 'Cup' : game.stage
 const location = (game: Fixture) => `${game.venueHost === 'Comets' ? 'Home' : 'Away'} · ${VENUES[game.venueHost].names[game.sport]}`
 const matchup = (game: Fixture) => `${game.day ? game.day + ' · ' : ''}${SPORT[game.sport]} ${competition(game).toLowerCase()} vs ${game.rival}`
 const seasonOutcomeByIndex = (record: SeasonRecord, index: number) => seasonOutcome(record, index + 1)
-
-function defenseLabel(sport: Sport, styles: Pick<Fixture, Sport>): string {
-  switch (sport) {
-    case 'basketball': return DEFENSE_NAMES[styles.basketball]
-    case 'soccer': return SHAPE_NAMES[styles.soccer]
-    case 'hockey': return HOCKEY_STYLES[styles.hockey]
-    case 'football': return FOOTBALL_STYLES[styles.football]
-  }
-}
 
 function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
   const { rival, points, remaining, legs, tiebreak, clinched, needed } = series
@@ -245,9 +237,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     function drillsFor(sport: Sport) {
       const lesson = TECHNICAL_SKILLS.map(skill => {
         const rank = player.technical[sport][skill]
+        const ceiling = technicalCeiling(info, sport, skill)
         const canDrill = canTrain && allowedSports.includes(sport) && canTrainTechnical(player, sport, skill)
           && canBookCamp(club, { kind: 'drill', athlete, sport, skill })
-        return `<div class="technical-drill"><span>${DRILLS[sport][skill]} <small>${rank}/${MAX_TECHNICAL_RANK}</small>
+        return `<div class="technical-drill"><span>${DRILLS[sport][skill]} <small>${rank}/${ceiling}</small>${ceiling === PROSPECT_TECHNICAL_RANK ? '<small class="drill-aptitude">Rank 3 potential</small>' : ''}
           ${skill === 'footwork' || skill === 'contact' || skill === 'timing' ? `<small class="drill-detail">${DRILL_DETAILS[skill][sport]}</small>` : ''}</span>
           ${canDrill ? `<button type="button" class="top-action" data-drill="${skill}" data-sport="${sport}"
             aria-label="Train ${DRILLS[sport][skill].toLowerCase()} in ${SPORT[sport]}">Train</button>` : ''}</div>`
@@ -279,6 +272,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           ? `<small>${DRILLS[sport][skill]} rank ${stat[skill]} · ${DRILL_DETAILS[skill][sport]}</small>` : '').join('')}
         ${roles}
         ${info.potential === sport ? '<small>High potential · +4 skill at 12 XP · +5 at 15 XP</small>' : ''}
+        ${info.technicalPotential?.filter(([game]) => game === sport).map(([, skill]) =>
+          `<small class="drill-aptitude">${DRILLS[sport][skill]} · Rank ${player.technical[sport][skill]} of ${PROSPECT_TECHNICAL_RANK}</small>`).join('') ?? ''}
         <div class="loadout-slots">${loadoutCard('passive', stat.technique ? TECHNIQUES[stat.technique].specialty ?? player.specialty : player.specialty,
           stat.technique ? TECHNIQUES[stat.technique].label : 'Choose a passive',
           stat.technique ? TECHNIQUES[stat.technique].detail : '', Boolean(stat.technique),
@@ -296,21 +291,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const headline = fixture
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
       : 'Season complete'
-    const start = club.pending?.start
-    const opponent = start ? (start.sport === 'basketball' ? DEFENSE_NAMES[start.defense]
-      : start.sport === 'soccer' ? SHAPE_NAMES[start.match.shapes[1]]
-      : start.sport === 'hockey' ? HOCKEY_STYLES[start.style] : FOOTBALL_STYLES[start.style])
-      : fixture && defenseLabel(fixture.sport, fixture)
-    const prior = club.history.at(-1)
-    const oldDefense = fixture && prior && defenseLabel(fixture.sport, rivalDefenses(fixture.rival, prior.league?.alternateDefenses))
-    const changedDefense = fixture && oldDefense && oldDefense !== opponent && club.league?.alternateDefenses !== undefined
+    const scout = fixture && scoutFixture(fixture, club, club.season, club.history.at(-1), club.pending?.start)
     const series = finalSeries(club, club.season)
     const honors = athleteHonors([...club.history, club], athlete)
-    const scoutedSignature = club.pending
-      ? club.pending.start && ('awaySignature' in club.pending.start.match
-        ? club.pending.start.match.awaySignature
-        : club.pending.start.match.athletes.find(player => player.team === 1 && player.signature)?.signature)
-      : fixture && rivalSignature(fixture)?.signature
     const startingStamina = fixture && rotation && !club.pending ? rotation.starters
       .filter((_, slot) => fixture.sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))
       .map(id => ratings(clubAthlete(club, id), fixture.sport).stamina) : []
@@ -429,6 +412,22 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const readiness = startingStamina.length
       ? `<p class="club-readiness"><b>Avg stamina ${averageStamina}</b> · ${tired} of ${startingStamina.length} starters below 65</p>` : ''
     const campBalance = fixture ? `<p class="camp-balance">Week ${fixture.week} camp · ${campLeft} of ${CAMP_SESSIONS} sessions left</p>` : ''
+    const formText = ({ wins, draws, losses }: NonNullable<NonNullable<typeof scout>['form']>) => `${wins}W · ${draws}D · ${losses}L`
+    const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
+      <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
+      <p><b>${scout.label}</b> · ${scout.approach}</p>
+      ${scout.changed ? `<p class="offseason-scout">${scout.priorForm && scout.priorForm.losses > scout.priorForm.wins ? 'After a losing league record last season, ' : ''}${fixture.rival} switched from “${scout.previousLabel}” to “${scout.label}”.</p>` : ''}
+      <dl class="scouting-form">
+        ${scout.form ? `<div><dt>This season’s league form</dt><dd>${formText(scout.form)}</dd></div>` : ''}
+        ${scout.priorForm ? `<div><dt>Last season’s league form</dt><dd>${formText(scout.priorForm)}</dd></div>` : ''}
+        ${scout.meeting ? `<div><dt>Last meeting · Season ${scout.meeting.season}</dt><dd>Comets ${scout.meeting.score.join('–')} ${fixture.rival}</dd></div>` : ''}
+      </dl>
+      <div class="scout-response"><b>Suggested response</b><p>${scout.response}</p>
+        ${editable && scout.focus && scout.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${scout.focus}">Set focus · ${MATCH_FOCUSES[scout.focus].label}</button>` : ''}</div>
+      ${scout.signature ? `<details class="scout-signature"><summary>Rival signature · ${SIGNATURES[scout.signature].label}</summary>
+        <p>${SIGNATURES[scout.signature].detail}</p>
+        ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
+    </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
       <h3>${club.pending ? 'Fixture in progress' : fixture ? 'Match preparation' : 'Season results'}</h3>
       ${fixture ? `<div class="fixture-crests">
@@ -436,12 +435,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <span>vs</span>
         <div><canvas data-club-crest="${fixture.rival}" width="60" height="60" aria-hidden="true"></canvas><b>${fixture.rival}</b></div>
       </div><p class="fixture-venue">${location(fixture)}</p>` : ''}
-      ${changedDefense ? `<p class="muted offseason-scout">After a losing league record last season, ${fixture.rival} switched from “${oldDefense}” to “${opponent}”.</p>` : ''}
+      ${scouting}
       ${series ? seriesReport(series) : ''}
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
       ${fixture?.stage === 'cup' ? '<p class="muted">Win to lift the cup. A draw leaves it with the rival. League standings are separate.</p>' : ''}
-      ${scoutedSignature ? `<div class="scouting-note"><b>Rival signature · ${SIGNATURES[scoutedSignature].label}</b><p>${SIGNATURES[scoutedSignature].detail}</p></div>` : ''}
       ${benchSetup}${focusPicker}
       </section>`
     const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
@@ -490,7 +488,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const keeping = prospect.keeper && allowedSports.some(sport => keeperSlot(sport) >= 0)
         return `<article><canvas width="128" height="128" data-club-portrait="${prospect.id}" aria-hidden="true"></canvas>
           <h5>${prospect.name}</h5><p>${keeping ? 'Goalkeeper depth' : `${SPORT[best]} fit · Skill ${baseSkill(prospect, best)}`}</p>
-          ${prospect.potential ? `<small>${SPORT[prospect.potential]} development potential</small>` : ''}</article>`
+          ${prospect.potential ? `<small>${SPORT[prospect.potential]} development potential</small>` : ''}
+          ${prospect.technicalPotential?.filter(([sport]) => allowedSports.includes(sport)).map(([sport, skill]) =>
+            `<small class="drill-aptitude">${SPORT[sport]} · ${DRILLS[sport][skill]} to rank ${PROSPECT_TECHNICAL_RANK}</small>`).join('') ?? ''}</article>`
       }).join('')}</div>` : ''}
     </section>`
     const content = (name: ClubSection, markup: string) => `<div class="career-view" id="club-view-${name}" role="region" data-club-view="${name}"
@@ -499,7 +499,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <header class="club-hero career-banner" data-sport="${fixture?.sport ?? ''}">
         <canvas width="60" height="60" data-club-crest="Comets" aria-hidden="true"></canvas>
         <div><h2>Comets club</h2>
-          <p class="club-match-title">Season ${club.season} · ${headline}${opponent ? ` · ${opponent}` : ''}</p>
+          <p class="club-match-title">Season ${club.season} · ${headline}${scout ? ` · ${scout.label}` : ''}</p>
         </div>
         <div class="club-actions">${fixture ? `<button class="primary" data-action="play">${club.pending ? 'Resume fixture' : 'Play fixture'}</button>`
           : '<button data-action="new">Start another season</button>'}</div>
@@ -662,6 +662,14 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority]')) return
     const data = button.dataset
+    if (data.scoutFocus) {
+      const field = container.querySelector<HTMLSelectElement>('#fixture-focus')
+      if (field && Array.from(field.options).some(option => option.value === data.scoutFocus)) {
+        field.value = data.scoutFocus
+        field.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      return
+    }
     if (data.action === 'play') {
       const focus = container.querySelector<HTMLSelectElement>('#fixture-focus')?.value
       const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')?.value

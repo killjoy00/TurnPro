@@ -54,7 +54,7 @@ try {
   await page.evaluate(raw => localStorage.setItem('turn-pro-club-v1', raw), JSON.stringify(second))
   await page.reload()
   await page.getByRole('button', { name: 'Club season' }).click()
-  assert.match(await page.locator('.scouting-note').innerText(), /Rival signature · Cut and finish/)
+  assert.equal(await page.getByText('Rival signature · Cut and finish', { exact: true }).isVisible(), true)
   await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
   await page.locator('#commit').click()
   const scouted = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending.start)
