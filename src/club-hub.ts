@@ -4,6 +4,7 @@ import { drawClubCrest } from './club-crests.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { SPORTS, type Sport } from './league.ts'
 import type { Profile } from './prospects.ts'
+import { DRILLS, PROSPECT_TECHNICAL_RANK } from './progression.ts'
 
 export const CLUB_SECTIONS = {
   overview: 'Overview', squad: 'Squad', athlete: 'Athlete', training: 'Training', recruitment: 'Recruitment', schedule: 'Schedule', preseason: 'Preseason',
@@ -19,14 +20,19 @@ export function clubNavigation(selected: ClubSection) {
 
 export function scoutCards(pool: readonly Profile[], names: Record<Sport, string>, active: readonly Sport[], editable: boolean) {
   return pool.map(entry => {
-    const best = [...active].sort((a, b) => baseSkill(entry, b) - baseSkill(entry, a))[0]
+    const best = Math.max(...active.map(sport => baseSkill(entry, sport)))
     return `<div class="scout-card"><header><canvas data-club-portrait="${entry.id}" aria-hidden="true"></canvas>
       <div><h4>${entry.name}</h4><p>${entry.specialty}${entry.keeper ? ' · Goalkeeper' : ''}</p></div></header>
-      <div class="scout-card-fit"><p><b>${names[best]}</b> · Best current fit in your schedule</p>
-        <p>${ATHLETIC_TRAITS[entry.naturalTrait].name} · Awareness ${entry.awareness}</p></div>
-      <dl class="scout-skills">${SPORTS.map(sport => `<div><dt>${names[sport]}</dt><dd>${baseSkill(entry, sport)}</dd></div>`).join('')}</dl>
+      <p class="scout-traits">${ATHLETIC_TRAITS[entry.naturalTrait].name} · Awareness ${entry.awareness}</p>
+      <dl class="scout-skills" aria-label="Starting sport skill">${SPORTS.map(sport => {
+        const skill = baseSkill(entry, sport)
+        const bestFit = active.length > 1 && active.includes(sport) && skill === best
+        return `<div${bestFit ? ' class="scout-fit"' : ''}><dt>${names[sport]}</dt><dd>${skill}${bestFit ? '<small>Best fit</small>' : ''}</dd></div>`
+      }).join('')}</dl>
       ${entry.potential ? `<p class="scout-potential"><b>${names[entry.potential]} potential</b> · Up to +5 skill through sport XP.</p>`
-        : '<p class="scout-potential">Ready now · Standard development</p>'}
+        : ''}
+      <ul class="scout-aptitudes" aria-label="Rank ${PROSPECT_TECHNICAL_RANK} skill potential">${entry.technicalPotential?.map(([sport, skill]) =>
+        `<li><b>${DRILLS[sport][skill]}</b><span>${names[sport]} · Rank ${PROSPECT_TECHNICAL_RANK}${active.includes(sport) ? '' : ' · Outside schedule'}</span></li>`).join('') ?? ''}</ul>
       <button type="button" data-recruit="${entry.id}" ${editable ? '' : 'disabled'}>Sign ${entry.name}</button></div>`
   }).join('')
 }
