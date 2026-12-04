@@ -44,7 +44,7 @@ try {
   const preseason = desktop.getByRole('region', { name: 'Preseason', exact: true })
   await preseason.getByLabel('Athlete').selectOption('vale')
   await preseason.getByLabel('Development plan').selectOption('defense')
-  assert.match(await preseason.innerText(), /0 of 3/)
+  assert.equal(JSON.parse(await saved(desktop)).athleteLog.goals.vale.focus, 'defense')
   await preseason.getByLabel('Development plan').selectOption('multi-sport')
   await preseason.getByRole('button', { name: 'Switch to First step' }).click()
   assert.match(await preseason.innerText(), /Current branch · First step/)
