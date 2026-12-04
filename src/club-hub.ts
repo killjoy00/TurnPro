@@ -6,13 +6,13 @@ import { SPORTS, type Sport } from './league.ts'
 import type { Profile } from './prospects.ts'
 
 export const CLUB_SECTIONS = {
-  overview: 'Overview', squad: 'Squad', athlete: 'Athlete', training: 'Training', recruitment: 'Recruitment', schedule: 'Schedule',
+  overview: 'Overview', squad: 'Squad', athlete: 'Athlete', training: 'Training', recruitment: 'Recruitment', schedule: 'Schedule', preseason: 'Preseason',
 } as const
 export type ClubSection = keyof typeof CLUB_SECTIONS
 
 export function clubNavigation(selected: ClubSection) {
   return `<nav class="career-nav" aria-label="Club sections" data-controller-row>
-    ${Object.entries(CLUB_SECTIONS).map(([id, name]) => `<button type="button" data-club-section="${id}" aria-controls="club-view-${id}"
+    ${Object.entries(CLUB_SECTIONS).filter(([id]) => id !== 'preseason').map(([id, name]) => `<button type="button" data-club-section="${id}" aria-controls="club-view-${id}"
       ${id === selected ? 'aria-current="page"' : ''}>${name}</button>`).join('')}
   </nav>`
 }

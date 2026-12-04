@@ -1,3 +1,4 @@
+import { actionArtAt, sportActionArt } from '../src/sport-action-art.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { replaySubjects } from '../src/match-camera.ts'
@@ -39,4 +40,26 @@ test('focus replay follows the resolved defender and the rebound beyond the shot
   ], receiver, [{ id: '0-4', position: receiver }, { id: '1-4', position: { x: 8, y: 4 } }])
   assert.ok(values.includes(blocker))
   assert.ok(values.includes(rebound))
+})
+
+
+test('sport-specific action art has different body movement and retains the same foot anchor', () => {
+  const actions = [sportActionArt('basketball', 'shoot', false), sportActionArt('soccer', 'catch', false),
+    sportActionArt('hockey', 'catch', true), sportActionArt('football', 'catch', false)]
+  const contact = 131 / 144
+  assert.equal(new Set(actions).size, 4)
+  for (const action of actions) {
+    for (let frame = 0; frame <= 10; frame++) {
+      const foot = actionArtAt(action, frame, contact)
+      assert.ok(Math.abs(foot.x) < 1e-9 && Math.abs(foot.y - contact) < 1e-9 && Math.abs(foot.width - 1) < 1e-9)
+      let last = -1
+      for (let slice = 0; slice <= 24; slice++) {
+        const point = actionArtAt(action, frame, slice / 24)
+        assert.ok(point.y > last && point.width > 0)
+        last = point.y
+      }
+    }
+  }
+  assert.ok(actionArtAt('jump-release', 5, .35).y < .35)
+  assert.ok(actionArtAt('pad-save', 5, .74).width > 1.2)
 })

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
+import * as hockey from '../src/hockey.ts'
+import * as football from '../src/football.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
-import { chooseMasteryBranch, clubAthlete, createClub, equipSignature, learnSignature, ratings, readClub, train } from '../src/club.ts'
+import { chooseMasteryBranch, clubAthlete, createClub, equip, equipSignature, learnSignature, nextFixture, nextSeason, ratings, readClub, respecializeBranch, settleFixture, train } from '../src/club.ts'
 import { compareBuilds, createBuildTrial } from '../src/build-comparison.ts'
 import { planTurn as basketballAI } from '../src/opponent.ts'
 import { planTurn as soccerAI } from '../src/soccer-opponent.ts'
@@ -111,4 +113,96 @@ test('a Tactician can rotate to a zone before the cross arrives, leaving other s
   assert.ok(wrong.events.some(event => event.cue?.firstTime))
   tactician.signatureVariant = 'both'
   assert.ok(soccer.legalCommands(match, tactician.id).some(order => order.kind === 'rotate-box' && order.target === 2))
+})
+
+test('Edge work routes reach the post or boards and still face the existing counters', () => {
+  const match = hockey.createBackPostPractice()
+  const wing = hockey.athleteById(match, '0-2')
+  Object.assign(wing, { signature: 'edge-work', signatureVariant: 'primary', position: { x: 76, y: 38 } })
+  const burst = { athlete: wing.id, kind: 'edge-burst' }
+  const base = { ...burst, kind: 'back-post-run' }
+  const feed = { athlete: match.holder, kind: 'pass', target: wing.id }
+  const cover = { athlete: '1-4', kind: 'cover-back-post' }
+  const can = (state, order) => hockey.legalCommands(state, order.athlete).some(candidate => candidate.kind === order.kind)
+  assert.ok(can(match, burst))
+  assert.ok(!can(match, base))
+  assert.ok(can(match, cover))
+  assert.ok(hockey.previewDirectTarget(match, feed, [burst]).x > hockey.previewSkating(match, base).x)
+  const tries = Array.from({ length: 64 }, (_, randomState) => ({ ...match, randomState }))
+  const open = tries.map(state => hockey.resolveTurn(state, [[feed, burst], []])).find(turn =>
+    turn.events.some(event => /reaches the back post and takes a one-timer/.test(event.text)))
+  assert.ok(open?.events.some(event => event.ability?.signature === 'edge-work'))
+  const covered = tries.map(state => hockey.resolveTurn(state, [[feed, burst], [cover]])).find(turn =>
+    turn.events.some(event => /takes away the back-post one-timer/.test(event.text)))
+  assert.ok(covered)
+  assert.ok(covered.events.every(event => event.cue?.action !== 'shot'))
+
+  const breakout = hockey.createBreakoutPractice()
+  const outlet = hockey.athleteById(breakout, '0-1')
+  outlet.position.x -= 5
+  Object.assign(outlet, { signature: 'edge-work', signatureVariant: 'alternate' })
+  const flash = { athlete: outlet.id, kind: 'wall-flash' }
+  const bank = { athlete: breakout.holder, kind: 'wall-outlet', target: outlet.id }
+  assert.ok(can(breakout, flash))
+  assert.ok(!can(match, { ...burst, kind: 'wall-flash' }))
+  assert.ok(hockey.previewOutletTarget(breakout, bank, [flash]).x >
+    hockey.previewOutletTarget(breakout, bank, [{ ...flash, kind: 'show-outlet' }]).x)
+  assert.ok(hockey.resolveTurn(breakout, [[bank, flash], []]).events.some(event =>
+    event.ability?.signature === 'edge-work' && event.ability.athlete === outlet.id))
+})
+
+test('Front control rewards a correct gap call and exposes the wrong gap or a play fake', () => {
+  const match = football.createMatch(19, 1)
+  const defender = match.athletes.find(player => player.id === '0-d-0')
+  Object.assign(defender, { signature: 'front-control', signatureVariant: 'primary' })
+  const middle = { athlete: defender.id, kind: 'plug-middle' }
+  const edge = { athlete: defender.id, kind: 'set-edge' }
+  const inside = { athlete: match.holder, kind: 'inside' }
+  const sweep = { ...inside, kind: 'sweep-left' }
+  const fake = { ...inside, kind: 'play-action', target: '1-o-7' }
+  const can = order => football.legalCommands(match, order.athlete).some(candidate => candidate.kind === order.kind)
+  assert.ok(can(middle))
+  assert.ok(!can(edge))
+  defender.signatureVariant = 'both'
+  assert.ok(can(edge))
+  assert.ok(football.playEstimate(match, inside, [inside], [middle]).yards < football.playEstimate(match, inside, [inside], [edge]).yards)
+  assert.ok(football.playEstimate(match, sweep, [sweep], [edge]).yards < football.playEstimate(match, sweep, [sweep], [middle]).yards)
+  assert.ok(football.playEstimate(match, fake, [fake], [middle]).chance > football.playEstimate(match, fake, [fake]).chance)
+  assert.ok(football.resolveTurn(match, [[middle], [inside]]).events.some(event => event.ability?.signature === 'front-control'))
+  assert.ok(football.resolveTurn(match, [[edge], [inside]]).events.every(event => event.ability?.signature !== 'front-control'))
+  defender.stamina = 10
+  assert.ok(!can(edge) && !can(middle))
+})
+
+test('offseason branch changes preserve mastery, lessons and an active fixture snapshot', () => {
+  let club = createClub('hockey')
+  const vale = clubAthlete(club, 'vale')
+  Object.assign(vale, { specialty: 'Speedster' })
+  vale.athletics.speed = 1
+  vale.mastery.Speedster = 10
+  vale.xp.hockey = 3
+  club = chooseMasteryBranch(club, 'vale', 'lane-runner')
+  club = equip(learnSignature(club, 'vale', 'hockey', 'edge-work'), 'vale', 'hockey', 'lane-runner')
+  assert.throws(() => respecializeBranch(club, 'vale', 'first-step'), /opening fixture/)
+  while (nextFixture(club)) {
+    const active = beginClubFixture(club)
+    club = settleFixture(active, [2, 0], openClubFixture(active).match.athletes)
+  }
+  club = nextSeason(club, 'hockey')
+  const change = readClub(JSON.stringify(respecializeBranch(club, 'vale', 'first-step')))
+  const updated = clubAthlete(change, 'vale')
+  assert.equal(updated.mastery.Speedster, clubAthlete(club, 'vale').mastery.Speedster)
+  assert.equal(updated.equipped.hockey, null)
+  assert.deepEqual(updated.learned.hockey, ['edge-work'])
+  assert.equal(ratings(updated, 'hockey').signatureVariant, 'both')
+  const trial = createBuildTrial(change, 'vale', 'hockey', 1, { passive: null, signature: 'edge-work' }, 3)
+  assert.ok(hockey.legalCommands(trial.match, trial.athleteId).some(order => order.kind === 'wall-flash'))
+  let started = beginClubFixture(change)
+  assert.throws(() => respecializeBranch(started, 'vale', 'lane-runner'), /opening fixture/)
+  const session = openClubFixture(readClub(JSON.stringify(started)))
+  assert.ok(session.match.athletes.some(player => player.name === 'Vale' && player.signatureVariant === 'both'))
+  const opponent = session.opponent(session.match, 1)
+  const turn = hockey.resolveTurn(session.match, [[], opponent])
+  started = saveClubTurn(started, [], turn.match, undefined, opponent, turn.events)
+  assert.deepEqual(openClubFixture(readClub(JSON.stringify(started))).match, turn.match)
 })

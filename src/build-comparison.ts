@@ -106,6 +106,7 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
   const examples = ['With possession', 'Supporting the ball or puck', 'Defending']
   if (sport === 'basketball') examples.push('Posting up', 'Defending a roll')
   if (sport === 'soccer') examples.push('Defending a cross')
+  if (sport === 'hockey') examples.push('Breaking out along the boards')
   return examples.map((label, situation) => {
     if (sport === 'basketball') {
       const match = situation === 4 ? basketball.createScreenDefensePractice('tag-roll')
@@ -150,7 +151,8 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
       const example = shot && { label: 'Shot from this position', value: `${shot.goal}%` }
       return orders(label, legal, order => soccer.commandLabel(match, order), soccer.ACTIONS, { sport, match, athleteId: id }, example)
     }
-    const match = situation === 2 ? hockey.createMatch(19, 1) : hockey.createRushPractice()
+    const match = situation === 2 ? hockey.createMatch(19, 1)
+      : situation === 3 ? hockey.createBreakoutPractice() : hockey.createRushPractice()
     const player = hockey.athleteById(match, id)
     for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) {
       placeBuild(teammate, lineup[teammate.slot === 5 ? 10 : teammate.slot + line * 5])
@@ -165,6 +167,8 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
     } else if (situation === 1) {
       match.holder = id === '0-0' ? '0-1' : '0-0'
       if (player.slot !== 5) player.position = { x: 82, y: 33 }
+    } else if (situation === 3 && player.slot < 3) {
+      player.position = { x: 39, y: 12 }
     }
     const legal = hockey.legalCommands(match, id)
     const shot = legal.some(order => order.kind === 'shoot') ? hockey.shotEstimate(match, player) : undefined

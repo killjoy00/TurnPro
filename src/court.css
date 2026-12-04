@@ -1096,9 +1096,9 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   display: block; color: #d0ddeb; font-size: .61rem; line-height: 1.18;
 }
 
-.club-athlete-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.club-athlete-header h3 { margin-bottom: 4px; }
-.club-athlete-portrait { width: 60px; height: 60px; border: 1px solid #6989a3; border-radius: 7px; }
+:is(.club-athlete-header, .preseason-heading) { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+:is(.club-athlete-header, .preseason-heading) h3 { margin-bottom: 4px; }
+:is(.club-athlete-portrait, .preseason-player-portrait) { width: 60px; height: 60px; border: 1px solid #6989a3; border-radius: 7px; }
 .athlete-picker:not([hidden]) { display: grid; gap: 4px; padding: 4px 2px 8px; color: #dae9f1; font-size: .76rem; }
 .athlete-picker select { width: 100%; min-height: 34px; }
 #camera-focus { min-height: 25px; padding: 2px 7px; font-size: .72rem; }
@@ -1395,14 +1395,14 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 .roster-entry canvas { width: 40px; height: 40px; border-radius: 3px; grid-row: span 3; }
 .club-hub .roster-entry small, .club-hub .roster-entry span { color: var(--hub-muted); }
-.club-hub .club-athlete-header {
+.club-hub :is(.club-athlete-header, .preseason-heading) {
   display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(152px, 21%); gap: clamp(10px, 2vw, 20px);
   padding: clamp(10px, 2vw, 20px); margin-bottom: 18px;
   border: 1px solid #5b8194; border-radius: 6px;
   background: radial-gradient(ellipse at 24% 115%, #347077, transparent 66%), linear-gradient(112deg, #294f67, #1c2b47 62%, #17253a);
 }
-.club-hub .club-athlete-portrait { width: clamp(78px, 12vw, 125px); height: auto; aspect-ratio: 1; }
-.club-hub .club-athlete-header h3 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1; margin-bottom: 3px; letter-spacing: -.04em; }
+.club-hub :is(.club-athlete-portrait, .preseason-player-portrait) { width: clamp(78px, 12vw, 125px); height: auto; aspect-ratio: 1; }
+.club-hub :is(.club-athlete-header, .preseason-heading) h3 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1; margin-bottom: 3px; letter-spacing: -.04em; }
 .character-heading > p { margin-block: 4px; }
 .club-hub .athlete-job { display: inline-flex; align-items: center; gap: 5px; color: #b8f2df; font-weight: 800; }
 .athlete-job canvas { width: 25px; height: 25px; border-radius: 5px; background: #142e49; }
@@ -1453,10 +1453,82 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   .club-hub .career-banner { grid-template-columns: auto minmax(0, 1fr); }
   .career-banner .club-actions { grid-column: 1 / -1; }
   .career-banner .club-actions button { width: 100%; }
-  .club-hub .club-athlete-header { grid-template-columns: auto minmax(0, 1fr); }
-  .club-athlete-header .athlete-picker-label { grid-column: 1 / -1; }
+  .club-hub :is(.club-athlete-header, .preseason-heading) { grid-template-columns: auto minmax(0, 1fr); }
+  :is(.club-athlete-header, .preseason-heading) .athlete-picker-label { grid-column: 1 / -1; }
   .training-page > header { grid-template-columns: minmax(0, 1fr); }
   .career-nav button, .career-sports button, .club-hub .athlete-picker-label select { min-height: 42px; }
   .continue-athlete { grid-template-columns: auto minmax(0, 1fr); }
   .continue-athlete button { grid-column: 2; justify-self: start; }
+}
+
+.mastery-next { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--hub-muted); font-size: .83rem; margin: 0 0 10px; }
+.mastery-next b { color: #b9f4ea; }
+.job-path li {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr); align-content: start; gap: 7px;
+  position: relative; min-height: 80px;
+}
+.job-path li[aria-current="step"] { border-color: #dab679; background: linear-gradient(135deg, #30354c, #18263b); }
+.job-path li > div { display: grid; gap: 4px; }
+.job-path .mastery-node {
+  display: grid; place-items: center; width: 27px; height: 27px;
+  border: 1px solid #697b95; border-radius: 50%; color: #dfebf5; font-weight: 760; background: #17263a;
+}
+.job-path li[data-reached="true"] .mastery-node { background: #28565b; color: #d0fff3; border-color: #8bcec6; }
+.job-path li[aria-current="step"] .mastery-node { color: #ffefd0; border-color: #dab679; }
+
+.loadout-slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 9px; }
+.loadout-card { min-width: 0; padding: 10px; border: 1px solid #506b88; border-radius: 6px; background: #17283e; }
+.loadout-card[data-slot-kind="signature"] { border-color: #796e9f; background: linear-gradient(135deg, #242541, #17283e 82%); }
+.loadout-card[data-equipped="true"] { box-shadow: inset 3px 0 #8fcac2; }
+.loadout-card header { display: flex; align-items: center; gap: 9px; }
+.loadout-card header canvas { width: 35px; height: 35px; border: 1px solid #566d88; border-radius: 5px; background: #223950; }
+.loadout-card h5 { font-size: .95rem; margin: 3px 0; }
+.loadout-card p { margin: 7px 0; color: #cadce8; font-size: .78rem; line-height: 1.42; }
+.loadout-card .loadout-cost { color: #ffe1a5; margin-inline-start: .2em; }
+.loadout-card .loadout-controls { margin-top: 5px; }
+
+.preseason-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); gap: 8px; }
+.preseason-grid article, .preseason-planning > div { padding: 11px; border: 1px solid #476580; border-radius: 5px; background: #13263b; min-width: 0; }
+.preseason-grid :is(h4, h5) { margin: 0 0 6px; color: #bbebed; }
+.preseason-grid canvas { width: 50px; height: 50px; border-radius: 4px; float: left; margin-right: 9px; }
+.preseason-grid p, .preseason-planning p { margin: 5px 0; color: var(--hub-muted); }
+.preseason-planning { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 9px; margin: 12px 0; }
+.preseason-prospects { margin: 15px 0 8px; }
+
+.matchup-board {
+  position: absolute; z-index: 3; top: 22%; padding: 9px;
+  color: #e2eff5; background: #112437eb; border: 1px solid #536a8a;
+  border-radius: 5px; box-shadow: 0 4px 14px #08141b80; pointer-events: none;
+}
+#matchup-selected { left: 11px; }
+#matchup-support { right: 11px; }
+.matchup-board h3 { color: #b8eae4; margin: 0 0 7px; font-size: .72rem; font-weight: 760; }
+.matchup-board div { display: grid; gap: 2px; }
+.matchup-board b { font-size: .84rem; }
+.matchup-board span, .matchup-board small { font-size: .67rem; color: #c6d8e4; }
+.matchup-board span { display: block; margin-top: 7px; }
+#matchup-selected span { margin-bottom: 4px; }
+.broadcast-playing .matchup-board, .plan-jumps { display: none; }
+@media (max-width: 560px) {
+  .tactical-broadcast .plan-jumps:not([hidden]):not([inert]) { display: flex; gap: 5px; grid-column: 1 / -1; }
+  .plan-jumps button { width: 50%; min-height: 42px; }
+  .loadout-controls .lineup-choice { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .loadout-controls .lineup-choice select { width: 100%; max-width: 100%; }
+}
+@media (max-width: 530px) {
+  .tactical-broadcast #match-screen { padding-bottom: 123px; }
+  .job-path li { grid-template-columns: 1fr; }
+}
+
+.crease-spray {
+  position: absolute; z-index: 512; pointer-events: none; width: 46px; height: 23px;
+  translate: -35% -50%; transform-origin: 34% 50%;
+  background: radial-gradient(ellipse at 32% 55%, #f1fcffbd 3%, #e1f7ff59 29%, transparent 68%);
+}
+.crease-spray::after {
+  content: ''; position: absolute; inset: 4px 8px; opacity: .85;
+  background: radial-gradient(circle at 12% 64%, white 0 1px, transparent 1.75px),
+    radial-gradient(circle at 51% 30%, white 0 1px, transparent 1.7px),
+    radial-gradient(circle at 66% 59%, #dff4ff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 87% 43%, #dff4ff 0 1px, transparent 1.65px);
 }

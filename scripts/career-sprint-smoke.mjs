@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { chooseMasteryBranch, clubAthlete, createClub, equip, nextFixture, nextSeason, settleFixture } from '../src/club.ts'
+
+const game = new URL('../dist/turn-pro.html', import.meta.url).href
+const visuals = process.env.TURN_PRO_VISUAL_DIR
+if (visuals) await mkdir(visuals, { recursive: true })
+const capture = (page, name) => visuals && page.screenshot({ path: join(visuals, `sprint-${name}.png`) })
+const saved = page => page.evaluate(() => localStorage.getItem('turn-pro-club-v1'))
+const section = (page, name) => page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name, exact: true }).click()
+
+function returningClub() {
+  let club = createClub('all')
+  while (nextFixture(club)) {
+    const active = beginClubFixture(club)
+    club = settleFixture(active, [2, 0], openClubFixture(active).match.athletes)
+  }
+  club = nextSeason(club, 'all')
+  const vale = clubAthlete(club, 'vale')
+  vale.specialty = 'Speedster'
+  vale.athletics.speed = 1
+  vale.mastery.Speedster = 10
+  const blake = clubAthlete(club, 'blake')
+  blake.specialty = 'Enforcer'
+  blake.athletics.strength = 1
+  blake.mastery.Enforcer = 10
+  return chooseMasteryBranch(equip(chooseMasteryBranch(club, 'vale', 'lane-runner'), 'vale', 'hockey', 'lane-runner'),
+    'blake', 'close-down')
+}
+
+const browser = await chromium.launch()
+const errors = []
+try {
+  const desktop = await browser.newPage({ viewport: { width: 1600, height: 900 }, reducedMotion: 'reduce' })
+  desktop.on('pageerror', error => errors.push(error.message))
+  await desktop.goto(game)
+  await desktop.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), returningClub())
+  await desktop.reload()
+  await desktop.getByRole('button', { name: 'Club season', exact: true }).click()
+  await desktop.getByRole('button', { name: 'Plan preseason' }).click()
+  const preseason = desktop.getByRole('region', { name: 'Preseason', exact: true })
+  await preseason.getByLabel('Athlete').selectOption('vale')
+  await preseason.getByLabel('Development plan').selectOption('multi-sport')
+  await preseason.getByRole('button', { name: 'Switch to First step' }).click()
+  assert.match(await preseason.innerText(), /Current branch · First step/)
+  assert.equal(await preseason.getByLabel('Development plan').inputValue(), 'multi-sport')
+  assert.equal(await preseason.locator('.preseason-grid article').count(), 8)
+  const record = JSON.parse(await saved(desktop))
+  assert.equal(record.athleteLog.goals.vale.focus, 'multi-sport')
+  assert.equal(record.roster.find(player => player.id === 'vale').equipped.hockey, null)
+  await capture(desktop, 'preseason')
+
+  const athlete = desktop.getByRole('region', { name: 'Athlete', exact: true })
+  await section(desktop, 'Athlete')
+  await athlete.getByRole('button', { name: 'Ice hockey', exact: true }).click()
+  assert.match(await athlete.locator('.mastery-next').innerText(), /10 \/ 15 mastery/)
+  assert.match(await athlete.locator('.job-path').innerText(), /Advanced\s+Flash to the wall\s+10 mastery/)
+  await capture(desktop, 'mastery')
+  await athlete.getByRole('button', { name: 'Compare Edge work' }).click()
+  assert.equal(await desktop.getByLabel('Match situation').inputValue(), '3')
+  assert.match(await athlete.locator('.build-situation').last().innerText(), /Flash to the wall · 11 STA/)
+  await capture(desktop, 'comparison')
+  const before = await saved(desktop)
+  await athlete.getByRole('button', { name: 'Play equipped', exact: true }).click()
+  assert.equal(await desktop.locator('#actions [data-kind="wall-flash"]').count(), 0)
+  await desktop.locator('#commit').click()
+  await desktop.getByRole('button', { name: 'Back to builds' }).click()
+  await athlete.getByRole('button', { name: 'Play trial', exact: true }).click()
+  await desktop.locator('#actions [data-kind="wall-flash"]').click()
+  assert.match(await desktop.locator('#orders').innerText(), /Flash to the wall/)
+  await desktop.locator('#commit').click()
+  assert.match(await desktop.locator('.timeline').first().innerText(), /flashes to the boards/)
+  await desktop.getByRole('button', { name: 'Back to builds' }).click()
+  assert.equal(await saved(desktop), before)
+
+  await athlete.locator('[data-athlete-picker]').selectOption('blake')
+  await athlete.getByRole('button', { name: 'American football', exact: true }).click()
+  await athlete.getByRole('button', { name: 'Compare Front control' }).click()
+  assert.match(await athlete.locator('.build-situation').last().innerText(), /Set the near edge · 11 STA/)
+  await athlete.getByRole('button', { name: 'Play trial', exact: true }).click()
+  await desktop.locator('#actions [data-kind="set-edge"]').click()
+  await capture(desktop, 'front-control')
+  await desktop.locator('#commit').click()
+  assert.match(await desktop.locator('.timeline').first().innerText(), /commits to the near edge/)
+  await desktop.getByRole('button', { name: 'Back to builds' }).click()
+  assert.equal(await saved(desktop), before)
+  await desktop.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth), 390)
+  await desktop.setViewportSize({ width: 1600, height: 900 })
+  await desktop.getByRole('button', { name: 'Quick match', exact: true }).click()
+  await desktop.locator('#sport').selectOption('football')
+  await desktop.locator('#matchup-selected').waitFor()
+  assert.match(await desktop.locator('#matchup-selected').innerText(), /Reed/)
+  await desktop.locator('#matchup-support').waitFor()
+  assert.match(await desktop.locator('#matchup-support').innerText(), /STA/)
+  await capture(desktop, 'desktop-matchup')
+  await desktop.getByRole('button', { name: 'Focus view' }).click()
+  assert.equal(await desktop.locator('#matchup-selected').isVisible(), false)
+  assert.equal(await desktop.locator('#matchup-support').isVisible(), false)
+  await desktop.close()
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+  phone.on('pageerror', error => errors.push(error.message))
+  await phone.goto(game)
+  await phone.getByRole('button', { name: 'Skip for now' }).tap()
+  await phone.locator('#sport').selectOption('soccer')
+  await phone.locator('#actions [data-kind="carry"]').first().tap()
+  await phone.locator('#lineup').getByRole('button', { name: /Ito/ }).tap()
+  const draft = await phone.locator('#orders').innerText()
+  assert.match(draft, /carry/i)
+  await phone.getByRole('button', { name: 'Ball', exact: true }).tap()
+  assert.equal(await phone.locator('.court').getAttribute('data-camera'), 'focus')
+  assert.equal(await phone.locator('#markers [data-carrier="true"]').isVisible(), true)
+  await phone.getByRole('button', { name: 'Selected athlete', exact: true }).tap()
+  assert.match(await phone.locator('#markers [aria-pressed="true"]').getAttribute('aria-label'), /Ito/)
+  assert.equal(await phone.locator('#markers [aria-pressed="true"]').isVisible(), true)
+  assert.equal(await phone.locator('#orders').innerText(), draft)
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(phone, 'phone-camera')
+  await phone.locator('#commit').tap()
+  assert.equal(await phone.locator('.court').getAttribute('data-camera'), null)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
+console.log('Preseason goals and branch changes, both build trials, desktop matchup cards, and phone camera jumps passed.')
