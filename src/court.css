@@ -1096,8 +1096,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   display: block; color: #d0ddeb; font-size: .61rem; line-height: 1.18;
 }
 
-.club-athlete-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.club-athlete-header h3 { margin-bottom: 4px; }
+:is(.club-athlete-header, .preseason-heading) { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+:is(.club-athlete-header, .preseason-heading) h3 { margin-bottom: 4px; }
 :is(.club-athlete-portrait, .preseason-player-portrait) { width: 60px; height: 60px; border: 1px solid #6989a3; border-radius: 7px; }
 .athlete-picker:not([hidden]) { display: grid; gap: 4px; padding: 4px 2px 8px; color: #dae9f1; font-size: .76rem; }
 .athlete-picker select { width: 100%; min-height: 34px; }
@@ -1395,14 +1395,14 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 .roster-entry canvas { width: 40px; height: 40px; border-radius: 3px; grid-row: span 3; }
 .club-hub .roster-entry small, .club-hub .roster-entry span { color: var(--hub-muted); }
-.club-hub .club-athlete-header {
+.club-hub :is(.club-athlete-header, .preseason-heading) {
   display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(152px, 21%); gap: clamp(10px, 2vw, 20px);
   padding: clamp(10px, 2vw, 20px); margin-bottom: 18px;
   border: 1px solid #5b8194; border-radius: 6px;
   background: radial-gradient(ellipse at 24% 115%, #347077, transparent 66%), linear-gradient(112deg, #294f67, #1c2b47 62%, #17253a);
 }
 .club-hub :is(.club-athlete-portrait, .preseason-player-portrait) { width: clamp(78px, 12vw, 125px); height: auto; aspect-ratio: 1; }
-.club-hub .club-athlete-header h3 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1; margin-bottom: 3px; letter-spacing: -.04em; }
+.club-hub :is(.club-athlete-header, .preseason-heading) h3 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1; margin-bottom: 3px; letter-spacing: -.04em; }
 .character-heading > p { margin-block: 4px; }
 .club-hub .athlete-job { display: inline-flex; align-items: center; gap: 5px; color: #b8f2df; font-weight: 800; }
 .athlete-job canvas { width: 25px; height: 25px; border-radius: 5px; background: #142e49; }
@@ -1453,8 +1453,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   .club-hub .career-banner { grid-template-columns: auto minmax(0, 1fr); }
   .career-banner .club-actions { grid-column: 1 / -1; }
   .career-banner .club-actions button { width: 100%; }
-  .club-hub .club-athlete-header { grid-template-columns: auto minmax(0, 1fr); }
-  .club-athlete-header .athlete-picker-label { grid-column: 1 / -1; }
+  .club-hub :is(.club-athlete-header, .preseason-heading) { grid-template-columns: auto minmax(0, 1fr); }
+  :is(.club-athlete-header, .preseason-heading) .athlete-picker-label { grid-column: 1 / -1; }
   .training-page > header { grid-template-columns: minmax(0, 1fr); }
   .career-nav button, .career-sports button, .club-hub .athlete-picker-label select { min-height: 42px; }
   .continue-athlete { grid-template-columns: auto minmax(0, 1fr); }

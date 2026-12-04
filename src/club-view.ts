@@ -458,7 +458,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const goalOptions = availableDevelopmentGoals(club, club.season).map(focus =>
       `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus] + ' specialist'}</option>`).join('')
     const preseasonPanel = `<section class="club-panel preseason-panel" aria-labelledby="preseason-heading">
-      <header class="club-athlete-header"><canvas class="preseason-player-portrait" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
+      <header class="preseason-heading"><canvas class="preseason-player-portrait" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
         <div><h3 id="preseason-heading" tabindex="-1">Preseason roster planning</h3>
           <p>${info.name} · ${starterSports.length} starting assignments in this schedule</p></div>${athletePicker}</header>
       <div class="preseason-grid">${allowedSports.map(sport => {
