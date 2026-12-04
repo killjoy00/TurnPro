@@ -1,3 +1,4 @@
+import { masteryOrder } from './athlete-abilities.ts'
 import { COMMAND_LIMIT, otherTeam, type Team } from './match.ts'
 import { clamp } from './math.ts'
 import { ACTIONS, commandTarget, finished, legalCommands, playEstimate, PREVIOUS_RULES_VERSION, RULES_VERSION, TURN_LIMIT, type Command, type Match, type Play } from './football.ts'
@@ -92,6 +93,14 @@ function defensePlan(match: Match, team: Team, style: FootballStyle): Command[] 
         plan.push(otherEdge)
         continue
       }
+    }
+    const specialist = eligible.find(order => {
+      const player = match.athletes.find(athlete => athlete.id === order.athlete)!
+      return masteryOrder(player, order.kind)?.signature === 'coverage-handoff'
+    })
+    if (specialist) {
+      plan.push(specialist)
+      continue
     }
     if (match.rulesVersion >= RULES_VERSION && kind === 'cover-short' && !first && needed <= 6) {
       const flatDefender = eligible.find(order => order.athlete === `${team}-d-8`)

@@ -2,10 +2,30 @@ import { CALL_PLAY_REFUND, CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_REFUND, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
-import type { AthleteSnapshot, Technique } from './match.ts'
+import type { AthleteSnapshot, Technique, TurnEvent } from './match.ts'
 import { ADVANCED_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
 
 export const SIGNATURES = {
+  'burst-cut': { label: 'Burst cut', sports: ['basketball'], specialty: 'Speedster', slot: 'Active',
+    detail: 'Lane runner extends cuts into open space. First step improves a lead pass to a moving cutter. Defenders can occupy the landing spot.' },
+  'weak-side-rotation': { label: 'Weak-side rotation', sports: ['basketball'], specialty: 'Tactician', slot: 'Active',
+    detail: 'Cover the press extends help on a drive. Combination play lets the defender reach deeper into a denial lane. A kick-out or a different passing lane can beat the rotation.' },
+  'court-vision': { label: 'Court vision', sports: ['basketball'], specialty: 'Playmaker', slot: 'Active',
+    detail: 'Thread the pass improves a lead pass paired with a cut. Tempo control improves a short clear pass. Deny the lane or stay attached to the cutter.' },
+  'hold-up': { label: 'Hold-up play', sports: ['soccer'], specialty: 'Enforcer', slot: 'Active',
+    detail: 'Hold ground protects an ordered carry against a tackle. Close down extends an ordered press. Pass or switch before the challenge arrives.' },
+  'finishing-runs': { label: 'Finishing runs', sports: ['soccer'], specialty: 'Finisher', slot: 'Active',
+    detail: 'Clean look rewards a clean direct shot. Quick step extends a box run to a timed delivery. Keep the shooter covered or mark the runner.' },
+  'net-front': { label: 'Net-front battle', sports: ['hockey'], specialty: 'Enforcer', slot: 'Active',
+    detail: 'Hold ground gets the skater closer to a screening spot. Close down extends the forecheck. Move the puck before contact or contest the pass before the screen sets.' },
+  'slot-rotation': { label: 'Slot rotation', sports: ['hockey'], specialty: 'Tactician', slot: 'Active',
+    detail: 'Cover the press extends a rotation to the back post. Combination play extends a guard’s recovery into the slot. A pass back across the middle can punish the coverage choice.' },
+  'crease-reader': { label: 'Crease reader', sports: ['hockey'], specialty: 'Defender', slot: 'Active',
+    detail: 'Read the play extends a guard in the slot. Anchor extends back-post coverage. Attack in the lane the defender gives up.' },
+  'double-move': { label: 'Double move', sports: ['football'], specialty: 'Speedster', slot: 'Active',
+    detail: 'Lane runner gives a matched go route more depth. First step adds yards to a sweep on an open edge. Deep coverage and correct edge fits counter these choices.' },
+  'coverage-handoff': { label: 'Coverage handoff', sports: ['football'], specialty: 'Tactician', slot: 'Active',
+    detail: 'Cover the press strengthens correctly matched short coverage. Combination play adds support in the deep lane. Throw away from the coverage or attack underneath it.' },
   'change-of-pace': {
     label: 'Change of pace', sports: ['soccer'], specialty: 'Speedster', slot: 'Active',
     detail: 'Lane runner unlocks Burst behind for a through ball. First step unlocks Check to feet for a short outlet. At 15 mastery this signature grants both orders.',
@@ -115,12 +135,56 @@ export const SIGNATURES = {
 export type Signature = keyof typeof SIGNATURES
 export type SignatureVariant = 'primary' | 'alternate' | 'both'
 export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique; alternate: Technique; moves: readonly [string, string] }>> = {
+  'burst-cut': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst cut', 'Lead on the break'] },
+  'weak-side-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to the drive', 'Deny the weak-side feed'] },
+  'court-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Lead the cutter', 'Quick outlet'] },
+  'hold-up': { primary: 'hold-ground', alternate: 'close-down', moves: ['Shield the carry', 'Close the outlet'] },
+  'finishing-runs': { primary: 'clean-look', alternate: 'quick-step', moves: ['Set for the shot', 'Sprint into the box'] },
+  'net-front': { primary: 'hold-ground', alternate: 'close-down', moves: ['Establish the screen', 'Close the boards'] },
+  'slot-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Recover to the post', 'Rotate into the slot'] },
+  'crease-reader': { primary: 'read-play', alternate: 'anchor', moves: ['Read the slot', 'Anchor the back post'] },
+  'double-move': { primary: 'lane-runner', alternate: 'first-step', moves: ['Sell the go route', 'Accelerate on the sweep'] },
+  'coverage-handoff': { primary: 'cover-press', alternate: 'combination-play', moves: ['Hand off underneath', 'Hand off deep'] },
   'edge-work': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst to the back post', 'Flash to the wall'] },
   'front-control': { primary: 'hold-ground', alternate: 'close-down', moves: ['Plug the middle', 'Set the near edge'] },
   'change-of-pace': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst behind', 'Check to feet'] },
   'paint-control': { primary: 'hold-ground', alternate: 'close-down', moves: ['Seal the post', 'Wall at the rim'] },
   'box-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to either post', 'Rotate to the cutback spot'] },
 }
+const masteryOrders: Partial<Record<Signature, readonly [readonly string[], readonly string[]]>> = {
+  'burst-cut': [['cut'], ['lead']],
+  'weak-side-rotation': [['help'], ['deny']],
+  'court-vision': [['lead'], ['pass']],
+  'hold-up': [['carry'], ['press']],
+  'finishing-runs': [['shoot'], ['box-run']],
+  'net-front': [['screen'], ['forecheck']],
+  'slot-rotation': [['cover-back-post'], ['guard']],
+  'crease-reader': [['guard'], ['cover-back-post']],
+  'double-move': [['go'], ['sweep-left', 'sweep-right']],
+  'coverage-handoff': [['cover-short'], ['cover-deep']],
+}
+
+export function masteryOrder(athlete: AthleteSnapshot, kind: string | undefined) {
+  const signature = athlete.signature
+  const moves = signature && masteryOrders[signature]
+  if (!signature || !moves || !kind) return
+  const side = moves[0].includes(kind) && hasSignatureMove(athlete, signature, 'primary') ? 0
+    : moves[1].includes(kind) && hasSignatureMove(athlete, signature, 'alternate') ? 1 : undefined
+  if (side !== undefined) return { signature, label: ADVANCED_SIGNATURES[signature]!.moves[side] }
+}
+
+export function masteryLabel(athlete: AthleteSnapshot, kind: string, label: string) {
+  const mastery = masteryOrder(athlete, kind)
+  return mastery ? `${mastery.label} · ${label}` : label
+}
+
+export function logMasteryOrder(events: TurnEvent[], athlete: AthleteSnapshot, kind?: string) {
+  const mastery = masteryOrder(athlete, kind)
+  if (!mastery) return
+  events.push({ kind: 'movement', text: `${athlete.name} uses ${mastery.label}.`,
+    ability: { signature: mastery.signature, athlete: athlete.id } })
+}
+
 export const SIGNATURE_XP = 3
 export const LANE_REACTION_COST = 8
 

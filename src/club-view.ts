@@ -1,3 +1,4 @@
+import { parseStatGoal, roleStatGoal } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
 import { developmentGoalLabel, renderAthleteSeason } from './athlete-season-view.ts'
@@ -9,7 +10,7 @@ import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  athleteIdentity, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, setDevelopmentGoal, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -115,6 +116,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
     const player = clubAthlete(club, athlete)
     const info = profile(athlete)
+    const identity = athleteIdentity(player)
     if (buildDraft?.id !== athlete) buildDraft = compareOpen ? startBuildDraft(club, athlete, athleteSport) : undefined
     const games = seasonSchedule(club, club.season)
     const regular = games.filter(game => game.stage === 'regular')
@@ -162,7 +164,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       if (entry.kind === 'drill') return `${name} · ${DRILLS[entry.sport][entry.skill]} drill`
       const focus = entry.focus
       return `${name} · ${focus === 'film' ? 'Film study' : focus === 'recovery' ? 'Recovery' : isAthleticTrait(focus)
-        ? ATHLETIC_TRAITS[focus].name : SPORT[focus] + ' practice'}`
+        ? ATHLETIC_TRAITS[focus].name : SPORT[focus as Sport] + ' practice'}`
     })
     const allowedSports = seasonSports(club.mode)
     const roster = club.roster.map(entry => {
@@ -237,7 +239,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     function drillsFor(sport: Sport) {
       const lesson = TECHNICAL_SKILLS.map(skill => {
         const rank = player.technical[sport][skill]
-        const ceiling = technicalCeiling(info, sport, skill)
+        const ceiling = technicalCeiling(identity, sport, skill)
         const canDrill = canTrain && allowedSports.includes(sport) && canTrainTechnical(player, sport, skill)
           && canBookCamp(club, { kind: 'drill', athlete, sport, skill })
         return `<div class="technical-drill"><span>${DRILLS[sport][skill]} <small>${rank}/${ceiling}</small>${ceiling === PROSPECT_TECHNICAL_RANK ? '<small class="drill-aptitude">Rank 3 potential</small>' : ''}
@@ -271,8 +273,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${SITUATIONAL_DRILLS.map(skill => stat[skill]
           ? `<small>${DRILLS[sport][skill]} rank ${stat[skill]} · ${DRILL_DETAILS[skill][sport]}</small>` : '').join('')}
         ${roles}
-        ${info.potential === sport ? '<small>High potential · +4 skill at 12 XP · +5 at 15 XP</small>' : ''}
-        ${info.technicalPotential?.filter(([game]) => game === sport).map(([, skill]) =>
+        ${identity.potential === sport ? '<small>High potential · +4 skill at 12 XP · +5 at 15 XP</small>' : ''}
+        ${identity.technicalPotential.filter(([game]) => game === sport).map(([, skill]) =>
           `<small class="drill-aptitude">${DRILLS[sport][skill]} · Rank ${player.technical[sport][skill]} of ${PROSPECT_TECHNICAL_RANK}</small>`).join('') ?? ''}
         <div class="loadout-slots">${loadoutCard('passive', stat.technique ? TECHNIQUES[stat.technique].specialty ?? player.specialty : player.specialty,
           stat.technique ? TECHNIQUES[stat.technique].label : 'Choose a passive',
@@ -456,8 +458,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const slot = club.lineups[sport].indexOf(athlete)
       return slot >= 0 && (sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))
     })
-    const goalOptions = availableDevelopmentGoals(club, club.season).map(focus =>
-      `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${isContributionGoal(focus) ? developmentGoalLabel(focus, SPORT) : focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus] + ' specialist'}</option>`).join('')
+    const availableGoals = availableDevelopmentGoals(club, club.season, player.specialty)
+    if (record.goal && !availableGoals.includes(record.goal.focus)) availableGoals.push(record.goal.focus)
+    const goalOptions = availableGoals.map(focus =>
+      `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${isContributionGoal(focus) || parseStatGoal(focus) ? developmentGoalLabel(focus, SPORT) : focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus as Sport] + ' specialist'}</option>`).join('')
+    const performanceGoal = record.goal && parseStatGoal(record.goal.focus)
     const preseasonPanel = `<section class="club-panel preseason-panel" aria-labelledby="preseason-heading">
       <header class="preseason-heading"><canvas class="preseason-player-portrait" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
         <div><h3 id="preseason-heading" tabindex="-1">Preseason roster planning</h3>
@@ -465,17 +470,22 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <div class="preseason-grid">${allowedSports.map(sport => {
         const slot = club.lineups[sport].indexOf(athlete)
         const reserve = sport === 'hockey' && slot >= 5 && slot < 10
-        return `<article><h4>${SPORT[sport]}</h4><b>${slot < 0 ? 'Available from the bench' : ROLES[sport][slot]}</b>
+        const jobGoal = roleStatGoal(player.specialty, sport)
+        const goalMatch = performanceGoal && performanceGoal.sport === sport
+        const canPlanGoal = availableGoals.includes(jobGoal)
+        return `<article ${goalMatch ? 'class="preseason-goal-sport"' : ''}><h4>${SPORT[sport]}</h4><b>${slot < 0 ? 'Available from the bench' : ROLES[sport][slot]}</b>
           <p>${slot < 0 ? 'Out of the lineup' : reserve ? 'Reserve line' : 'Starter'} · Skill ${baseSkill(info, sport) + development(player, sport)}</p>
-          <small>${games.filter(game => game.sport === sport).length} scheduled fixtures</small></article>`
+          <small>${games.filter(game => game.sport === sport).length} scheduled fixtures</small>
+          ${goalMatch && record.goal ? `<p class="preseason-role-target">Goal · ${developmentGoalLabel(record.goal.focus, SPORT, true)}${slot < 0 ? ' · Plan playing time' : ''}</p>`
+            : canPlanGoal ? `<p class="preseason-role-target">${player.specialty} target · ${developmentGoalLabel(jobGoal, SPORT, true)}</p>` : ''}</article>`
       }).join('')}</div>
       <div class="preseason-planning">
         <div><h4>Season development goal</h4><label class="lineup-choice">Development plan
           <select id="preseason-goal" ${preseason ? '' : 'disabled'}><option value="">No development goal</option>${goalOptions}</select>
         </label><p>Choose an appearance goal or a performance goal. For a performance goal, count one qualifying play per fixture.</p>
         ${record.goal?.focus === 'multi-sport' && starterSports.length < 2 ? '<p class="muted">Add a second starting assignment in Squad to support this goal.</p>' : ''}
-        ${record.goal && record.goal.focus !== 'multi-sport' && !isContributionGoal(record.goal.focus) && !starterSports.includes(record.goal.focus)
-          ? `<p class="muted">Plan appearances in ${SPORT[record.goal.focus]} to support this goal.</p>` : ''}</div>
+        ${record.goal && record.goal.focus !== 'multi-sport' && !isContributionGoal(record.goal.focus) && !parseStatGoal(record.goal.focus) && !starterSports.includes(record.goal.focus as Sport)
+          ? `<p class="muted">Plan appearances in ${SPORT[record.goal.focus as Sport]} to support this goal.</p>` : ''}</div>
         ${club.season > 1 && branch ? `<div><h4>Offseason branch</h4><p>Keep mastery, learned signatures and training. Passives from the old branch are cleared.</p>
           <p>Current branch · <b>${TECHNIQUES[branch].label}</b></p>
           ${MASTERY_BRANCHES[player.specialty].filter(key => key !== branch).map(key => `<button type="button" data-respecialize="${key}" ${preseason ? '' : 'disabled'}>Switch to ${TECHNIQUES[key].label}</button>`).join('')}</div>` : ''}
@@ -550,10 +560,17 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             </li>`).join('')}</ul>
             ${masteryBranch}
             <h4>Athletic attributes</h4>
-            <ul class="athlete-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => `<li>
-              <b>${ATHLETIC_TRAITS[trait].name} ${player.athletics[trait] + Number(info.naturalTrait === trait) + Number(trait === boostedAttribute)}</b>
-              <small>${player.athletics[trait]}/${MAX_TRAIT} trained${info.naturalTrait === trait ? ' · +1 natural' : ''}${trait === boostedAttribute ? ` · +1 ${player.specialty}` : ''}</small>
-              <small>${ATHLETIC_TRAITS[trait].detail}</small></li>`).join('')}</ul>
+            <ul class="athlete-traits profile-traits" aria-label="Shared athletic attributes">${TRAITS.map(trait => {
+              const job = Number(trait === boostedAttribute)
+              const effective = identity.base[trait] + player.athletics[trait] + job
+              return `<li><header><b>${ATHLETIC_TRAITS[trait].name}</b><strong>${effective}</strong></header>
+                <div class="profile-track" aria-hidden="true"><i style="width:${identity.base[trait] * 20}%"></i>
+                  <i style="width:${player.athletics[trait] * 20}%"></i><i style="width:${job * 20}%"></i></div>
+                <small>${identity.base[trait]} base · ${player.athletics[trait]}/${MAX_TRAIT} trained${job ? ` · +1 ${player.specialty}` : ''}</small>
+                <small>${ATHLETIC_TRAITS[trait].detail}</small></li>`
+            }).join('')}<li><header><b>Awareness</b><strong>${awareness.natural + awareness.film + awareness.job}</strong></header>
+              <small>${identity.base.awareness} base · +${awareness.film} film study${awareness.job ? ' · +1 Tactician' : ''}</small>
+              <small>Reads play and helps break ties on close contests.</small></li></ul>
           </div>
           <div class="loadout-column"><h4>Sport loadout</h4>
             ${sportTabs}<ul class="sport-stats">${stats}</ul>

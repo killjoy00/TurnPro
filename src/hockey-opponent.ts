@@ -1,3 +1,4 @@
+import { masteryOrder } from './athlete-abilities.ts'
 import { distance } from './math.ts'
 import { COMMAND_LIMIT, type Team } from './match.ts'
 import {
@@ -117,6 +118,12 @@ export function planTurn(match: Match, team: Team, style: HockeyStyle = 'balance
   const baseline = planTurnV4(match, team, style)
   if (finished(match)) return baseline
   const carrier = athleteById(match, match.holder)
+  if (carrier.team !== team) {
+    const close = match.athletes.filter(player => player.team === team && masteryOrder(player, 'forecheck'))
+      .flatMap(player => legalCommands(match, player.id).filter(order => order.kind === 'forecheck'))
+      .find(order => distance(previewSkating(match, order)!, carrier.position) <= 4)
+    if (close) return [close, ...baseline.filter(order => order.athlete !== close.athlete)].slice(0, COMMAND_LIMIT)
+  }
   const winger = weakSideWinger(match)
   if (!winger) return baseline
   const run = legalCommands(match, winger.id).find(order => order.kind === 'back-post-run')

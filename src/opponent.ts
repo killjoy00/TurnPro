@@ -1,3 +1,4 @@
+import { masteryOrder } from './athlete-abilities.ts'
 import {
   athleteById, attackingBasket, fullCourt, COURT, LANDMARKS, finished, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
   defenderFrontsPost, POST_FINISH_RANGE, projectScreen, rollShotRange, RULES_VERSION, SCREEN_CONTEST_RANGE,
@@ -325,6 +326,20 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
   if (match.rulesVersion !== RULES_VERSION || finished(match) || match.phase !== 'half-court') return baseline
   const holder = athleteById(match, match.holder)
   const shot = shotEstimate(match, holder)
+  if (holder.team === team && baseline[0]?.kind !== 'shoot') {
+    const cuts = match.athletes.filter(player => player.team === team && masteryOrder(player, 'cut'))
+      .flatMap(player => legalCommands(match, player.id).flatMap(order => {
+        if (order.kind !== 'cut') return []
+        const position = projectAssignment(match, player, order)
+        const defense = match.athletes.filter(defender => defender.team !== team)
+        const chance = basketPass(holder, position, defense)
+        const pass = legalCommands(match, holder.id).find(command => command.kind === 'lead' && command.target === player.id)
+        const value = shotEstimate(match, { ...player, position }).chance
+        return pass && chance >= 0.72 && value >= shot.chance + 12 ? [{ pass, order, value }] : []
+      }))
+    const burst = choose(cuts, option => option.value)
+    if (burst) return [burst.pass, burst.order]
+  }
   const postOptions = match.athletes.filter(player => player.team === holder.team && player.signature === 'paint-control')
     .flatMap(post => legalCommands(match, post.id).flatMap(order => {
       if (order.kind !== 'seal-post') return []

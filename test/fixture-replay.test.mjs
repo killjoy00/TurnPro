@@ -65,8 +65,12 @@ for (const sport of SPORTS) {
     const upgraded = upgradeClubFixture(legacy)
     const legacyStart = structuredClone(start)
     legacyStart.opponentPolicy = 1
+    legacyStart.version = 1
+    delete legacyStart.identities
+    for (const player of legacyStart.match.club?.lineup ?? []) delete player.clubId
     delete legacyStart.match.awaySignature
     for (const player of legacyStart.match.athletes) {
+      delete player.clubId
       if (player.team === 1) delete player.signature
     }
     assert.deepEqual(upgraded.pending.start, legacyStart)

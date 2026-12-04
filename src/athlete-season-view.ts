@@ -1,13 +1,16 @@
+import { parseStatGoal, statName, statRows } from './match-stats.ts'
 import { CONTRIBUTIONS, contributionExperience, isContributionGoal, recordedContributions } from './career-contributions.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import { athleteSeason, availableDevelopmentGoals, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
-import { roleName, type Club, type Sport } from './club.ts'
+import { clubAthlete, roleName, type Club, type Sport } from './club.ts'
 import { seasonSchedule, type SeasonRecord } from './league.ts'
 
 export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, string>, short = false) {
+  const skill = parseStatGoal(focus)
+  if (skill) return `${sports[skill.sport]} · ${statName(skill.stat)}${short ? '' : ' in three fixtures'}`
   if (isContributionGoal(focus)) return short ? CONTRIBUTIONS[focus].label : CONTRIBUTIONS[focus].goal
   if (focus === 'multi-sport') return short ? 'Two sports' : 'Play in two different sports'
-  return short ? sports[focus] : `Play ${SPECIALIST_APPEARANCES} ${sports[focus].toLowerCase()} fixtures`
+  return short ? sports[focus as Sport] : `Play ${SPECIALIST_APPEARANCES} ${sports[focus as Sport].toLowerCase()} fixtures`
 }
 
 export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport, string>, editable: boolean, open: boolean) {
@@ -17,7 +20,7 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
   function renderGoal(season: ReturnType<typeof athleteSeason>, live: boolean) {
     const { goal, progress } = season
     const complete = progress && progress.count >= progress.target
-    const available = live && editable ? availableDevelopmentGoals(club, club.season) : []
+    const available = live && editable ? availableDevelopmentGoals(club, club.season, clubAthlete(club, id).specialty) : []
     if (!goal && (!live || !available.length)) return ''
     if (goal && !available.includes(goal.focus)) available.push(goal.focus)
     const canEdit = live && editable && !complete
@@ -32,12 +35,12 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
   }
 
   function renderRecord(record: SeasonRecord, season: ReturnType<typeof athleteSeason>, live: boolean) {
-    const { loggedFrom, games, camp, orders, xp, champion, contributions } = season
+    const { loggedFrom, games, camp, orders, xp, champion, contributions, sportStats } = season
     const totals = recordedContributions(contributions)
     const tracked = games.some(game => game.contributions !== undefined)
     const fixtures = seasonSchedule(record, season.season)
     const timeline = [
-      ...games.map(({ fixtureIndex, fixture, score, slot, orders: count, xp: earned, mastery, contributions: plays }) => ({
+      ...games.map(({ fixtureIndex, fixture, score, slot, orders: count, xp: earned, mastery, contributions: plays, stats }) => ({
         index: fixtureIndex, phase: 1,
         html: `<li class="season-game"><b>${sports[fixture.sport]} vs ${fixture.rival}</b>
           <span>${score[0] > score[1] ? 'Won' : score[0] < score[1] ? 'Lost' : 'Drew'} ${score.join('–')} · ${roleName(fixture.sport, slot)}</span>
@@ -45,7 +48,10 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
           ${plays ? `<ul class="season-plays" aria-label="On-field contributions">
             ${recordedContributions(plays).map(({ label, count }) => `<li>${label} <b>${count}</b></li>`).join('')}
             <li>${contributionExperience(plays) > 1 ? '+1 contribution XP' : 'Appearance XP'}</li>
-          </ul>` : ''}</li>`,
+          </ul>` : ''}
+          ${stats ? `<ul class="season-plays fixture-stats" aria-label="Fixture stats">${statRows(fixture.sport, stats)
+            .map(({ label, value }) => `<li>${label} <b>${value}</b></li>`).join('')}</ul>`
+            : '<small>Detailed stats unavailable for this fixture.</small>'}</li>`,
       })),
       ...camp.map(([fixture, , sport, kind, value]) => ({
         index: fixture, phase: 0,
@@ -60,6 +66,9 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
       ${totals.length ? `<ul class="season-plays season-play-totals" aria-label="Season contributions">
         ${totals.map(({ label, count }) => `<li><b>${count}</b> ${label.toLowerCase()}</li>`).join('')}</ul>` : ''}
       ${live || tracked ? '<p class="season-xp-note">Earn 1 sport XP and 1 mastery for playing. A credited scoring, creation, defensive, or support play adds 1 of each. Match focuses can add their own rewards.</p>' : ''}
+      ${sportStats.length ? `<div class="season-stat-cards">${sportStats.map(({ sport, totals, games }) =>
+        `<section><h4>${sports[sport]}</h4><p>${games} recorded ${games === 1 ? 'fixture' : 'fixtures'}</p>
+          <dl>${statRows(sport, totals).map(({ label, value }) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`).join('')}</div>` : ''}
       ${renderGoal(season, live)}
       ${loggedFrom ? `<p class="muted">Tracking started after ${loggedFrom} ${loggedFrom === 1 ? 'fixture' : 'fixtures'}.</p>`
         : loggedFrom === undefined && record.results.length ? '<p class="muted">Appearance details were unavailable for these fixtures.</p>' : ''}

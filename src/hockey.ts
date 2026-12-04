@@ -1,3 +1,5 @@
+import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -338,7 +340,7 @@ export function commandLabel(match: Match, order: Command): string {
   if (order.kind === 'walk-point') return `Walk the point ${order.target === 0 ? 'left' : 'right'} and shoot`
   if (order.kind === 'skate') return `Skate to ${LANES[order.target].toLowerCase()}`
   if (order.kind === 'change') return `Call line change to line ${2 - match.lines[athleteById(match, order.athlete).team]}`
-  return ACTIONS[order.kind].label
+  return masteryLabel(athleteById(match, order.athlete), order.kind, ACTIONS[order.kind].label)
 }
 
 export function reserveStamina(match: Match, team: Team): number {
@@ -435,12 +437,13 @@ function attackingMovement(order: Command | undefined): AttackingMovement | unde
 
 function orderedRange(player: Skater, order?: Command) {
   const base = movementRange(player, Boolean(order), attackingMovement(order), order?.kind === 'skate' && order.target !== 1)
-  return base + (order?.kind === 'edge-burst' ? 5 : order?.kind === 'wall-flash' ? 4 : 0)
+  return base + (order?.kind === 'edge-burst' ? 5 : order?.kind === 'wall-flash' ? 4 : masteryOrder(player, order?.kind) ? 5 : 0)
 }
 
 export function previewSkating(match: Match, order: Command): Point | undefined {
   if (order.kind !== 'carry' && order.kind !== 'skate' && !boardRun(order.kind)
-    && !postRun(order.kind) && order.kind !== 'cover-back-post') return
+    && !postRun(order.kind) && order.kind !== 'cover-back-post'
+    && order.kind !== 'screen' && order.kind !== 'guard' && order.kind !== 'forecheck') return
   const athlete = athleteById(match, order.athlete)
   return stepToward(athlete.position, commandTarget(match, order)!, orderedRange(athlete, order))
 }
@@ -477,7 +480,7 @@ export function previewShot(match: Match, command: Command, plan: readonly Comma
     if (order.kind !== 'screen') return false
     const player = athleteById(match, order.athlete)
     const target = commandTarget(match, order)!
-    return player.team === shooter.team && screensGoal(match, shooter, stepToward(player.position, target, movementRange(player, true)))
+    return player.team === shooter.team && screensGoal(match, shooter, stepToward(player.position, target, orderedRange(player, order)))
   })
   return { ...shotEstimate(match, shooter, screened, oneTimer), screened, receivingPass }
 }
@@ -586,7 +589,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     player.position = target && !passing && order?.kind !== 'shoot'
       ? stepToward(before.position, target, pace)
       : resting ? before.position : stepToward(before.position, assignment(match, before, original), pace * 0.4)
-    logAcceleration(events, before, attackingMovement(order), distance(before.position, player.position))
+    const traveled = distance(before.position, player.position)
+    logAcceleration(events, before, attackingMovement(order), traveled)
+    if (traveled) logMasteryOrder(events, player, order?.kind)
     if (order?.kind === 'edge-burst' || order?.kind === 'wall-flash') {
       const maneuver = order.kind === 'edge-burst' ? 'bursts toward the back post' : 'flashes to the boards'
       events.push({ kind: 'movement', text: `${player.name} ${maneuver} · Edge work.`,
@@ -633,8 +638,14 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           ...(oneTimer && screen ? { achievement: focusAchievement('screened-goal', shooter) } : {}),
           cue: { type: 'ball', action: 'shot', from: shooter.position, to: goal } })
         creditPlay(events, 'scoring', shooter)
+        creditStat(events, 'shots', shooter)
+        creditStat(events, 'goals', shooter)
+        if (creator) creditStat(events, 'assists', creator)
         if (creator) creditPlay(events, 'creation', creator)
-        if (screen) creditPlay(events, 'support', screen)
+        if (screen) {
+          creditPlay(events, 'support', screen)
+          creditStat(events, 'screens', screen)
+        }
         restartAt(keeper.team, `Centre-ice faceoff. ${teamNames(next)[keeper.team]} take the puck.`, 'faceoff')
         return
       }
@@ -643,7 +654,12 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         emit('save', `${keeper.name} holds ${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} (${detail}).`, undefined,
           { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
         creditPlay(events, 'defense', keeper)
-        if (screen) creditPlay(events, 'support', screen)
+        creditStat(events, 'saves', keeper)
+        creditStat(events, 'shots', shooter)
+        if (screen) {
+          creditPlay(events, 'support', screen)
+          creditStat(events, 'screens', screen)
+        }
         if (creator) creditPlay(events, 'creation', creator)
         return
       }
@@ -651,13 +667,18 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('save', `${keeper.name} stops the shot and leaves a rebound (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: impact })
       creditPlay(events, 'defense', keeper)
+      creditStat(events, 'saves', keeper)
     } else {
       impact = { x: goal.x, y: MID + 4 }
       emit('ball', `${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} goes wide (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: impact })
     }
+    creditStat(events, 'shots', shooter)
     if (creator) creditPlay(events, 'creation', creator)
-    if (screen) creditPlay(events, 'support', screen)
+    if (screen) {
+      creditPlay(events, 'support', screen)
+      creditStat(events, 'screens', screen)
+    }
     const rebound = { x: goal.x - 8 * direction(next, shooter.team), y: MID + (roll() - 50) * 0.29 }
     const first = next.athletes.filter(player => player.slot < 5).sort((a, b) =>
       distance(a.position, rebound) - distance(b.position, rebound))[0]
@@ -720,7 +741,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       next.holder = interceptor.id
       emit('turnover', `${interceptor.name} takes the puck from ${carrier.name}’s ${banked ? 'bank outlet' : 'pass'} (${Math.round(chance)}% completion).`,
         undefined, { type: 'ball', action: 'interception', from: carrier.position, to: interceptor.position, holder: interceptor.id })
-      if (byLane) creditPlay(events, 'defense', byLane)
+      if (byLane) {
+        creditPlay(events, 'defense', byLane)
+        creditStat(events, 'recoveries', byLane)
+      }
     }
   } else {
     const pressure = nearby(next, carrier, 4).find(player => orders.get(player.id)?.kind === 'forecheck')
@@ -734,6 +758,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('turnover', `${pressure.name} wins the puck on the ${coveredPress ? 'covered ' : ''}forecheck.`, undefined,
         { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
       creditPlay(events, 'defense', pressure)
+      creditStat(events, 'recoveries', pressure)
       contactReward = { id: pressure.id, stamina: secondEffortRefund(events, pressure) }
     } else {
       emit('ball', `${carrier.name} ${pressure ? `holds the puck under pressure from ${pressure.name}` : 'keeps the puck'}.`)

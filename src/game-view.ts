@@ -250,13 +250,30 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   function clearImpact() {
     window.clearTimeout(impactTimer)
     impactLayer.replaceChildren()
+    markers.querySelector('.mastery-flash')?.classList.remove('mastery-flash')
     delete arena.dataset.impact
     delete scoreboard.dataset.scored
   }
 
-  function showImpact(event: TurnEvent, score: [number, number], audioSignal: AbortSignal) {
-    const { kind } = event
-    if (kind !== 'score' && kind !== 'save' && kind !== 'turnover') return false
+  function showImpact(event: TurnEvent, score: [number, number], audioSignal: AbortSignal, actor?: AthleteSnapshot) {
+    const { kind, ability } = event
+    if (kind !== 'score' && kind !== 'save' && kind !== 'turnover') {
+      if (!ability) return false
+      clearImpact()
+      const badge = document.createElement('strong')
+      badge.className = 'signature-impact'
+      badge.textContent = SIGNATURES[ability.signature].label
+      if (actor) {
+        const name = document.createElement('small')
+        name.textContent = actor.name
+        badge.append(name)
+      }
+      impactLayer.append(badge)
+      if (!motion.matches) markers.querySelector(`[data-athlete="${ability.athlete}"]`)?.classList.add('mastery-flash')
+      arena.dataset.impact = 'signature'
+      impactTimer = window.setTimeout(clearImpact, 800)
+      return false
+    }
     clearImpact()
     const badge = document.createElement('strong')
     const isHome = kind === 'score' && event.team === 0
@@ -1314,9 +1331,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         const score: [number, number] = [...starting.score]
         let aligned = false
         await playResolution(markers, summary, resolution.events, match.athletes, match.holder, project, {
-          impact(event) {
+          impact(event, actor) {
             if (event.kind === 'score') score[event.team] += event.points
-            return showImpact(event, score, playing.signal)
+            return showImpact(event, score, playing.signal, actor)
           },
           sound: cue => playMatchSound(cue, sport.id, playing.signal),
           drawPose: broadcastView() ? (canvas, athlete, facing, pose, phase) =>
@@ -1357,7 +1374,19 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) {
       const outcome = resolution.events.find(event => event.kind === 'score')
         ?? resolution.events.find(event => event.kind === 'save' || event.kind === 'turnover')
-      if (outcome) showImpact(outcome, match.score, signal)
+        ?? resolution.events.find(event => event.ability)
+      if (outcome) {
+        const id = outcome.ability?.athlete
+        let actor = starting.athletes.find(player => player.id === id)
+        if (id) for (const event of resolution.events) {
+          if (event === outcome) break
+          const cue = event.cue
+          if (cue?.type === 'line-change' || cue?.type === 'substitution' || cue?.type === 'formation') {
+            actor = cue.athletes.find(player => player.id === id) ?? actor
+          }
+        }
+        showImpact(outcome, match.score, signal, actor)
+      }
       else playMatchSound('commit', sport.id, signal)
     }
     if (match.turn > endTurn() && !resolution.events.some(event => event.kind === 'score')) {

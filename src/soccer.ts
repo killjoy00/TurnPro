@@ -1,3 +1,5 @@
+import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -305,7 +307,7 @@ function boxTarget(match: Match, holder: Footballer, lane: number): Point {
 }
 
 function boxDestination(match: Match, holder: Footballer, runner: Footballer, lane: number) {
-  return stepToward(runner.position, boxTarget(match, holder, lane), moveRange(runner, true, 'route', true))
+  return stepToward(runner.position, boxTarget(match, holder, lane), moveRange(runner, true, 'route', true) + (masteryOrder(runner, 'box-run') ? 4 : 0))
 }
 
 const ROTATION_AREAS = ['near post', 'far post', 'cutback spot'] as const
@@ -439,9 +441,10 @@ export function legalCommands(match: Match, id: string): Command[] {
 }
 
 export function commandLabel(match: Match, command: Command): string {
-  const label = ACTIONS[command.kind].label
+  const player = athleteById(match, command.athlete)
+  const label = masteryLabel(player, command.kind, ACTIONS[command.kind].label)
   if (command.kind === 'run' || command.kind === 'cut-and-finish') return `${label} into the ${LANES[command.target]}`
-  if (command.kind === 'box-run') return BOX_RUNS[command.target]
+  if (command.kind === 'box-run') return masteryLabel(player, command.kind, BOX_RUNS[command.target])
   if (command.kind === 'burst-behind') return `${label} through the ${LANES[command.target]}`
   if (command.kind === 'rotate-box') return `Rotate to the ${ROTATION_AREAS[command.target]}`
   if (command.kind === 'mark-runner') return `Mark ${athleteById(match, command.target).name}`
@@ -550,7 +553,7 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
       return runDestination(match, player, command.target)
     case 'press':
       target = stepToward(holder.position, player.position, 1)
-      travel = speed
+      travel = speed + (masteryOrder(player, 'press') ? 4 : 0)
       break
     default:
       if (holder.id === player.id) return player.position
@@ -583,14 +586,15 @@ export function baseAssignment(match: Match, id: string) {
   }
 }
 
-export function shotEstimate(match: Match, player: Footballer) {
+export function shotEstimate(match: Match, player: Footballer, direct = false) {
   const goal = attackGoal(match, player.team)
   const range = distance(player.position, goal)
   const pressure = nearBall(match, player, 5).length
   const wide = Math.abs(player.position.y - MIDFIELD.y)
   const keeper = athleteById(match, `${otherTeam(player.team)}-0`)
   const cleanLook = player.technique === 'clean-look' && pressure === 0 ? 8 : 0
-  const onTarget = clamp(91 + cleanLook - 1.18 * range - 0.54 * wide + (player.finishing - 6) * 4
+  const mastery = direct && !pressure && masteryOrder(player, 'shoot') ? 8 : 0
+  const onTarget = clamp(91 + cleanLook + mastery - 1.18 * range - 0.54 * wide + (player.finishing - 6) * 4
     - pressure * 8 - fatiguePenalty(player, 65, 0.35), 10, 95)
   const save = clamp(31 + range * 0.65 + wide * 0.5 + (keeper.keeping - 6) * 4
     - Math.abs(keeper.position.y - MIDFIELD.y) * 2 + (keeper.technique === 'read-play' ? 5 : 0), 19, 86)
@@ -765,7 +769,10 @@ function resolvePass(
   undefined, { type: 'ball', action: 'interception', from: holder.position, to: defender.position, holder: defender.id,
     ...(match.rulesVersion === RULES_VERSION && command.kind === 'cross' ? { delivery: 'cross' as const } : {}) },
   markers.includes(defender) && orders.get(defender.id)?.kind === 'rotate-box' ? { signature: 'box-rotation', athlete: defender.id } : undefined)
-  if (defenders.length) creditPlay(rewards.events, 'defense', defender)
+  if (defenders.length) {
+    creditPlay(rewards.events, 'defense', defender)
+    creditStat(rewards.events, 'interceptions', defender)
+  }
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -792,7 +799,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const initial = athleteById(match, player.id)
     const command = commands.get(player.id)
     player.position = movement(match, initial, originalHolder, command, commands)
-    logAcceleration(events, initial, attackingMovement(command), distance(initial.position, player.position))
+    const traveled = distance(initial.position, player.position)
+    logAcceleration(events, initial, attackingMovement(command), traveled)
+    if (traveled && (command?.kind === 'press' || command?.kind === 'box-run')) logMasteryOrder(events, player, command.kind)
     if (command?.kind === 'overlap') emit('movement', `${player.name} overlaps outside ${holder.name}.`)
     if (command?.kind === 'track-overlap') emit('movement', `${player.name} tracks ${athleteById(match, command.target).name} down the flank.`)
     if (command?.kind === 'box-run') {
@@ -843,7 +852,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   }
 
   function takeShot(shooter: Footballer, firstTime = false, creator?: Footballer) {
-    const shot = shotEstimate(next, shooter)
+    const direct = !firstTime && !creator
+    const shot = shotEstimate(next, shooter, direct)
+    if (direct && !shot.pressure) logMasteryOrder(events, shooter, 'shoot')
     const defense = otherTeam(shooter.team)
     const keeper = athleteById(next, `${defense}-0`)
     const goal = attackGoal(next, shooter.team)
@@ -856,22 +867,37 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const wide = { x: goal.x, y: goal.y + (shooter.position.y < goal.y ? -5.5 : 5.5) }
       emit('ball', `${shooter.name} shoots wide (${detail}).`, undefined,
         { ...flight, to: wide })
-      if (creator) creditPlay(events, 'creation', creator)
+      creditStat(events, 'shots', shooter)
+      if (creator) {
+        creditPlay(events, 'creation', creator)
+        creditStat(events, 'chances', creator)
+      }
       emit('restart', `Goal kick for ${teamNames(next)[defense]}.`, undefined,
         { type: 'reset', moves: [{ athlete: keeper.id, from, to: keeper.position }], holder: keeper.id, reason: 'goal-kick' })
     } else if (roll() < shot.save) {
       next.holder = keeper.id
       emit('save', `${keeper.name} saves ${shooter.name}'s shot and holds it (${detail}).`, undefined,
         { ...flight, to: keeper.position, holder: keeper.id })
-      if (creator) creditPlay(events, 'creation', creator)
+      creditStat(events, 'shots', shooter)
+      if (creator) {
+        creditPlay(events, 'creation', creator)
+        creditStat(events, 'chances', creator)
+      }
       creditPlay(events, 'defense', keeper)
+      creditStat(events, 'saves', keeper)
     } else {
       next.score[shooter.team] += 1
       events.push({ kind: 'score', team: shooter.team, points: 1,
         text: `${shooter.name} scores for ${teamNames(next)[shooter.team]} (${detail}).`,
         cue: { ...flight, to: goal } })
       creditPlay(events, 'scoring', shooter)
-      if (creator) creditPlay(events, 'creation', creator)
+      creditStat(events, 'goals', shooter)
+      if (creator) creditStat(events, 'assists', creator)
+      creditStat(events, 'shots', shooter)
+      if (creator) {
+        creditPlay(events, 'creation', creator)
+        creditStat(events, 'chances', creator)
+      }
       restartAt(defense, `${teamNames(next)[defense]} restart at midfield.`, 'kickoff')
     }
   }
@@ -938,7 +964,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   } else {
     const challenger = nearBall(next, holder, 3.4).find(player => commands.get(player.id)?.kind === 'press')
     if (challenger) {
-      const contact = contactBonus(challenger) + closeDownBonus(challenger) - contactBonus(holder) - holdGroundBonus(holder)
+      const holding = ballCommand?.kind === 'carry' && masteryOrder(holder, 'carry')
+      if (holding) logMasteryOrder(events, holder, 'carry')
+      const contact = contactBonus(challenger) + closeDownBonus(challenger) - contactBonus(holder) - holdGroundBonus(holder) - (holding ? 4 : 0)
       const coveredPress = challenger.technique === 'cover-press' && next.athletes.some(partner =>
         partner.team === challenger.team && commands.get(partner.id)?.kind === 'hold'
         && distance(partner.position, holder.position) <= 14
@@ -951,6 +979,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           focusAchievement('press-recovery', challenger),
           { type: 'ball', action: 'strip', from: holder.position, to: challenger.position, holder: challenger.id })
         creditPlay(events, 'defense', challenger)
+        creditStat(events, 'tackles', challenger)
         contactReward = { id: challenger.id, stamina: secondEffortRefund(events, challenger) }
       } else {
         emit('ball', `${holder.name} shields the ball from ${challenger.name}${coveredPress ? ' and the covered press' : ''}.`)

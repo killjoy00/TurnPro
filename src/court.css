@@ -1524,6 +1524,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .preseason-grid :is(h4, h5) { margin: 0 0 6px; color: #bbebed; }
 .preseason-grid canvas { width: 50px; height: 50px; border-radius: 4px; float: left; margin-right: 9px; }
 .preseason-grid p, .preseason-planning p { margin: 5px 0; color: var(--hub-muted); }
+.preseason-grid .preseason-goal-sport { border-color: #73a79f; background: #152f3f; }
+.preseason-grid .preseason-role-target { color: #bce5d9; font-size: .79rem; }
 .preseason-planning { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 9px; margin: 12px 0; }
 .preseason-prospects { margin: 15px 0 8px; }
 
@@ -1580,3 +1582,42 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .match-contributions summary { color: #beece4; font-size: .86rem; font-weight: 700; cursor: pointer; }
 .match-contributions ul { padding-inline-start: 17px; margin: 7px 0 0; list-style: disc; }
 .match-contributions li { color: #d3e6ef; font-size: .8rem; line-height: 1.48; }
+
+.profile-traits li { background: #13273b; border-color: #42627b; border-radius: 5px; }
+.profile-traits header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.profile-traits strong { color: #a8e8d9; font-size: 1.22rem; font-variant-numeric: tabular-nums; }
+.profile-track { display: flex; gap: 2px; height: 6px; margin: 5px 0 8px; background: #233d54; border-radius: 3px; }
+.profile-track i { border-radius: 3px; background: #91cbe0; }
+.profile-track i:nth-child(2) { background: #9addb9; }
+.profile-track i:nth-child(3) { background: #e8bb85; }
+.season-stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); gap: 8px; margin-block: 10px; }
+.season-stat-cards section { padding: 9px; border: 1px solid #4b6d82; border-radius: 5px; background: #13273b; }
+.season-stat-cards h4 { margin: 0; color: #b7eee5; }
+.season-stat-cards p { font-size: .76rem; color: #b3cad8; margin-top: 3px; }
+.season-stat-cards dl { margin: 6px 0 0; }
+.season-stat-cards dl div { display: flex; justify-content: space-between; gap: 5px; border-top: 1px solid #304a61; padding-block: 4px; font-size: .79rem; }
+.season-stat-cards dd { margin: 0; font-weight: 720; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.build-rating-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-block: 7px; }
+.build-rating-cards div { background: #13273b; border: 1px solid #4b6c84; border-radius: 5px; padding: 6px 8px; }
+.build-rating-cards b, .build-rating-cards span { display: block; }
+.build-rating-cards b { font-size: .73rem; color: #aed2e6; }
+.build-rating-cards span { color: #b9f2df; font-weight: 750; font-variant-numeric: tabular-nums; }
+.build-rating-cards i { font-style: normal; color: #a0afc9; }
+.build-forecast { margin-block: 5px; color: #f3d7a8; }
+.match-impact .signature-impact {
+  align-self: start; justify-self: end; color: #ffe8bb; border-color: #ddb577; background: #232a42ee;
+  font: 800 .81rem/1.15 system-ui, sans-serif; text-align: end;
+}
+.signature-impact small { display: block; margin-top: 3px; color: #ebe1ce; font: 600 .72rem/1.1 system-ui, sans-serif; text-transform: none; }
+.tactical-broadcast .match-impact .signature-impact::before { background: #ffd68b; }
+
+.mastery-flash::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 45%; border: 2px solid #ffd68b; border-radius: 50%;
+  pointer-events: none; box-shadow: 0 0 12px #ffda9180; animation: mastery-flash 650ms ease-out both;
+}
+@keyframes mastery-flash {
+  from { transform: scale(.8); opacity: 1; }
+  to { transform: scale(1.55); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mastery-flash::after { animation: none; } }

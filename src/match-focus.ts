@@ -44,5 +44,5 @@ export function creditFocus(focus: MatchFocus, events: readonly TurnEvent[]): Ma
 }
 
 export function focusMatchesAthlete(focus: MatchFocus | undefined, name: string, id: string): boolean {
-  return focus?.athlete === name && (prospectSeason(id) ? focus.athleteId === id : focus.athleteId === undefined)
+  return focus?.athlete === name && (focus.athleteId !== undefined ? focus.athleteId === id : !prospectSeason(id))
 }

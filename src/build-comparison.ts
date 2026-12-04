@@ -1,19 +1,23 @@
+import { technicalCeiling } from './prospects.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import {
-  CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, clubAthlete, keeperSlot, profile,
+  athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, keeperSlot, profile,
   ratings, ROLES, signatureVariant, TECHNIQUES, type Club, type ClubAthlete, unlocked, unlockRequirement,
 } from './club.ts'
 import { seasonSports, type Sport } from './league.ts'
-import { BRANCH_MASTERY } from './progression.ts'
+import { BRANCH_MASTERY, type Specialty, type TechnicalSkill } from './progression.ts'
 import type { AthleteBuild, AthleteSnapshot, PlanCommand, Technique } from './match.ts'
 
 export interface Loadout {
   passive: Technique | null
   signature: Signature | null
+  specialty?: Specialty
+  branch?: Technique
+  drill?: TechnicalSkill
 }
 
 interface ExampleOrder {
@@ -45,6 +49,7 @@ export function previewPositions(athlete: ClubAthlete, sport: Sport): number[] {
 
 export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Sport, loadout: Loadout) {
   const { passive, signature } = loadout
+  const projected = Boolean(loadout.specialty || loadout.branch || loadout.drill)
   const passiveReady = unlocked(player, sport, passive)
   const signatureReady = signature === null || player.learned[sport].includes(signature)
   const ability = signature === null ? undefined : SIGNATURES[signature]
@@ -52,8 +57,8 @@ export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Spor
     && canBookCamp(club, { athlete: player.id, kind: 'lesson', sport, signature })
   const remaining = CAMP_SESSIONS - campSessions(club).length
   return {
-    ready: passiveReady && signatureReady,
-    canLearnAndEquip: passiveReady && canBook,
+    ready: !projected && passiveReady && signatureReady,
+    canLearnAndEquip: !projected && passiveReady && canBook,
     passive: passiveReady ? 'Ready to equip · no camp session' : passive && unlockRequirement(passive),
     signature: signatureReady ? 'Ready to equip · no camp session' : ability && {
       specialty: ability.specialty, specialtyMet: player.specialty === ability.specialty,
@@ -195,10 +200,21 @@ function footballExamples(club: Club, id: string, slot: number, build: AthleteBu
   })
 }
 
+function projectedAthlete(player: ClubAthlete, sport: Sport, candidate: Loadout): ClubAthlete {
+  const specialty = candidate.specialty ?? player.specialty
+  const branch = candidate.branch
+  const drill = candidate.drill
+  const ceiling = drill ? technicalCeiling(athleteIdentity(player), sport, drill) : 0
+  return { ...player, specialty, branches: branch ? { ...player.branches, [specialty]: branch } : player.branches,
+    technical: drill ? { ...player.technical,
+      [sport]: { ...player.technical[sport], [drill]: Math.min(ceiling, player.technical[sport][drill] + 1) } } : player.technical }
+}
+
 function buildScenarios(club: Club, player: ClubAthlete, sport: Sport, slot: number, loadout: Loadout) {
   if (!previewPositions(player, sport).includes(slot)) throw new Error('Choose an eligible position for this athlete.')
-  const { technique: _technique, signature: _signature, signatureVariant: _variant, ...base } = ratings(player, sport, slot)
-  const variant = loadout.signature && signatureVariant(player, loadout.signature, true)
+  const forecast = projectedAthlete(player, sport, loadout)
+  const { technique: _technique, signature: _signature, signatureVariant: _variant, ...base } = ratings(forecast, sport, slot)
+  const variant = loadout.signature && signatureVariant(forecast, loadout.signature, true)
   const build: AthleteBuild = {
     ...base, ...(loadout.passive ? { technique: loadout.passive } : {}),
     ...(loadout.signature ? { signature: loadout.signature } : {}),
@@ -218,17 +234,25 @@ export function compareBuilds(club: Club, id: string, sport: Sport, slot: number
   const current = equippedLoadout(player, sport)
   const original = buildScenarios(club, player, sport, slot, current)
   const alternative = buildScenarios(club, player, sport, slot, candidate)
+  const forecast = projectedAthlete(player, sport, candidate)
+  const drill = candidate.drill
+  const trialRank = drill ? forecast.technical[sport][drill] : undefined
   return {
-    current, candidate, stamina: 100 - player.fatigue, role: ROLES[sport][slot],
+    current, candidate, base: athleteIdentity(player).base,
+    currentRatings: ratings(player, sport, slot), trialRatings: ratings(forecast, sport, slot), trialRank,
+    jobEligible: canSpecialize(player, forecast.specialty),
+    drillEligible: Boolean(drill && seasonSports(club.mode).includes(sport) && canTrainTechnical(player, sport, drill)
+      && canBookCamp(club, { athlete: player.id, kind: 'drill', sport, skill: drill })),
+    stamina: 100 - player.fatigue, role: ROLES[sport][slot],
     prerequisites: comparisonReadiness(club, player, sport, candidate),
-    changed: current.passive !== candidate.passive || current.signature !== candidate.signature,
+    changed: current.passive !== candidate.passive || current.signature !== candidate.signature || Boolean(candidate.specialty || candidate.branch || candidate.drill),
     examples: original.map((before, index) => {
       const after = alternative[index]
       return {
         label: before.label, currentCount: before.orders.size, candidateCount: after.orders.size,
         comparison: before.example && after.example ? { label: before.example.label, before: before.example.value, after: after.example.value } : undefined,
-        removed: [...before.orders].filter(([kind]) => !after.orders.has(kind)).map(([, order]) => order),
-        added: [...after.orders].filter(([kind]) => !before.orders.has(kind)).map(([, order]) => order),
+        removed: [...before.orders].filter(([kind, order]) => after.orders.get(kind)?.label !== order.label).map(([, order]) => order),
+        added: [...after.orders].filter(([kind, order]) => before.orders.get(kind)?.label !== order.label).map(([, order]) => order),
       }
     }),
   }

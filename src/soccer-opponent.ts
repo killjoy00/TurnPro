@@ -1,3 +1,4 @@
+import { masteryOrder } from './athlete-abilities.ts'
 import { clamp, distance } from './math.ts'
 import { findAthlete, type Team } from './match.ts'
 import { laneReaders, threatensLane } from './opponent-lanes.ts'
@@ -344,6 +345,10 @@ export function planTurn(match: Match, team: Team): Command[] {
   const baseline = planTurnV5(match, team)
   if (match.rulesVersion !== RULES_VERSION || match.turn > TURN_LIMIT) return baseline
   const holder = findAthlete(match.athletes, match.holder)
+  if (holder.team === team && masteryOrder(holder, 'shoot') && shotEstimate(match, holder, true).goal >= 24) {
+    const shot = legalCommands(match, holder.id).find(order => order.kind === 'shoot')
+    if (shot) return [shot]
+  }
   const speedOption = holder.team === team ? changeOfPace(match, holder, baseline) : undefined
   if (Math.abs(holder.position.y - PITCH.length / 2) < 16 || distance(holder.position, attackGoal(match, holder.team)) > 52) return speedOption ?? baseline
   const plays = boxPlays(match, holder).sort((a, b) => b.value - a.value)

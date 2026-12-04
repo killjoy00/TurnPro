@@ -1,3 +1,5 @@
+import { consistentStatTotals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
+import { initialIdentity, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { contributionExperience, isContributionGoal, isContributionKind, type ContributionTotals } from './career-contributions.ts'
 import {
   athleteSeason, athleteSeasonLog, availableDevelopmentGoals, type AthleteAppearance, type CampMilestone, type GoalFocus, type MasteryMilestone,
@@ -125,6 +127,7 @@ export function keeperSlot(sport: Sport): number {
 
 export interface ClubAthlete {
   id: string
+  identity?: AthleteIdentity
   specialty: Specialty
   xp: Record<Sport, number>
   fatigue: number
@@ -179,7 +182,7 @@ function emptySignatures(): Pick<ClubAthlete, 'learned' | 'signature'> {
 }
 
 function makeAthlete(entry: Profile): ClubAthlete {
-  return { id: entry.id, specialty: entry.specialty, xp: { ...INITIAL_XP }, fatigue: 0, film: 0, equipped: { ...INITIAL_TECHNIQUES },
+  return { id: entry.id, identity: initialIdentity(entry), specialty: entry.specialty, xp: { ...INITIAL_XP }, fatigue: 0, film: 0, equipped: { ...INITIAL_TECHNIQUES },
     athletics: { ...UNTRAINED }, roleStarts: emptyRoleStarts(), ...emptySignatures(), ...emptyProgression(), branches: {} }
 }
 
@@ -304,7 +307,7 @@ export function train(club: Club, id: string, focus: TrainingFocus): Club {
 
 export function canTrainTechnical(player: ClubAthlete, sport: Sport, skill: TechnicalSkill): boolean {
   return SPORTS.includes(sport) && TECHNICAL_SKILLS.includes(skill)
-    && player.xp[sport] >= TECHNICAL_PREREQUISITE && player.technical[sport][skill] < technicalCeiling(profile(player.id), sport, skill)
+    && player.xp[sport] >= TECHNICAL_PREREQUISITE && player.technical[sport][skill] < technicalCeiling(athleteIdentity(player), sport, skill)
 }
 
 export function trainTechnical(club: Club, id: string, sport: Sport, skill: TechnicalSkill): Club {
@@ -520,7 +523,7 @@ export function equipSignature(club: Club, id: string, sport: Sport, signature: 
 }
 
 export function development(player: ClubAthlete, sport: Sport): number {
-  return Math.min(profile(player.id).potential === sport ? 5 : 3, Math.floor(player.xp[sport] / 3))
+  return Math.min(athleteIdentity(player).potential === sport ? 5 : 3, Math.floor(player.xp[sport] / 3))
 }
 
 export function baseSkill(entry: Profile, sport: Sport): number {
@@ -528,16 +531,21 @@ export function baseSkill(entry: Profile, sport: Sport): number {
     : entry.basketball === 3 || entry.specialty === 'Defender' ? 3 : 2)
 }
 
+export function athleteIdentity(player: ClubAthlete): AthleteIdentity {
+  return player.identity ?? initialIdentity(profile(player.id))
+}
+
 export function physicalProfile(player: ClubAthlete): Athletics {
-  const trait = profile(player.id).naturalTrait
-  return { ...player.athletics, [trait]: player.athletics[trait] + 1 }
+  const { base } = athleteIdentity(player)
+  return { speed: base.speed + player.athletics.speed, strength: base.strength + player.athletics.strength,
+    endurance: base.endurance + player.athletics.endurance, composure: base.composure + player.athletics.composure }
 }
 
 export function awarenessProfile(player: ClubAthlete) {
-  return { natural: profile(player.id).awareness, film: player.film, job: Number(player.specialty === 'Tactician') }
+  return { natural: athleteIdentity(player).base.awareness, film: player.film, job: Number(player.specialty === 'Tactician') }
 }
 
-export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athletics = physicalProfile(player)): AthleteBuild {
+export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athletics = physicalProfile(player), legacyIdentity = false): AthleteBuild {
   const entry = profile(player.id)
   const trained = development(player, sport)
   const skill = baseSkill(entry, sport) + trained
@@ -548,7 +556,7 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
     : player.specialty === 'Enforcer' ? 0 : player.specialty === 'Tactician' ? -2 : -1
   const awareness = awarenessProfile(player)
   const result: AthleteBuild = {
-    name: entry.name, ...(prospectSeason(entry.id) ? { clubId: entry.id } : {}), stamina: 100 - player.fatigue, awareness: awareness.natural + awareness.film + awareness.job,
+    name: entry.name, ...(!legacyIdentity || prospectSeason(entry.id) ? { clubId: entry.id } : {}), stamina: 100 - player.fatigue, awareness: awareness.natural + awareness.film + awareness.job,
     passing: clamp(4 + skill + pass, 2, 12) + drills.passing, finishing: clamp(4 + skill + finish, 2, 12) + drills.finishing,
     defense: (player.specialty === 'Defender' ? 2 : 0) + (sport === 'hockey' || sport === 'football' ? trained : 0) + drills.defense,
     keeping: entry.keeper ? 6 + skill : 0,
@@ -581,13 +589,13 @@ export function startFixture(club: Club, rules: number): Club {
 
 export function setDevelopmentGoal(club: Club, id: string, focus: GoalFocus | null): Club {
   openWeek(club)
-  clubAthlete(club, id)
+  const player = clubAthlete(club, id)
   const existing = athleteSeason(club, club.season, id)
   if (existing.goal?.focus === focus || !existing.goal && focus === null) return club
   if (existing.progress && existing.progress.count >= existing.progress.target) {
     throw new Error('This athlete completed their development goal for the season.')
   }
-  if (focus !== null && !availableDevelopmentGoals(club, club.season).includes(focus)) {
+  if (focus !== null && !availableDevelopmentGoals(club, club.season, player.specialty).includes(focus)) {
     throw new Error('There are not enough scheduled fixtures left for this goal.')
   }
   const log = athleteSeasonLog(club)
@@ -598,7 +606,7 @@ export function setDevelopmentGoal(club: Club, id: string, focus: GoalFocus | nu
 }
 
 export function settleFixture(club: Club, score: Score, players: readonly { team: number; stamina: number }[],
-  appearances?: readonly Appearance[], contributions?: ReadonlyMap<string, ContributionTotals>): Club {
+  appearances?: readonly Appearance[], contributions?: ReadonlyMap<string, ContributionTotals>, stats?: ReadonlyMap<string, MatchStats>): Club {
   const fixture = nextFixture(club)
   const pending = club.pending
   if (!fixture || !pending) throw new Error('There is no current fixture.')
@@ -626,9 +634,11 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     const xp = experience + (rewarded ? FOCUS_XP : 0)
     const mastery = growMastery(player, experience)
     const milestone = masteryMilestone(player, mastery)
-    participants.push([player.id, courtSlot, appearance.orders, xp, milestone ?? null, contribution])
+    const line: AthleteAppearance = [player.id, courtSlot, appearance.orders, xp, milestone ?? null, contribution]
+    if (stats) line[6] = stats.get(player.id) ?? {}
+    participants.push(line)
     const technical = rewarded && skill ? { ...player.technical,
-      [sport]: { ...player.technical[sport], [skill]: Math.min(technicalCeiling(profile(player.id), sport, skill), player.technical[sport][skill] + 1) },
+      [sport]: { ...player.technical[sport], [skill]: Math.min(technicalCeiling(athleteIdentity(player), sport, skill), player.technical[sport][skill] + 1) },
     } : player.technical
     return {
       ...player, fatigue: clamp(player.fatigue + 23 + Math.round(exertion / 3), 0, 65),
@@ -685,12 +695,14 @@ function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: R
     if (!Array.isArray(game) || game.length > slots + Number(sport === 'basketball')) return false
     const seen = new Set<string>()
     for (const entry of game) {
-      if (!Array.isArray(entry) || entry.length < 4 || entry.length > 6) return false
-      const [id, slot, orders, xp, mastery, contributions] = entry
+      if (!Array.isArray(entry) || entry.length < 4 || entry.length > 7) return false
+      const [id, slot, orders, xp, mastery, contributions, stats] = entry
       if (!seasonAthlete(id) || seen.has(id) || !integer(slot, 0, slots - 1) || !integer(orders, 0, TURN_LIMITS[sport])) return false
-      const tracked = entry.length === 6
+      const tracked = entry.length >= 6
       if (tracked && (!record(contributions) || Object.entries(contributions).some(([kind, count]) =>
         !isContributionKind(kind) || !integer(count, 1, TURN_LIMITS[sport] * 4)))) return false
+      if (entry.length === 7 && (!record(stats) || !consistentStatTotals(stats) || Object.entries(stats).some(([stat, count]) =>
+        !SPORT_STATS[sport].includes(stat as Stat) || !integer(count, 1, TURN_LIMITS[sport] * 4)))) return false
       const baseXp = tracked ? contributionExperience(contributions) : orders >= 3 ? 2 : 1
       if (xp !== baseXp && xp !== baseXp + FOCUS_XP) return false
       if (entry.length >= 5 && !(tracked && mastery === null) && !validMasteryMilestone(mastery)) return false
@@ -703,7 +715,7 @@ function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: R
   const sports = seasonSports(state.mode)
   if (log.goals !== undefined && (!record(log.goals) || Object.entries(log.goals).some(([id, goal]) =>
     !seasonAthlete(id) || !record(goal) || !integer(goal.from, log.from, state.results.length)
-    || (goal.focus === 'multi-sport' ? sports.length < 2 : !isContributionGoal(goal.focus) && !sports.includes(goal.focus as Sport))))) return false
+    || (goal.focus === 'multi-sport' ? sports.length < 2 : !isContributionGoal(goal.focus) && !sports.includes(parseStatGoal(goal.focus)?.sport ?? goal.focus as Sport))))) return false
 
   if (log.camp === undefined) return true
   if (!Array.isArray(log.camp) || log.camp.length > fixtures.length * CAMP_SESSIONS) return false
@@ -942,6 +954,7 @@ export function readClub(raw: string): Club {
     || club.roster.some(player => !record(player) || typeof player.id !== 'string'
       || typeof player.specialty !== 'string' || !Object.hasOwn(SPECIALTIES, player.specialty) || !integer(player.fatigue, 0, 65)
       || !integer(player.film, 0, MAX_FILM_BONUS) || !record(player.xp) || !record(player.equipped)
+      || (player.identity !== undefined && !validIdentity(player.identity))
       || !record(player.athletics) || !Object.keys(ATHLETIC_TRAITS).every(trait => integer(player.athletics[trait as AthleticTrait], 0, MAX_TRAIT))
       || !record(player.mastery) || SPECIALTY_NAMES.some(role => !integer(player.mastery[role], 0, masteryCap(role)))
       || !record(player.branches) || Object.entries(player.branches).some(([role, branch]) =>
@@ -954,7 +967,7 @@ export function readClub(raw: string): Club {
           !ROLES[sport].some((_, slot) => roleName(sport, slot) === role) || !integer(starts, 0, MAX_ROLE_STARTS))) return true
         if (!integer(player.xp[sport], 0, Number.MAX_SAFE_INTEGER)) return true
         const drills = player.technical[sport]
-        const potential = prospectProfile(player.id)
+        const potential = player.identity ?? prospectProfile(player.id)
         if (!record(drills) || TECHNICAL_SKILLS.some(skill => !integer(drills[skill], 0, technicalCeiling(potential, sport, skill)))) return true
         const totalDrills = TECHNICAL_SKILLS.reduce((total, skill) => total + drills[skill], 0)
         if (totalDrills > 0 && player.xp[sport] < TECHNICAL_PREREQUISITE + totalDrills) return true

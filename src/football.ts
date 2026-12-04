@@ -1,3 +1,5 @@
+import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { hasSignatureMove } from './athlete-abilities.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
@@ -329,8 +331,11 @@ export function legalCommands(match: Match, id: string): Command[] {
 }
 
 export function commandLabel(match: Match, order: Command): string {
-  return 'target' in order ? `${ACTIONS[order.kind].label} ${findAthlete(match.athletes, order.target).name}`
-    : ACTIONS[order.kind].label
+  const label = ACTIONS[order.kind].label
+  const player = order.kind === 'sweep-left' || order.kind === 'sweep-right'
+    ? findAthlete(match.athletes, `${match.offense}-o-1`) : findAthlete(match.athletes, order.athlete)
+  return 'target' in order ? `${label} ${findAthlete(match.athletes, order.target).name}`
+    : masteryLabel(player, order.kind, label)
 }
 
 export function calledPlay(match: Match, plan: readonly Command[]): Play {
@@ -441,6 +446,10 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
 }
 
 interface PlayEstimate {
+  doubleMove?: Player
+  handoff?: Player
+  coverKind?: 'cover-short' | 'cover-deep'
+  sweepMastery?: Player
   chance: number
   yards: number
   sack: number
@@ -493,9 +502,12 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
     const coveringLane = (defender: Player) => Math.abs(defensiveLane(match, defender.team, defender.slot) - lane) <= (flat ? 9 : 17)
     const coverageDefender = cover.filter(coveringLane)
       .sort((a, b) => Math.abs(defensiveLane(match, a.team, a.slot) - lane) - Math.abs(defensiveLane(match, b.team, b.slot) - lane))[0]
+    const coverKind = shortCoverage ? 'cover-short' : 'cover-deep'
+    const handoff = coverageDefender && masteryOrder(coverageDefender, coverKind) ? coverageDefender : undefined
+    const doubleMove = deep && route === 'go' && masteryOrder(receiver, route) && !coverageDefender ? receiver : undefined
     const assignedCoverage = cover.reduce((sum, defender) => {
       const technique = defender.technique === 'read-play' ? 0.4 : 0
-      return sum + (coveringLane(defender) ? (flat ? 1.45 : 1) : flat ? 0 : 0.5) + (defender.defense ?? 0) * 0.1 + technique
+      return sum + (coveringLane(defender) ? (flat ? 1.45 : 1) : flat ? 0 : 0.5) + (defender.defense ?? 0) * 0.1 + technique + (defender === handoff ? 0.65 : 0)
     }, 0)
     // The go route can pull one defender away. A second short assignment still covers the cross.
     const coverage = Math.max(0, assignedCoverage - (clearOut ? Math.min(0.85, assignedCoverage * 0.8) : 0))
@@ -514,7 +526,8 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       chance: flat && !availableOutlet ? 0 : Math.round(clamp((deep ? 56 : fake ? 61 : hot ? 67 : crossPass ? 72 : flat ? 77 : 74) + (fit ? 13 : 0) + deception + underneathWindow - pressure * 9 - coverage * 12 - fatigue + talent + matchup
         + FORMATIONS[match.formation ?? 'balanced'].pass + combinationBonus(passer, matched) + shellAdjustment
         - (coveredPress ? COVER_PRESS_BONUS : 0), 20, 94)),
-      ...(matched ? { matched } : {}), tempo: quickTempo, yards: routeReach(play.kind, route, receiver), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
+      ...(matched ? { matched } : {}), tempo: quickTempo, yards: routeReach(play.kind, route, receiver) + (doubleMove ? 4 : 0),
+      ...(doubleMove ? { doubleMove } : {}), ...(handoff ? { handoff, coverKind } : {}), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
       pick: clamp((comeback ? 9 : deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
       ...(pickup ? { pickup } : {}), ...(coverageDefender ? { coverageDefender } : {}), ...(flat && !availableOutlet ? { outletUnavailable: true } : {}),
       factors: [pickupDetail, availableOutlet ? `${receiver.name} is available in the flat` : '', flat && coverage ? 'short coverage closes the flat' : '', shellDetail, attacksRoute(play.kind, route) && accelerates(receiver, 'route') ? 'receiver accelerates' : '', hot && rush ? 'hot read beats the rush' : '', clearOut && cover.length ? 'go route pulls coverage from the cross' : '', comeback ? 'receiver breaks back underneath' : '', fit ? 'route matched' : '', blocks ? 'pass protection' : '', chips ? 'tight end chips the rush' : '', outlet ? 'short outlet' : '', match.formation ? FORMATIONS[match.formation].name + ' spacing' : '',
@@ -548,7 +561,8 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const isSweep = play.kind === 'sweep-left' || play.kind === 'sweep-right'
   const schemeYards = scheme === 'box' ? (isSweep ? 2 : -2) : scheme === 'two-high' && !isSweep ? 1 : 0
   const openEdge = isSweep && !runFits.length
-  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) : 0
+  const sweepMastery = openEdge && masteryOrder(runner, play.kind) ? runner : undefined
+  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) + (sweepMastery ? 3 : 0) : 0
   const runStop = runFits.filter(fit => canUseSecondEffort(fit.player))
     .sort((a, b) => a.gap - b.gap || a.player.slot - b.player.slot)[0]?.player
   return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + schemeYards + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
@@ -558,6 +572,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
         : schemeYards ? 'light box under two-high' : '',
     ].filter(Boolean),
     ...(runStop ? { runStop: runStop.id } : {}),
+    ...(sweepMastery ? { sweepMastery } : {}),
     ...(primaryFit ? { runFit: primaryFit } : {}),
     ...(runFits.some(fit => fit.advanced) ? { frontStops: runFits.filter(fit => fit.advanced).map(fit => fit.player.id) } : {}) }
 }
@@ -575,6 +590,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
+  if (estimate.doubleMove) logMasteryOrder(events, estimate.doubleMove, 'go')
+  if (estimate.handoff) logMasteryOrder(events, estimate.handoff, estimate.coverKind)
+  if (estimate.sweepMastery) logMasteryOrder(events, estimate.sweepMastery, play.kind)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   if (match.formation) emit('plan', `${names[attack]} line up in ${FORMATIONS[match.formation].name}.`)
@@ -622,7 +640,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (spot >= 100) {
       next.score[attack] += 7
       events.push({ kind: 'score', team: attack, points: 7, text: `Touchdown, ${names[attack]}! Seven points including the extra point.` })
-      if (scorer) creditPlay(events, 'scoring', scorer)
+      if (scorer) {
+        creditPlay(events, 'scoring', scorer)
+        creditStat(events, 'touchdowns', scorer)
+      }
       giveBall(25)
     } else if (spot <= 0) {
       next.score[defending] += 2
@@ -683,6 +704,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (back && rusher) {
       emit('movement', `${back.name} accounts for ${rusher.name} off the ${side} edge.`)
       creditPlay(events, 'support', back)
+      creditStat(events, 'pickups', back)
     }
     if (play.kind === 'flat-pass' && !estimate.outletUnavailable) {
       emit('movement', `${receiver.name} releases into the flat as the short outlet.`)
@@ -696,7 +718,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         blitzer ? focusAchievement('blitz-sack', findAthlete(match.athletes, blitzer.athlete)) : undefined,
         { type: 'ball', action: 'carry', from: quarterback.position, to: at(-yards), holder: quarterback.id,
           receive: { athlete: quarterback.id, from: quarterback.position, to: at(-yards) } })
-      if (blitzer) creditPlay(events, 'defense', findAthlete(match.athletes, blitzer.athlete))
+      if (blitzer) {
+        const defender = findAthlete(match.athletes, blitzer.athlete)
+        creditPlay(events, 'defense', defender)
+        creditStat(events, 'sacks', defender)
+      }
       advance(-yards)
     } else if (estimate.outletUnavailable) {
       emit('ball', `${quarterback.name} throws the ball away. ${receiver.name} did not release into the flat.`,
@@ -715,6 +741,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           ? focusAchievement('fake-conversion', quarterback) : undefined,
         { type: 'ball', action: 'pass', from: quarterback.position, to: at(yards, lane), holder: receiver.id,
           receive: { athlete: receiver.id, from: receiver.position, to: at(yards, lane) } })
+      creditStat(events, 'passes', quarterback)
+      creditStat(events, 'completions', quarterback)
+      creditStat(events, 'targets', receiver)
+      creditStat(events, 'catches', receiver)
       if (spot >= match.sticks || spot >= 100) {
         creditPlay(events, 'creation', quarterback)
         if (spot < 100) creditPlay(events, 'support', receiver)
@@ -729,11 +759,18 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const spot = Math.min(100, match.yard + estimate.yards)
       emit('turnover', `${names[defending]} intercept the pass intended for ${receiver.name}.`,
         undefined, { type: 'ball', action: 'interception', from: quarterback.position, to: at(spot - match.yard, lane) })
-      if (estimate.coverageDefender) creditPlay(events, 'defense', estimate.coverageDefender)
+      creditStat(events, 'passes', quarterback)
+      creditStat(events, 'targets', receiver)
+      if (estimate.coverageDefender) {
+        creditPlay(events, 'defense', estimate.coverageDefender)
+        creditStat(events, 'interceptions', estimate.coverageDefender)
+      }
       giveBall(spot === 100 ? 20 : 100 - spot + Math.floor(roll() * 0.12))
     } else {
       emit('ball', `${quarterback.name} throws incomplete to ${receiver.name} (${completion}).`,
         undefined, { type: 'ball', action: 'pass', from: quarterback.position, to: at(estimate.yards, lane) })
+      creditStat(events, 'passes', quarterback)
+      creditStat(events, 'targets', receiver)
       advance(0)
     }
   } else {
@@ -748,7 +785,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       undefined, { type: 'ball', action: 'carry', from: quarterback.position, via: runner.position, to: at(yards, lane), holder: runner.id,
         receive: { athlete: runner.id, from: runner.position, to: at(yards, lane) } })
     if (match.yard + yards >= match.sticks && match.yard + yards < 100) creditPlay(events, 'creation', runner)
-    if (estimate.runFit && yards <= 2 && match.yard + yards < match.sticks) creditPlay(events, 'defense', estimate.runFit)
+    if (estimate.runFit && yards <= 2 && match.yard + yards < match.sticks) {
+      creditPlay(events, 'defense', estimate.runFit)
+      creditStat(events, 'stops', estimate.runFit)
+    }
     for (const id of estimate.frontStops ?? []) {
       events.push({ kind: 'movement', text: `${findAthlete(match.athletes, id).name} meets the runner at the called gap · Front control.`,
         ability: { signature: 'front-control', athlete: id } })

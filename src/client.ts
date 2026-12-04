@@ -283,7 +283,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   preview(match, command, plan) {
     const player = soccer.athleteById(match, command.athlete)
     if (command.kind === 'shoot') {
-      return `~${soccer.shotEstimate(match, player).goal}% goal now · `
+      return `~${soccer.shotEstimate(match, player, true).goal}% goal now · `
     }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'box-run') return command.target === 2 ? 'Pull back for a first-time shot on a cutback · '

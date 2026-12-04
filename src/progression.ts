@@ -8,10 +8,8 @@ export const SIGNATURE_MASTERY = 3
 export const BRANCH_MASTERY = 6
 export const ADVANCED_MASTERY = 10
 export const COMPLETE_MASTERY = 15
-export const ADVANCED_JOBS = ['Speedster', 'Enforcer', 'Tactician'] as const
-
-export function masteryCap(role: Specialty): number {
-  return ADVANCED_JOBS.some(job => job === role) ? COMPLETE_MASTERY : BRANCH_MASTERY
+export function masteryCap(_role: Specialty): number {
+  return COMPLETE_MASTERY
 }
 
 export const MASTERY_BRANCHES = {

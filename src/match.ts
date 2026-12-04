@@ -1,3 +1,4 @@
+import type { StatCredit } from './match-stats.ts'
 import type { PlayContribution } from './career-contributions.ts'
 import type { Point } from './math.ts'
 import type { Athletics } from './athletics.ts'
@@ -124,6 +125,7 @@ export type TurnEvent = {
   cue?: PlayCue
   achievement?: FocusAchievement
   contributions?: PlayContribution[]
+  stats?: StatCredit[]
   drive?: DriveResult
   ability?: { signature: Signature; athlete: string }
 } & (
