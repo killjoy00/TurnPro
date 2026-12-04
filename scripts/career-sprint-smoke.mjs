@@ -43,6 +43,8 @@ try {
   await desktop.getByRole('button', { name: 'Plan preseason' }).click()
   const preseason = desktop.getByRole('region', { name: 'Preseason', exact: true })
   await preseason.getByLabel('Athlete').selectOption('vale')
+  await preseason.getByLabel('Development plan').selectOption('defense')
+  assert.match(await preseason.innerText(), /0 of 3/)
   await preseason.getByLabel('Development plan').selectOption('multi-sport')
   await preseason.getByRole('button', { name: 'Switch to First step' }).click()
   assert.match(await preseason.innerText(), /Current branch · First step/)

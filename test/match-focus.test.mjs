@@ -86,7 +86,7 @@ test('an earned field lesson survives replay, pays once at the final, and preser
   }
   const saved = readClub(JSON.stringify(club))
   const reed = clubAthlete(saved, 'reed')
-  assert.equal(reed.xp.football, 4)
+  assert.equal(reed.xp.football, 5)
   assert.equal(reed.technical.football.passing, 1)
   assert.equal(reed.technical.hockey.passing, 0)
   const practiced = trainTechnical(saved, 'reed', 'football', 'passing')

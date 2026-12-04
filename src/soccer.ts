@@ -1,3 +1,4 @@
+import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { hasSignatureMove, laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
@@ -764,6 +765,7 @@ function resolvePass(
   undefined, { type: 'ball', action: 'interception', from: holder.position, to: defender.position, holder: defender.id,
     ...(match.rulesVersion === RULES_VERSION && command.kind === 'cross' ? { delivery: 'cross' as const } : {}) },
   markers.includes(defender) && orders.get(defender.id)?.kind === 'rotate-box' ? { signature: 'box-rotation', athlete: defender.id } : undefined)
+  if (defenders.length) creditPlay(rewards.events, 'defense', defender)
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {
@@ -840,7 +842,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       { type: 'move', moves: [{ athlete: action.athlete.id, from, to: action.point }] })
   }
 
-  function takeShot(shooter: Footballer, firstTime = false) {
+  function takeShot(shooter: Footballer, firstTime = false, creator?: Footballer) {
     const shot = shotEstimate(next, shooter)
     const defense = otherTeam(shooter.team)
     const keeper = athleteById(next, `${defense}-0`)
@@ -854,17 +856,22 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       const wide = { x: goal.x, y: goal.y + (shooter.position.y < goal.y ? -5.5 : 5.5) }
       emit('ball', `${shooter.name} shoots wide (${detail}).`, undefined,
         { ...flight, to: wide })
+      if (creator) creditPlay(events, 'creation', creator)
       emit('restart', `Goal kick for ${teamNames(next)[defense]}.`, undefined,
         { type: 'reset', moves: [{ athlete: keeper.id, from, to: keeper.position }], holder: keeper.id, reason: 'goal-kick' })
     } else if (roll() < shot.save) {
       next.holder = keeper.id
       emit('save', `${keeper.name} saves ${shooter.name}'s shot and holds it (${detail}).`, undefined,
         { ...flight, to: keeper.position, holder: keeper.id })
+      if (creator) creditPlay(events, 'creation', creator)
+      creditPlay(events, 'defense', keeper)
     } else {
       next.score[shooter.team] += 1
       events.push({ kind: 'score', team: shooter.team, points: 1,
         text: `${shooter.name} scores for ${teamNames(next)[shooter.team]} (${detail}).`,
         cue: { ...flight, to: goal } })
+      creditPlay(events, 'scoring', shooter)
+      if (creator) creditPlay(events, 'creation', creator)
       restartAt(defense, `${teamNames(next)[defense]} restart at midfield.`, 'kickoff')
     }
   }
@@ -874,6 +881,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     takeShot(holder)
   } else if (ballCommand && isPass(ballCommand)) {
     let receiver = resolvePass(next, match, holder, ballCommand, roll, emit, react, rewards, commands)
+    let creator = holder
     let service = ballCommand.kind
     const nextOrder = receiver && commands.get(receiver.id)
     if (receiver && nextOrder?.kind === 'overlap' && nextOrder.target) {
@@ -885,9 +893,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       })
       if (tracker) {
         emit('ball', `${tracker.name} closes off the cutback. ${receiver.name} keeps possession on the flank.`)
+        creditPlay(events, 'defense', tracker)
       } else if (depth(next, receiver.team, receiver.position) > depth(next, holder.team, holder.position)
         && cutbackAvailable(next, receiver.team, receiver.position, target.position)) {
         service = 'cutback'
+        creator = receiver
         const kind = matchesBoxRun(service, commands.get(target.id)) ? 'cutback' : 'pass'
         receiver = resolvePass(next, next, receiver, { athlete: receiver.id, kind, target: target.id },
           roll, emit, react, rewards, commands, true)
@@ -900,6 +910,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         emit('ball', `${receiver.name} relays the ball to ${target.name}.`)
         // The second pass checks the offside line when the relay starts.
         service = 'pass'
+        creator = receiver
         receiver = resolvePass(next, next, receiver, { ...nextOrder, kind: 'pass' }, roll, emit, react, rewards, new Map())
       } else {
         emit('ball', `${receiver.name} holds the ball because ${target.name} is beyond relay range.`)
@@ -911,14 +922,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         emit('ball', `${marker.name} gets goal-side of ${receiver.name}. ${receiver.name} keeps the ball instead of shooting.`,
           undefined, { type: 'box-coverage', defender: marker.id, receiver: receiver.id },
           commands.get(marker.id)?.kind === 'rotate-box' ? { signature: 'box-rotation', athlete: marker.id } : undefined)
+        creditPlay(events, 'defense', marker)
       } else if (distance(receiver.position, attackGoal(next, receiver.team)) <= SHOT_RANGE) {
         emit('ball', `${receiver.name} meets the ${service} and shoots first time.`)
-        takeShot(receiver, true)
+        takeShot(receiver, true, creator)
       } else emit('ball', `${receiver.name} receives outside shooting range and keeps the ball.`)
     } else if (receiver && commands.get(receiver.id)?.kind === 'cut-and-finish') {
       if (distance(receiver.position, attackGoal(next, receiver.team)) <= SHOT_RANGE) {
         emit('ball', `${receiver.name} cuts into space and shoots first time.`)
-        takeShot(receiver)
+        takeShot(receiver, false, creator)
       } else {
         emit('ball', `${receiver.name} receives outside shooting range and holds the ball.`)
       }
@@ -938,6 +950,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         emit('turnover', `${challenger.name} wins the ball from ${holder.name} (${Math.round(chance)}% tackle chance${coveredPress ? ' · covered press' : ''}).`,
           focusAchievement('press-recovery', challenger),
           { type: 'ball', action: 'strip', from: holder.position, to: challenger.position, holder: challenger.id })
+        creditPlay(events, 'defense', challenger)
         contactReward = { id: challenger.id, stamina: secondEffortRefund(events, challenger) }
       } else {
         emit('ball', `${holder.name} shields the ball from ${challenger.name}${coveredPress ? ' and the covered press' : ''}.`)

@@ -10,14 +10,14 @@ import * as hockey from '../src/hockey.ts'
 
 const reload = club => readClub(JSON.stringify(club))
 const history = (club, id) => athleteSeason(club, club.season, id)
-const finish = (club, appearances, bench) => {
+const finish = (club, appearances, bench, contributions) => {
   const active = beginClubFixture(club, undefined, bench)
-  return reload(settleFixture(active, [1, 0], openClubFixture(active).match.athletes, appearances))
+  return reload(settleFixture(active, [1, 0], openClubFixture(active).match.athletes, appearances, contributions))
 }
 
 test('goals count only subsequent appearances and require reachable fixtures', () => {
   let club = finish(createClub('basketball'))
-  assert.deepEqual(availableDevelopmentGoals(club, 1), ['basketball'])
+  assert.deepEqual(availableDevelopmentGoals(club, 1), ['basketball', 'scoring', 'creation', 'defense', 'support'])
   assert.throws(() => setDevelopmentGoal(club, 'reed', 'multi-sport'), /not enough scheduled fixtures/)
   club = setDevelopmentGoal(club, 'reed', 'basketball')
   assert.deepEqual(history(club, 'reed').progress, { count: 0, target: 3 })
@@ -31,7 +31,7 @@ test('goals count only subsequent appearances and require reachable fixtures', (
 test('all-sport goals count distinct sports and only games the athlete has appeared in', () => {
   let club = setDevelopmentGoal(createClub('all'), 'vale', 'multi-sport')
   const goal = state => history(state, 'vale').progress
-  assert.deepEqual(availableDevelopmentGoals(club, 1), ['basketball', 'soccer', 'hockey', 'football', 'multi-sport'])
+  assert.deepEqual(availableDevelopmentGoals(club, 1), ['basketball', 'soccer', 'hockey', 'football', 'multi-sport', 'scoring', 'creation', 'defense', 'support'])
   while (nextFixture(club).sport !== 'basketball') club = finish(club, [])
   club = finish(club)
   assert.equal(goal(club).count, 1)
@@ -73,7 +73,7 @@ test('a reserve who played shares the court role and keeps individual milestones
   const starters = Array.from({ length: 5 }, (_, slot) => ({ slot, stamina: 80, orders: slot === 0 ? 3 : 0 }))
   const unused = finish(club, starters, rotation)
   assert.deepEqual(history(unused, 'rowan').games, [])
-  club = finish(unused, [...starters, { slot: 5, stamina: 75, orders: 4 }], rotation)
+  club = finish(unused, [...starters, { slot: 5, stamina: 75, orders: 4 }], rotation, new Map([['reed', { creation: 1 }], ['rowan', { support: 1 }]]))
   assert.deepEqual(history(club, 'rowan').games.map(entry => [entry.slot, entry.orders, entry.xp]), [[1, 4, 2]])
   const log = history(club, 'reed')
   assert.deepEqual(log.camp, [[0, 'reed', 'basketball', 'mastery', ['Playmaker', 'Practiced']],

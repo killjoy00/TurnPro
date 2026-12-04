@@ -240,7 +240,8 @@ test('appearance experience follows the current specialty across sports and even
     const pending = beginClubFixture(club)
     const fixture = openClubFixture(pending)
     assert.equal(fixture.sport, sport)
-    club = settleFixture(pending, [1, 0], fixture.match.athletes, [{ slot, stamina: 80, orders }])
+    const contributions = sport === 'hockey' ? undefined : new Map([['reed', { creation: 1 }]])
+    club = settleFixture(pending, [1, 0], fixture.match.athletes, [{ slot, stamina: 80, orders }], contributions)
   }
   assert.deepEqual(clubAthlete(club, 'reed').mastery, { Playmaker: 6, Defender: 0, Finisher: 0, Speedster: 0, Enforcer: 0, Tactician: 0 })
   assert.deepEqual(clubAthlete(club, 'rowan').mastery, { Playmaker: 0, Defender: 0, Finisher: 0, Speedster: 0, Enforcer: 0, Tactician: 0 })

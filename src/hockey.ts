@@ -1,3 +1,4 @@
+import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { hasSignatureMove, LANE_REACTION_COST } from './athlete-abilities.ts'
@@ -616,7 +617,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('restart', text, undefined, { type: 'reset', moves: resolvedMoves(before, next.athletes), holder: next.holder, reason })
   }
 
-  function shoot(shooter: Skater, oneTimer: boolean) {
+  function shoot(shooter: Skater, oneTimer: boolean, creator?: Skater) {
     const goal = attackGoal(next, shooter.team)
     const screen = next.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
       && screensGoal(next, shooter, player.position))
@@ -631,6 +632,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           text: `${shooter.name} scores${oneTimer ? ' on the one-timer' : ''} (${detail}).`,
           ...(oneTimer && screen ? { achievement: focusAchievement('screened-goal', shooter) } : {}),
           cue: { type: 'ball', action: 'shot', from: shooter.position, to: goal } })
+        creditPlay(events, 'scoring', shooter)
+        if (creator) creditPlay(events, 'creation', creator)
+        if (screen) creditPlay(events, 'support', screen)
         restartAt(keeper.team, `Centre-ice faceoff. ${teamNames(next)[keeper.team]} take the puck.`, 'faceoff')
         return
       }
@@ -638,16 +642,22 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         next.holder = keeper.id
         emit('save', `${keeper.name} holds ${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} (${detail}).`, undefined,
           { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
+        creditPlay(events, 'defense', keeper)
+        if (screen) creditPlay(events, 'support', screen)
+        if (creator) creditPlay(events, 'creation', creator)
         return
       }
       impact = keeper.position
       emit('save', `${keeper.name} stops the shot and leaves a rebound (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: impact })
+      creditPlay(events, 'defense', keeper)
     } else {
       impact = { x: goal.x, y: MID + 4 }
       emit('ball', `${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} goes wide (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: impact })
     }
+    if (creator) creditPlay(events, 'creation', creator)
+    if (screen) creditPlay(events, 'support', screen)
     const rebound = { x: goal.x - 8 * direction(next, shooter.team), y: MID + (roll() - 50) * 0.29 }
     const first = next.athletes.filter(player => player.slot < 5).sort((a, b) =>
       distance(a.position, rebound) - distance(b.position, rebound))[0]
@@ -686,27 +696,31 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         : `${carrier.name} finds ${receiver.name} (${Math.round(chance)}% completion).`,
       banked && boardRun(orders.get(receiver.id)?.kind) ? focusAchievement('bank-breakout', carrier) : undefined,
       { type: 'ball', action: 'pass', from: carrier.position, to: receiver.position, holder: receiver.id, via: bank })
+      if (matched) creditPlay(events, 'support', receiver)
       playReward = { id: receiver.id, stamina: callPlayRefund(events, carrier, receiver, matched) }
       if (finish === 'backdoor-tip' && distance(receiver.position, backPost(match, original)) <= 2) {
         events.push({ kind: 'ball', text: `${receiver.name} redirects the puck from the back post.`,
           ability: { signature: 'backdoor-tip', athlete: receiver.id } })
-        shoot(receiver, true)
+        shoot(receiver, true, carrier)
       }
       if (postRun(finish)) {
         const defender = nearby(next, receiver, 3).find(player => orders.get(player.id)?.kind === 'cover-back-post')
         if (defender) {
           emit('ball', `${defender.name} takes away the back-post one-timer. ${receiver.name} holds the puck.`)
+          creditPlay(events, 'defense', defender)
         } else if (distance(receiver.position, backPost(match, original)) <= 2) {
           emit('ball', `${receiver.name} reaches the back post and takes a one-timer.`)
-          shoot(receiver, true)
+          shoot(receiver, true, carrier)
         }
       }
-      if (finish === 'one-timer') shoot(receiver, true)
+      if (finish === 'one-timer') shoot(receiver, true, carrier)
     } else {
-      const interceptor = passLane(next, carrier, receiver, bank)[0] ?? nearby(next, receiver, Infinity)[0]
+      const byLane = passLane(next, carrier, receiver, bank)[0]
+      const interceptor = byLane ?? nearby(next, receiver, Infinity)[0]
       next.holder = interceptor.id
       emit('turnover', `${interceptor.name} takes the puck from ${carrier.name}’s ${banked ? 'bank outlet' : 'pass'} (${Math.round(chance)}% completion).`,
         undefined, { type: 'ball', action: 'interception', from: carrier.position, to: interceptor.position, holder: interceptor.id })
+      if (byLane) creditPlay(events, 'defense', byLane)
     }
   } else {
     const pressure = nearby(next, carrier, 4).find(player => orders.get(player.id)?.kind === 'forecheck')
@@ -719,6 +733,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       next.holder = pressure.id
       emit('turnover', `${pressure.name} wins the puck on the ${coveredPress ? 'covered ' : ''}forecheck.`, undefined,
         { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
+      creditPlay(events, 'defense', pressure)
       contactReward = { id: pressure.id, stamina: secondEffortRefund(events, pressure) }
     } else {
       emit('ball', `${carrier.name} ${pressure ? `holds the puck under pressure from ${pressure.name}` : 'keeps the puck'}.`)
