@@ -18,6 +18,14 @@ export const SIGNATURES = {
     label: 'Box rotation', sports: ['soccer'], specialty: 'Tactician', slot: 'Active',
     detail: 'Cover the press unlocks rotation to either post. Combination play unlocks rotation to the cutback spot. At 15 mastery this signature grants both options.',
   },
+  'edge-work': {
+    label: 'Edge work', sports: ['hockey'], specialty: 'Speedster', slot: 'Active',
+    detail: 'Lane runner unlocks Burst to the back post for a far-side feed. First step unlocks Flash to the wall for a breakout bank pass. At 15 mastery the slot grants both.',
+  },
+  'front-control': {
+    label: 'Front control', sports: ['football'], specialty: 'Enforcer', slot: 'Active',
+    detail: 'Hold ground unlocks Plug the middle. Close down unlocks Set the near edge. A wrong-side run or play-action can exploit the commitment. At 15 mastery the slot grants both.',
+  },
   'call-play': {
     label: 'Call the play',
     sports: ['basketball', 'soccer', 'hockey', 'football'],
@@ -107,6 +115,8 @@ export const SIGNATURES = {
 export type Signature = keyof typeof SIGNATURES
 export type SignatureVariant = 'primary' | 'alternate' | 'both'
 export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique; alternate: Technique; moves: readonly [string, string] }>> = {
+  'edge-work': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst to the back post', 'Flash to the wall'] },
+  'front-control': { primary: 'hold-ground', alternate: 'close-down', moves: ['Plug the middle', 'Set the near edge'] },
   'change-of-pace': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst behind', 'Check to feet'] },
   'paint-control': { primary: 'hold-ground', alternate: 'close-down', moves: ['Seal the post', 'Wall at the rim'] },
   'box-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to either post', 'Rotate to the cutback spot'] },

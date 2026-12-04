@@ -76,6 +76,8 @@
           <div id="markers" class="markers" aria-label="Athletes on court"></div>
           <canvas id="camera-map" width="228" height="130" aria-hidden="true" hidden></canvas>
           <div id="match-impact" class="match-impact" aria-hidden="true"></div>
+          <aside id="matchup-selected" class="matchup-board" aria-label="Selected matchup" hidden></aside>
+          <aside id="matchup-support" class="matchup-board" aria-label="Nearby teammate" hidden></aside>
         </div>
         <div id="team-strip" class="team-strip" hidden>
           <p id="lineup-detail" class="lineup-detail"></p>
@@ -132,6 +134,10 @@
         <div id="actions" class="actions"></div>
         <div class="broadcast-live" aria-hidden="true" hidden>On-court replay</div>
         <div class="commit-area">
+          <div id="plan-jumps" class="plan-jumps" aria-label="Jump to position on the playing surface" hidden>
+            <button id="jump-selected" type="button" class="top-action">Selected athlete</button>
+            <button id="jump-ball" type="button" class="top-action">Ball</button>
+          </div>
           <p id="mobile-plan-info" class="mobile-plan-info" aria-hidden="true"></p>
           <button id="commit" class="commit" type="button">Commit turn <span aria-hidden="true">→</span></button>
           <small id="projection-context" hidden>Projected before opponent orders.</small>

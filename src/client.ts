@@ -382,7 +382,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     stamina: order => hockey.ACTIONS[order.kind].stamina,
     category(order) {
       if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || hockey.postRun(order.kind) || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
       if (order.kind === 'skate' || order.kind === 'carry') return 'Move'
       return order.kind === 'guard' || order.kind === 'cover-back-post' || order.kind === 'forecheck' ? 'Defend' : 'Support'
     },
@@ -390,6 +390,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
       const athlete = hockey.athleteById(match, order.athlete)
       if (order.kind === 'schedule-change') return 'Next change window · '
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
+      if (order.kind === 'wall-flash') return 'Extra stride to meet a bank outlet · '
       if (order.kind === 'wall-outlet') {
         const outlet = hockey.previewOutletRead(match, order, plan)
         return `Board route · ~${Math.round(outlet.chance)}%${combinationDetail(athlete, outlet.matched)} · `
@@ -398,9 +399,9 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         const receiver = { ...hockey.athleteById(match, order.target), position: hockey.previewDirectTarget(match, order, plan) }
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
       }
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || hockey.postRun(order.kind) || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
         const shot = hockey.previewShot(match, order, plan)
-        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip' || order.kind === 'back-post-run'
+        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip' || hockey.postRun(order.kind)
         if (reception && !shot.receivingPass) return 'Needs a pass · '
         return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${reception ? ' if received' : ' now'} · `
       }
@@ -491,7 +492,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     category(order) {
       if (['slant', 'shallow-cross', 'go', 'comeback', 'release-flat'].includes(order.kind)) return 'Routes'
       if (['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right'].includes(order.kind)) return 'Protection'
-      if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
+      if (['blitz', 'fill', 'plug-middle', 'set-edge', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
       if ('target' in order) return 'Pass'
       return order.kind === 'punt' || order.kind === 'field-goal' ? 'Kick' : 'Run'
     },
@@ -499,6 +500,8 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       if (order.kind === 'comeback') return 'Cuts back underneath a deep shell · '
       if (order.kind === 'chip-release') return 'Partial protection and a short outlet · '
       if (order.kind === 'pick-up-left' || order.kind === 'pick-up-right') return 'Picks up one rusher on this edge · '
+      if (order.kind === 'plug-middle') return 'Stops an inside handoff · Leaves the edge open · '
+      if (order.kind === 'set-edge') return 'Stops a sweep to this side · Leaves the middle open · '
       if (order.kind === 'release-flat') return 'Available for a flat pass · '
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)

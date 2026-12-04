@@ -172,6 +172,37 @@ export async function playResolution(
     }
   }
 
+  async function iceSpray(point: Point, from: Point) {
+    const spray = document.createElement('span')
+    spray.className = 'crease-spray'
+    spray.setAttribute('aria-hidden', 'true')
+    const a = project(from)
+    const b = project(point)
+    const angle = Math.atan2((b.y - a.y) * board.clientHeight, (b.x - a.x) * board.clientWidth)
+    Object.assign(spray.style, location(point), { rotate: `${angle}rad` })
+    board.append(spray)
+    particles.add(spray)
+    try {
+      await animate(spray, [{ opacity: 0, scale: .45 }, { opacity: .8, scale: .82, offset: .18 },
+        { opacity: 0, scale: 1.7 }], 290)
+    } finally {
+      spray.remove()
+      particles.delete(spray)
+    }
+  }
+
+  function receiveBall(football: boolean) {
+    return animate(ball, football ? [
+      { translate: '-50% calc(-50% - 13px)', scale: 1.08 },
+      { translate: '-50% calc(-50% - 9px)', scale: .95 },
+      { translate: '-50% -50%', scale: 1 },
+    ] : [
+      { translate: '-50% -50%', scale: 1.08 },
+      { translate: '-50% calc(-50% - 3px)', scale: .9 },
+      { translate: '-50% -50%', scale: 1 },
+    ], football ? 184 : 142)
+  }
+
   async function travel(element: HTMLElement, from: Point, to: Point, duration: number) {
     Object.assign(element.style, location(to))
     if (!broadcast || !element.matches('.marker')) return animate(element, [location(from), location(to)], duration)
@@ -391,7 +422,7 @@ export async function playResolution(
     feedback.sound('commit')
     if (football && broadcast) {
       const protection = plans.flatMap(event => event.cue?.type === 'plan' ? event.cue.commands : [])
-        .filter(order => ['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right', 'fill'].includes(order.kind))
+        .filter(order => ['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right', 'fill', 'plug-middle', 'set-edge'].includes(order.kind))
       const holds = () => pause(245)
       await Promise.all(protection.length ? protection.map(order => inPose(order.athlete, 'brace', holds)) : [holds()])
     } else await pause(broadcast ? 245 : 390)
@@ -454,7 +485,8 @@ export async function playResolution(
             const to = points[index]
             const arc = cue.delivery === 'cross' || (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
             const height = source?.querySelector('canvas')?.getBoundingClientRect().height ?? 50
-            const releaseHeight = broadcast && (basketball || football && cue.action === 'pass') ? height * .42 : 0
+            const releaseHeight = broadcast && basketball && hard ? height * .63
+              : broadcast && (basketball || football && cue.action === 'pass') ? height * .42 : 0
             const catchHeight = broadcast && football && cue.action === 'pass' ? height * .3 : 0
             const throwBall = arc
               ? (Object.assign(ball.style, location(to)), animate(ball, [
@@ -486,7 +518,7 @@ export async function playResolution(
         })?.id : undefined
         if (broadcast && !signal.aborted && keeper) {
           impactShown = feedback.impact(event)
-          await inPose(keeper, 'catch', () => pause(245), travelDirection(cue.to, cue.from))
+          await inPose(keeper, 'catch', () => hockey ? iceSpray(cue.to, cue.from) : pause(245), travelDirection(cue.to, cue.from))
         } else if (broadcast && !signal.aborted && holder) {
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
@@ -495,7 +527,8 @@ export async function playResolution(
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             await inPose(holder, 'catch', () => courtSignal(cue.to, 'possession', title, players.get(holder!)?.name))
           } else if (cue.action === 'pass' && holder !== sender) {
-            await inPose(holder, 'catch', () => pause(110))
+            await inPose(holder, 'catch', () => football || !basketball && !hockey ? receiveBall(football) : pause(110),
+              travelDirection(cue.to, cue.from))
           }
         }
         ballAt = cue.to

@@ -370,6 +370,23 @@ export function chooseMasteryBranch(club: Club, id: string, branch: Technique): 
   return { ...club, roster: club.roster.map(entry => entry.id === id ? advanced : entry) }
 }
 
+export function inPreseason(club: Club): boolean {
+  return club.results.length === 0 && !club.pending
+}
+
+export function respecializeBranch(club: Club, id: string, branch: Technique): Club {
+  if (club.season < 2 || !inPreseason(club)) throw new Error('Change an existing branch before the opening fixture of a new season.')
+  const player = clubAthlete(club, id)
+  const role = player.specialty
+  if (!player.branches[role] || !canChooseBranch(role, branch)) throw new Error('Choose an available branch for this specialty.')
+  if (player.branches[role] === branch) return club
+  const updated = { ...player, branches: { ...player.branches, [role]: branch }, equipped: { ...player.equipped } }
+  for (const sport of SPORTS) {
+    if (!unlocked(updated, sport, updated.equipped[sport])) updated.equipped[sport] = null
+  }
+  return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
+}
+
 function replacement(club: Club, sport: Sport, slot: number): ClubAthlete | undefined {
   const ids = club.lineups[sport]
   return club.roster.filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || profile(player.id).keeper))

@@ -41,17 +41,17 @@ function awayFootballPossession() {
 }
 
 const scenarios = [
-  { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out', outcome: /Vale catches and shoots/ },
-  { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback', outcome: /Adeyemi meets the cutback and shoots/ },
+  { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out', actionArt: 'jump-release', outcome: /Vale catches and shoots/ },
+  { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback', actionArt: 'first-touch', outcome: /Adeyemi meets the cutback and shoots/ },
   { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', outcome: /banks the puck along the boards/ },
-  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch', outcome: /stops the shot and leaves a rebound/ },
-  { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0], outcome: /finds Vale|Vale catches/ },
+  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch', actionArt: 'pad-save', outcome: /stops the shot and leaves a rebound/ },
+  { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0], actionArt: 'secure-catch', outcome: /finds Vale|Vale catches/ },
   { name: 'football-away-handoff', sport: 'football', saved: awayFootballPossession, strideTeams: [1], pose: 'handoff', outcome: /Park gains/ },
 ]
 
 const browser = await chromium.launch()
 try {
-  for (const { name, sport, drill, saved, shoot, outcome, strideTeams = [0, 1], pose = 'pass' } of scenarios) {
+  for (const { name, sport, drill, saved, shoot, outcome, actionArt, strideTeams = [0, 1], pose = 'pass' } of scenarios) {
     const page = await browser.newPage({ viewport: size, reducedMotion: 'no-preference',
       ...(captureDir ? { recordVideo: { dir: captureDir, size } } : {}) })
     const errors = []
@@ -59,6 +59,7 @@ try {
     await page.addInitScript(() => {
       globalThis.replayStrides = new Map()
       globalThis.replayPoses = new Set()
+      globalThis.replayActionArt = new Set()
       const observer = new MutationObserver(changes => {
         for (const { target, attributeName } of changes) {
           if (attributeName === 'data-stride' && target.dataset.stride !== undefined) {
@@ -69,12 +70,15 @@ try {
             phases.add(target.dataset.stride)
             globalThis.replayStrides.set(key, phases)
           }
+          if (attributeName === 'data-action-art' && target.dataset.actionArt) {
+            globalThis.replayActionArt.add(target.dataset.actionArt)
+          }
           if (attributeName === 'data-pose' && target.dataset.pose) {
             globalThis.replayPoses.add(target.dataset.pose)
           }
         }
       })
-      observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-stride', 'data-pose'] })
+      observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-stride', 'data-pose', 'data-action-art'] })
     })
     await page.goto(game)
     if (saved) {
@@ -109,12 +113,15 @@ try {
     const observed = await page.evaluate(() => ({
       strides: [...globalThis.replayStrides].map(([id, phases]) => [id, phases.size]),
       poses: [...globalThis.replayPoses],
+      art: [...globalThis.replayActionArt],
     }))
     assert.ok(observed.strides.some(([, frames]) => frames >= 5), `${name}: ${JSON.stringify(observed)}`)
     for (const team of strideTeams) {
       assert.ok(observed.strides.some(([id, frames]) => id.startsWith(`${team}-`) && frames > 1), `${name}: team ${team}`)
     }
     assert.ok(observed.poses.includes(pose), name)
+    if (actionArt) assert.ok(observed.art.includes(actionArt), `${name}: ${JSON.stringify(observed)}`)
+    assert.equal(await page.locator('[data-action-art], .crease-spray').count(), 0)
     assert.deepEqual(errors, [])
     const video = page.video()
     await page.context().close()

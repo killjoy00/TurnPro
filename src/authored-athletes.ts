@@ -1,6 +1,7 @@
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
 import { paintSpriteColors, spriteLook, type SpriteLook } from './sprite-look.ts'
+import { paintSportAction, sportActionArt } from './sport-action-art.ts'
 import { paintSpriteEquipment } from './sprite-equipment.ts'
 import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
@@ -153,7 +154,7 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
   let action: number | undefined
   if (drawing === 'pass') action = 2
   else if (drawing === 'shoot' && sport !== 'football') action = 3
-  else if (drawing === 'catch' && sport === 'basketball') action = 2
+  else if (drawing === 'catch' && (sport === 'basketball' || sport === 'soccer')) action = 2
   else if (drawing === 'catch' && sport === 'football') action = 3
   else if (drawing === 'brace' && sport === 'football') action = 4
   if (action !== undefined) return { sheet: sport, col: action, row, width: sport === 'hockey' ? 240 : CELL }
@@ -186,7 +187,15 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   if (diagonal) ctx.transform(1, 0, facing === 5 || facing === 7 ? .075 : -.04, 1, 0, 0)
   const motion = actionPose(pose, phase)
   ctx.transform(1, 0, motion.lean, motion.height, 0, 0)
-  ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
+  const style = sportActionArt(sport, pose, Boolean(sprite.keeper))
+  if (style && phase > 0 && phase < 10) {
+    paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],
+      [-cellWidth / 2, -FEET, cellWidth, CELL], style, phase)
+    canvas.dataset.actionArt = style
+  } else {
+    ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
+    delete canvas.dataset.actionArt
+  }
   ctx.restore()
   canvas.dataset.art = 'illustrated'
   canvas.dataset.sprite = sprite.sheet
