@@ -30,7 +30,8 @@ test('Speedster requires conditioning and earns permanent, portable choices thro
     const active = beginClubFixture(club)
     const slot = active.pending.start.starters.indexOf(id)
     assert.ok(slot >= 0)
-    club = settleFixture(active, [1, 0], openClubFixture(active).match.athletes, [{ slot, stamina: 80, orders: 3 }])
+    const contributions = new Map([[id, { scoring: 1 }]])
+    club = settleFixture(active, [1, 0], openClubFixture(active).match.athletes, [{ slot, stamina: 80, orders: 3 }], contributions)
   }
   assert.equal(clubAthlete(club, id).mastery.Speedster, 6)
   const firstStep = chooseMasteryBranch(club, id, 'first-step')

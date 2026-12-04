@@ -1,5 +1,6 @@
+import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
-import { renderAthleteSeason } from './athlete-season-view.ts'
+import { developmentGoalLabel, renderAthleteSeason } from './athlete-season-view.ts'
 import { athleteSeason, availableDevelopmentGoals, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
@@ -458,7 +459,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       return slot >= 0 && (sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))
     })
     const goalOptions = availableDevelopmentGoals(club, club.season).map(focus =>
-      `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus] + ' specialist'}</option>`).join('')
+      `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${isContributionGoal(focus) ? developmentGoalLabel(focus, SPORT) : focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus] + ' specialist'}</option>`).join('')
     const preseasonPanel = `<section class="club-panel preseason-panel" aria-labelledby="preseason-heading">
       <header class="preseason-heading"><canvas class="preseason-player-portrait" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
         <div><h3 id="preseason-heading" tabindex="-1">Preseason roster planning</h3>
@@ -473,9 +474,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <div class="preseason-planning">
         <div><h4>Season development goal</h4><label class="lineup-choice">Development plan
           <select id="preseason-goal" ${preseason ? '' : 'disabled'}><option value="">No development goal</option>${goalOptions}</select>
-        </label><p>Specialists aim for three appearances in one sport. Multi-sport starters aim to appear in two sports.</p>
+        </label><p>Choose an appearance goal or a performance goal. For a performance goal, count one qualifying play per fixture.</p>
         ${record.goal?.focus === 'multi-sport' && starterSports.length < 2 ? '<p class="muted">Add a second starting assignment in Squad to support this goal.</p>' : ''}
-        ${record.goal && record.goal.focus !== 'multi-sport' && !starterSports.includes(record.goal.focus)
+        ${record.goal && record.goal.focus !== 'multi-sport' && !isContributionGoal(record.goal.focus) && !starterSports.includes(record.goal.focus)
           ? `<p class="muted">Plan appearances in ${SPORT[record.goal.focus]} to support this goal.</p>` : ''}</div>
         ${club.season > 1 && branch ? `<div><h4>Offseason branch</h4><p>Keep mastery, learned signatures and training. Passives from the old branch are cleared.</p>
           <p>Current branch · <b>${TECHNIQUES[branch].label}</b></p>
@@ -527,7 +528,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             <p class="athlete-job"><canvas width="58" height="58" data-job-mark="${player.specialty}" aria-hidden="true"></canvas>${player.specialty}</p>
             ${prospectSeason(info.id) ? `<p class="muted">Season ${prospectSeason(info.id)} prospect class</p>` : ''}
             <p><b>Awareness ${awareness.natural + awareness.film + awareness.job}</b>${awareness.film ? ` (+${awareness.film} from film)` : ''}${awareness.job ? ' (+1 Tactician)' : ''} · ${player.fatigue}% fatigue</p>
-            ${record.goal && record.progress ? `<p class="character-goal">Development goal · ${record.goal.focus === 'multi-sport' ? 'Two sports' : SPORT[record.goal.focus]}
+            ${record.goal && record.progress ? `<p class="character-goal">Development goal · ${developmentGoalLabel(record.goal.focus, SPORT, true)}
               · ${Math.min(record.progress.count, record.progress.target)}/${record.progress.target} ${record.progress.count >= record.progress.target ? '· Complete' : ''}</p>` : ''}
           </div>${athletePicker}
         </header>

@@ -1,3 +1,4 @@
+import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
 import { hasSignatureMove, laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
@@ -690,6 +691,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       if (action === 'roll-screen') rolls.set(screener.id, rollTarget(screener, next))
       emit('movement', `${screener.name} screens ${defender.name}, holding the defender in place and taking away their contest.`,
         { type: 'contact', athlete: screener.id, opponent: defender.id })
+      creditPlay(events, 'support', screener)
     } else {
       emit('movement', `${screener.name} cannot get into screening position.`)
     }
@@ -830,6 +832,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     })
   }
 
+  let creator: Athlete | undefined
   function passBall(passer: Athlete, target: string, kickout: boolean, allowRelay = true, lead = false) {
     const receiver = athleteById(next, target)
     const reaction = reacted === undefined ? laneReaction(next.athletes.filter(athlete => athlete.team === defense
@@ -853,7 +856,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const denial = sealing && commands.get(sealing.id)
     const fronted = sealing && denial?.kind === 'deny' && denial.target === receiver.id
       && defenderFrontsPost(athleteById(match, passer.id), athleteById(match, receiver.id), athleteById(match, sealing.id))
-    if (fronted && sealing) emit('movement', `${sealing.name} fronts ${receiver.name} and breaks the post seal.`)
+    if (fronted && sealing) {
+      emit('movement', `${sealing.name} fronts ${receiver.name} and breaks the post seal.`)
+      creditPlay(events, 'defense', sealing)
+    }
     const sealed = sealing && !fronted && distance(sealing.position, receiver.position) <= 4.5
       && distance(receiver.position, hoop) <= POST_FINISH_RANGE
     const matched = matchesCut(nextOrder, movement)
@@ -873,6 +879,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (random.next() * 100 < chance) {
       if (controlsTempo(passer, range, lane.length > 0)) efficientPassers.add(passer.id)
       next.holder = receiver.id
+      creator = passer
       const pressure = shotEstimate(next, receiver, screened).pressure
       const read = kickout ? (pressure > 0 ? ' with the shooter covered' : ' for an open look') : ''
       emit('ball', `${passer.name} ${kickout ? 'kicks out to' : lead ? 'leads' : 'finds'} ${receiver.name}${read} (${passDetail}).`,
@@ -892,11 +899,15 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         const wall = next.athletes.find(defender => commands.get(defender.id)?.kind === 'wall-rim' && !screened.has(defender.id)
           && distance(receiver.position, defender.position) <= SCREEN_CONTEST_RANGE)
         const tag = screenContest(receiver, 'tag-roll')
-        if (wall) emit('ball', `${wall.name} walls off the rim. ${receiver.name} catches and holds the ball.`,
-          { type: 'screen-coverage', route: 'roll', defender: wall.id, receiver: receiver.id }, undefined, { signature: 'paint-control', athlete: wall.id })
-        else if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
-          { type: 'screen-coverage', route: 'roll', defender: tag.id, receiver: receiver.id })
-        else {
+        if (wall) {
+          emit('ball', `${wall.name} walls off the rim. ${receiver.name} catches and holds the ball.`,
+            { type: 'screen-coverage', route: 'roll', defender: wall.id, receiver: receiver.id }, undefined, { signature: 'paint-control', athlete: wall.id })
+          creditPlay(events, 'defense', wall)
+        } else if (tag) {
+          emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
+            { type: 'screen-coverage', route: 'roll', defender: tag.id, receiver: receiver.id })
+          creditPlay(events, 'defense', tag)
+        } else {
           emit('ball', `${receiver.name} catches on the roll and shoots.`)
           takeShot(receiver, true)
         }
@@ -906,9 +917,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         const shot = shotEstimate(next, receiver, screened)
         if (shot.points === 3 && shot.range <= 34) {
           const track = screenContest(receiver, 'track-pop')
-          if (track) emit('ball', `${track.name} closes on the pop. ${receiver.name} catches and holds the ball.`,
-            { type: 'screen-coverage', route: 'pop', defender: track.id, receiver: receiver.id })
-          else {
+          if (track) {
+            emit('ball', `${track.name} closes on the pop. ${receiver.name} catches and holds the ball.`,
+              { type: 'screen-coverage', route: 'pop', defender: track.id, receiver: receiver.id })
+            creditPlay(events, 'defense', track)
+          } else {
             emit('ball', `${receiver.name} catches on the pop and shoots from three.`)
             takeShot(receiver)
           }
@@ -930,6 +943,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         type: 'ball', action: interceptor ? 'interception' : 'pass', from: passer.position,
         to: interceptor?.position ?? (full ? out : receiver.position), holder: interceptor?.id,
       })
+      if (interceptor) creditPlay(events, 'defense', interceptor)
       changePossession(!full ? 'After the turnover,' : interceptor ? 'After the interception,' : 'Pass out of bounds.', interceptor, out)
     }
   }
@@ -943,10 +957,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       events.push({ kind: 'score', team: offense, points: shot.points, cue: flight,
         text: `${shooter.name} scores ${shot.points} (${detail}).`,
         ...(onRoll ? { achievement: focusAchievement('roll-basket', shooter) } : {}) })
+      creditPlay(events, 'scoring', shooter)
+      if (creator) creditPlay(events, 'creation', creator)
       changePossession('After the basket,')
       return
     }
     emit('ball', `${shooter.name} misses a ${shot.points}-point attempt (${detail}).`, flight)
+    if (creator) creditPlay(events, 'creation', creator)
     const position = stepToward(hoop, shooter.position, 2 + random.next() * 6)
     const distances = next.athletes.map(athlete => distance(athlete.position, position))
     const nearest = Math.min(...distances)
@@ -970,6 +987,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         cue: { type: 'ball', action: 'rebound', from: hoop, via: position, to: athlete.position, holder: athlete.id },
         text: `${athlete.name} takes the ${offensive ? 'offensive' : 'defensive'} rebound.`,
       })
+      creditPlay(events, offensive ? 'support' : 'defense', athlete)
       if (offensive) {
         next.holder = athlete.id
         offensiveRebound = true
@@ -1009,6 +1027,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const defender = pressure[0]
     emit('turnover', `${defender.name} strips ${holder.name} on the drive (${Math.round(stripChance)}% turnover risk).`,
       { type: 'ball', action: 'strip', from: holder.position, to: defender.position, holder: defender.id })
+    creditPlay(events, 'defense', defender)
     if (guardingDriver(defender)) contactReward = { id: defender.id, stamina: secondEffortRefund(events, defender) }
     changePossession('After the strip,', defender)
   } else {

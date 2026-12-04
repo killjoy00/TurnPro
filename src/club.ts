@@ -1,3 +1,4 @@
+import { contributionExperience, isContributionGoal, isContributionKind, type ContributionTotals } from './career-contributions.ts'
 import {
   athleteSeason, athleteSeasonLog, availableDevelopmentGoals, type AthleteAppearance, type CampMilestone, type GoalFocus, type MasteryMilestone,
 } from './athlete-season.ts'
@@ -604,7 +605,7 @@ export function setDevelopmentGoal(club: Club, id: string, focus: GoalFocus | nu
 }
 
 export function settleFixture(club: Club, score: Score, players: readonly { team: number; stamina: number }[],
-  appearances?: readonly Appearance[]): Club {
+  appearances?: readonly Appearance[], contributions?: ReadonlyMap<string, ContributionTotals>): Club {
   const fixture = nextFixture(club)
   const pending = club.pending
   if (!fixture || !pending) throw new Error('There is no current fixture.')
@@ -625,15 +626,14 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
       ? pending.start.match.rotation.slot : appearance.slot
     const role = roleName(fixture.sport, courtSlot)
     const starts = player.roleStarts[fixture.sport]
-    const experience = appearance.orders >= 3 ? 2 : 1
+    const contribution = contributions?.get(player.id) ?? {}
+    const experience = contributionExperience(contribution)
     const savedName = pending.start && fixtureAthleteName(pending.start, appearance.slot)
     const rewarded = focusMatchesAthlete(focus, savedName ?? profile(player.id).name, player.id)
     const xp = experience + (rewarded ? FOCUS_XP : 0)
     const mastery = growMastery(player, experience)
-    const entry: AthleteAppearance = [player.id, courtSlot, appearance.orders, xp]
     const milestone = masteryMilestone(player, mastery)
-    if (milestone) entry[4] = milestone
-    participants.push(entry)
+    participants.push([player.id, courtSlot, appearance.orders, xp, milestone ?? null, contribution])
     const technical = rewarded && skill ? { ...player.technical,
       [sport]: { ...player.technical[sport], [skill]: Math.min(MAX_TECHNICAL_RANK, player.technical[sport][skill] + 1) },
     } : player.technical
@@ -692,12 +692,15 @@ function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: R
     if (!Array.isArray(game) || game.length > slots + Number(sport === 'basketball')) return false
     const seen = new Set<string>()
     for (const entry of game) {
-      if (!Array.isArray(entry) || (entry.length !== 4 && entry.length !== 5)) return false
-      const [id, slot, orders, xp, mastery] = entry
+      if (!Array.isArray(entry) || entry.length < 4 || entry.length > 6) return false
+      const [id, slot, orders, xp, mastery, contributions] = entry
       if (!seasonAthlete(id) || seen.has(id) || !integer(slot, 0, slots - 1) || !integer(orders, 0, TURN_LIMITS[sport])) return false
-      const baseXp = orders >= 3 ? 2 : 1
+      const tracked = entry.length === 6
+      if (tracked && (!record(contributions) || Object.entries(contributions).some(([kind, count]) =>
+        !isContributionKind(kind) || !integer(count, 1, TURN_LIMITS[sport] * 4)))) return false
+      const baseXp = tracked ? contributionExperience(contributions) : orders >= 3 ? 2 : 1
       if (xp !== baseXp && xp !== baseXp + FOCUS_XP) return false
-      if (entry.length === 5 && !validMasteryMilestone(mastery)) return false
+      if (entry.length >= 5 && !(tracked && mastery === null) && !validMasteryMilestone(mastery)) return false
       seen.add(id)
     }
     return true
@@ -707,7 +710,7 @@ function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: R
   const sports = seasonSports(state.mode)
   if (log.goals !== undefined && (!record(log.goals) || Object.entries(log.goals).some(([id, goal]) =>
     !seasonAthlete(id) || !record(goal) || !integer(goal.from, log.from, state.results.length)
-    || (goal.focus === 'multi-sport' ? sports.length < 2 : !sports.includes(goal.focus as Sport))))) return false
+    || (goal.focus === 'multi-sport' ? sports.length < 2 : !isContributionGoal(goal.focus) && !sports.includes(goal.focus as Sport))))) return false
 
   if (log.camp === undefined) return true
   if (!Array.isArray(log.camp) || log.camp.length > fixtures.length * CAMP_SESSIONS) return false

@@ -141,6 +141,7 @@ export interface FixtureFeedback {
   milestones: readonly string[]
   focus?: MatchFocus
   reward?: string
+  matchContributions?: readonly string[]
 }
 
 export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
@@ -937,6 +938,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       checklist.hidden = true
       actions.innerHTML = season
         ? `<p class="instructions">Fixture recorded. Return to the club to prepare for the next match.</p>
+          ${feedback.matchContributions?.length ? `<details class="match-contributions" open>
+          <summary>On-field development</summary><ul>
+          ${feedback.matchContributions.map(contribution => `<li>${contribution}</li>`).join('')}</ul></details>` : ''}
           ${feedback.milestones.length ? `<details class="technical-options">
           <summary>Mastery milestones · ${feedback.milestones.length}</summary><ul>
           ${feedback.milestones.map(milestone => `<li>${milestone}</li>`).join('')}</ul></details>` : ''}`

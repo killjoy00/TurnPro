@@ -1532,3 +1532,19 @@ html[data-contrast="high"] .marker { border-width: 2px; }
     radial-gradient(circle at 66% 59%, #dff4ff 0 1px, transparent 1.5px),
     radial-gradient(circle at 87% 43%, #dff4ff 0 1px, transparent 1.65px);
 }
+
+.season-plays {
+  list-style: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; margin: 5px 0 0;
+}
+.season-plays li {
+  padding: 3px 7px; border: 1px solid #527d85; border-radius: 3px; background: #173a46;
+  color: #d8f0ed; font-size: .74rem;
+}
+.season-play-totals { margin: 0 0 8px; }
+.season-xp-note { color: var(--muted); font-size: .78rem; margin: 0 0 8px; }
+.match-contributions {
+  padding: 8px 10px; border: 1px solid #57838e; border-radius: 5px; background: #142d40;
+}
+.match-contributions summary { color: #beece4; font-size: .86rem; font-weight: 700; cursor: pointer; }
+.match-contributions ul { padding-inline-start: 17px; margin: 7px 0 0; list-style: disc; }
+.match-contributions li { color: #d3e6ef; font-size: .8rem; line-height: 1.48; }

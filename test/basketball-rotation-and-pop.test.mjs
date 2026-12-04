@@ -85,7 +85,7 @@ test('the club rotation replaces one athlete at an inbound and restores both ide
   assert.deepEqual(match.rotation.orders, [0, 3])
   assert.equal(saved.pending, null)
   const role = roleName('basketball', sixth.slot)
-  for (const [id, xp] of [['vale', 1], ['rowan', 2]]) {
+  for (const [id, xp] of [['vale', 1], ['rowan', 1]]) {
     const player = saved.roster.find(entry => entry.id === id)
     assert.equal(player.xp.basketball - club.roster.find(entry => entry.id === id).xp.basketball, xp)
     assert.equal(player.roleStarts.basketball[role], 1)

@@ -1,3 +1,5 @@
+import { athleteSeason } from './athlete-season.ts'
+import { contributionExperience, recordedContributions } from './career-contributions.ts'
 import { installAuthoredAthletes } from './authored-athletes.ts'
 import readyArt from './art/ready.webp'
 import basketballArt from './art/basketball.webp'
@@ -697,7 +699,17 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       return milestones
     })
     if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
-    return { milestones, focus: earned, reward }
+    const matchContributions = next.athleteLog?.games.at(-1)?.flatMap(([id, , , , , counts]) => {
+      if (!counts) return []
+      const entries = recordedContributions(counts)
+      const progress = next.athleteLog?.goals?.[id] && athleteSeason(next, next.season, id).progress
+      const prior = progress && athleteSeason(previous, previous.season, id).progress
+      const completed = progress && prior && progress.count >= progress.target && prior.count < prior.target
+      if (!entries.length && !completed) return []
+      const credit = contributionExperience(counts) > 1 ? ' · +1 contribution XP' : ''
+      return [`${profile(id).name} · ${entries.map(play => `${play.label} ${play.count}`).join(' · ')}${credit}${completed ? ' · Development goal complete' : ''}`]
+    })
+    return { milestones, focus: earned, reward, matchContributions }
   }
   const savedFocus = active.pending?.focus
   if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus })
