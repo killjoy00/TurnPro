@@ -777,6 +777,10 @@ try {
   assert.match(await reedRecap.innerText(), /\+5 XP[\s\S]*Completions \/ throws\s+1 \/ 1[\s\S]*Chances created 1 · \+1 contribution XP/)
   assert.match(await reedRecap.locator('.fixture-recap-goal').innerText(), /1 of 3 fixtures · \+1 this match/)
   assert.match(await valeRecap.innerText(), /Catches \/ targets\s+1 \/ 1[\s\S]*Support plays 1 · \+1 contribution XP/)
+  assert.ok((await gameCredit.boundingBox()).width > 1000)
+  assert.ok((await reedRecap.boundingBox()).width >= 236)
+  assert.ok(await gameCredit.locator('[data-recap-id]').evaluateAll(cards =>
+    cards.every(card => card.scrollWidth === card.clientWidth)))
   if (capture) await gameCredit.screenshot({ path: join(capture, 'football-fixture-recap.png') })
   await goals.setViewportSize({ width: 390, height: 844 })
   assert.equal(await goals.evaluate(() => document.documentElement.scrollWidth), 390)

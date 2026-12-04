@@ -1589,6 +1589,14 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .match-contributions summary { color: #beece4; font-size: .86rem; font-weight: 700; cursor: pointer; }
 .match-contributions ul { padding-inline-start: 17px; margin: 7px 0 0; list-style: disc; }
 .match-contributions li { color: #d3e6ef; font-size: .8rem; line-height: 1.48; }
+.tactical-broadcast .plan:has(.fixture-recap) {
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "focus" "check" "settings" "actions";
+}
+.tactical-broadcast .plan:has(.fixture-recap) :is(.orders, .commit-area) { display: none; }
+.tactical-broadcast .actions:has(.fixture-recap) {
+  grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start;
+}
+.tactical-broadcast .actions:has(.fixture-recap) > * { grid-column: 1; }
 .fixture-recap > summary small { margin-inline-start: 6px; color: #a9c8d7; font-weight: 500; }
 .fixture-recap-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(236px, 100%), 1fr));
@@ -1599,6 +1607,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   background: linear-gradient(155deg, #20394d, #15273a 75%); border: 1px solid #496b82; border-radius: 5px;
 }
 .fixture-recap-athlete header { display: flex; gap: 7px; align-items: center; }
+.fixture-recap-athlete header > div { min-width: 0; overflow-wrap: anywhere; }
 .fixture-recap-athlete canvas { width: 40px; height: 40px; flex: none; border-radius: 4px; }
 .fixture-recap-athlete h3 { margin: 0; font-size: .96rem; color: #e9f3fa; }
 .fixture-recap-athlete small, .fixture-recap-athlete p { font-size: .77rem; }
