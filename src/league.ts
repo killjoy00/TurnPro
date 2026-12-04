@@ -1,10 +1,11 @@
+import type { AthleteSeasonLog } from './athlete-season.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
-import { planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
-import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4 } from './soccer-opponent.ts'
-import { planTurn as hockeyAI, planTurnV1 as hockeyV1, type HockeyStyle } from './hockey-opponent.ts'
+import { planTurn as basketballAI, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
+import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4, planTurnV5 as soccerV5 } from './soccer-opponent.ts'
+import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 
 export const SPORTS = ['basketball', 'soccer', 'hockey', 'football'] as const
@@ -89,6 +90,7 @@ export interface SeasonRecord {
   mode: SeasonMode
   calendar?: 'cups'
   honorLineups?: Record<number, string[]>
+  athleteLog?: AthleteSeasonLog
   results: Score[]
   league: LeagueProgress | null
 }
@@ -148,33 +150,35 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
-    let match = options && options.rulesVersion < basketball.RULES_VERSION
-      ? basketball.createHalfCourtMatch(seed, openingTeam, options.rulesVersion) : basketball.createMatch(seed, openingTeam)
+    const rules = options?.rulesVersion ?? basketball.RULES_VERSION
+    let match = basketball.fullCourtRules(rules)
+      ? basketball.createMatch(seed, openingTeam, rules) : basketball.createHalfCourtMatch(seed, openingTeam, rules)
+    const plan = rules === basketball.RULES_VERSION ? basketballAI : basketballV3
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
-        basketballAI(match, 0, home.basketball), basketballAI(match, 1, away.basketball),
+        plan(match, 0, home.basketball), plan(match, 1, away.basketball),
       ]).match
     }
     return match.score
   }
   if (fixture.sport === 'hockey') {
     let match = hockey.createMatch(seed, openingTeam)
-    const plan = options?.opponentPolicy === 1 ? hockeyV1 : hockeyAI
+    const plan = options?.opponentPolicy === 1 ? hockeyV1 : options?.opponentPolicy === 4 ? hockeyV4 : hockeyAI
     while (!hockey.finished(match)) match = hockey.resolveTurn(match, [plan(match, 0, home.hockey), plan(match, 1, away.hockey)]).match
     return match.score
   }
   if (fixture.sport === 'football') {
     let match = football.createMatch(seed, openingTeam)
-    if (options?.rulesVersion === football.PREVIOUS_RULES_VERSION) match.rulesVersion = football.PREVIOUS_RULES_VERSION
+    if (options) match.rulesVersion = options.rulesVersion
     const plan = options?.opponentPolicy === 1 ? footballV1 : footballAI
     while (!football.finished(match)) match = football.resolveTurn(match, [plan(match, 0, home.football), plan(match, 1, away.football)]).match
     return match.score
   }
   let match = soccer.createMatch(seed, openingTeam, 3, away.soccer)
-  if (options?.rulesVersion === soccer.PREVIOUS_RULES_VERSION) match.rulesVersion = soccer.PREVIOUS_RULES_VERSION
+  if (options) match.rulesVersion = options.rulesVersion
   match.shapes[0] = home.soccer
   const plan = options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2
-    : options?.opponentPolicy === 4 ? soccerV4 : soccerAI
+    : options?.opponentPolicy === 4 ? soccerV4 : match.rulesVersion === soccer.RULES_VERSION ? soccerAI : soccerV5
   while (!soccer.finished(match)) {
     match = soccer.resolveTurn(match, [plan(match, 0), plan(match, 1)]).match
   }

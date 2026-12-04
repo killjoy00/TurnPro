@@ -4,7 +4,7 @@ import { laneReaders, threatensLane } from './opponent-lanes.ts'
 import {
   attackGoal, baseAssignment, commandTarget, direction, isPass, legalCommands, passEstimate,
   overlappingBack, previewCutback, previewMovement, previewPass, runDestination, shotEstimate, startsOffside, HALF_TURNS, PITCH, SHOT_RANGE,
-  PREVIOUS_RULES_VERSION, RULES_VERSION, TRACK_OVERLAP_RANGE,
+  coversBoxCatch, PREVIOUS_RULES_VERSION, RULES_VERSION, TRACK_OVERLAP_RANGE,
   type Command, type Footballer, type Match, TURN_LIMIT,
 } from './soccer.ts'
 
@@ -222,9 +222,9 @@ export function planTurnV4(match: Match, team: Team): Command[] {
     .slice(0, match.commandLimit)
 }
 
-export function planTurn(match: Match, team: Team): Command[] {
+export function planTurnV5(match: Match, team: Team): Command[] {
   const baseline = planTurnV4(match, team)
-  if (match.turn > TURN_LIMIT || match.rulesVersion !== RULES_VERSION) return baseline
+  if (match.turn > TURN_LIMIT || match.rulesVersion === PREVIOUS_RULES_VERSION) return baseline
   const winger = findAthlete(match.athletes, match.holder)
   const back = overlappingBack(match, winger)
   if (!back) {
@@ -287,4 +287,72 @@ export function planTurn(match: Match, team: Team): Command[] {
   if (!best) return baseline
   return [outlet, best.overlap, ...best.setup, ...baseline.filter(order =>
     order.athlete !== winger.id && order.athlete !== back.id && order.athlete !== best.target.id)].slice(0, match.commandLimit)
+}
+
+function boxPlays(match: Match, ball: Footballer) {
+  const goal = attackGoal(match, ball.team)
+  const legal = legalCommands(match, ball.id)
+  const services = legal.filter(order => order.kind === 'cross' || order.kind === 'cutback')
+  const back = overlappingBack(match, ball)
+  const feed = back && legal.find((order): order is Extract<Command, { kind: 'pass' }> =>
+    order.kind === 'pass' && order.target === back.id)
+  const overlaps = feed && back ? legalCommands(match, back.id)
+    .filter((order): order is Extract<Command, { kind: 'overlap' }> & { target: string } =>
+      order.kind === 'overlap' && order.target !== undefined) : []
+  return [...services, ...overlaps].flatMap(delivery => {
+    const runner = findAthlete(match.athletes, delivery.target)
+    const runs = legalCommands(match, runner.id).filter(order => order.kind === 'box-run'
+      && (delivery.kind === 'cross' ? order.target !== 2 : order.target === 2))
+    const order = delivery.kind === 'overlap' ? feed : delivery
+    if (!order) return []
+    return runs.flatMap(run => {
+      const setup = delivery.kind === 'overlap' ? [delivery, run] : [run]
+      const first = previewPass(match, order, setup)
+      if (first.offside || !first.available || first.chance < 56) return []
+      const cutback = delivery.kind === 'overlap' ? previewCutback(match, delivery, setup) : undefined
+      if (delivery.kind === 'overlap' && (!cutback || cutback.chance < 52)) return []
+      const arrival = cutback?.to ?? first.destination
+      if (distance(arrival, goal) > SHOT_RANGE) return []
+      const chance = (cutback?.chance ?? 100) * first.chance / 100
+      const shot = shotEstimate(match, { ...runner, position: arrival })
+      const room = Math.min(12, ...match.athletes.filter(player => player.team !== ball.team && player.slot !== 0)
+        .map(defender => distance(defender.position, arrival)))
+      return [{ runner, arrival, run, plan: [order, ...setup], value: chance * shot.goal / 100, room }]
+    })
+  })
+}
+
+export function planTurn(match: Match, team: Team): Command[] {
+  const baseline = planTurnV5(match, team)
+  if (match.rulesVersion !== RULES_VERSION || match.turn > TURN_LIMIT) return baseline
+  const holder = findAthlete(match.athletes, match.holder)
+  if (Math.abs(holder.position.y - PITCH.length / 2) < 16 || distance(holder.position, attackGoal(match, holder.team)) > 52) return baseline
+  const plays = boxPlays(match, holder).sort((a, b) => b.value - a.value)
+
+  if (holder.team === team) {
+    if (baseline.some(order => order.kind === 'relay' || order.kind === 'cut-and-finish')) return baseline
+    const threshold = baseline[0]?.kind === 'shoot' ? shotEstimate(match, holder).goal + 4 : 12
+    const quality = (play: typeof plays[number]) => play.value - (12 - play.room) * 0.65
+    const play = plays.sort((a, b) => quality(b) - quality(a))[0]
+    if (!play || quality(play) <= threshold) return baseline
+    return [...play.plan, ...baseline.filter(order => !play.plan.some(chosen => chosen.athlete === order.athlete))]
+      .slice(0, match.commandLimit)
+  }
+
+  const presser = baseline.find(order => order.kind === 'press')
+  const tracker = baseline.find(order => order.kind === 'track-overlap')
+  for (const play of plays.filter(option => option.value >= 8)) {
+    const marks = match.athletes.filter(player => player.team === team && player.id !== presser?.athlete && player.id !== tracker?.athlete
+      && (player.signature !== 'jump-lane' || baseline.some(order => order.athlete === player.id)))
+      .flatMap(player => legalCommands(match, player.id).filter(order => order.kind === 'mark-runner' && order.target === play.runner.id))
+      .map(order => ({ order, to: previewMovement(match, order, [play.run])! }))
+      .filter(({ to }) => coversBoxCatch(match, holder.team, to, play.arrival))
+      .map(({ order, to }) => ({ order, gap: distance(to, play.arrival) }))
+      .sort((a, b) => a.gap - b.gap)
+    const mark = marks[0]
+    if (mark) {
+      return [mark.order, ...baseline.filter(order => order.athlete !== mark.order.athlete)].slice(0, match.commandLimit)
+    }
+  }
+  return baseline
 }

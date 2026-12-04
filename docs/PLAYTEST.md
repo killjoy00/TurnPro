@@ -38,8 +38,12 @@ For each sport, note the first time you had to guess what to do, one result you 
 
 | Drill | Compare |
 | --- | --- |
-| Practice the pick-and-roll | Make the rolling pass against normal coverage, then try a switch or paint help in a match. Look for which defender contests the roller. |
+| Practice guarding the pop | Send Vale out to Park on the wing. Compare the planned route to where Vale actually arrives. In a full match, try guarding the paint against a shooter who pops and see whether they still get a three. |
+| Practice tagging the roll | Send Okafor into the paint to meet Grant. Look for the completed pass and the denied shot. In a full match, try giving the order to a defender who starts farther away. |
 | Practice switching play | Switch to an open far flank. Later, try switching into a marked receiver and compare the projected landing. |
+| Practice a cross | Send Adeyemi to the near post. Try the far post in a full match and compare which defender can reach the delivery. |
+| Practice a byline cutback | Send Adeyemi back into the cutback lane. Compare with a run past the passer and check where the ball ends up. |
+| Practice marking a box runner | Get goal-side of Duarte before the cross arrives. Compare with a late defender and look for the first-time shot or the held ball. |
 | Practice a bank breakout | Compare a straight pass through the forecheck with a route off the boards. Queue the receiver’s outlet movement and look for how the estimate changes. |
 | Practice play-action | Compare the catch and sack estimates to a quick pass. See how a slant and protection change the play, then look for an opponent who stays deep. |
 

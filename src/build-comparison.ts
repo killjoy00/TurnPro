@@ -1,0 +1,216 @@
+import * as basketball from './basketball.ts'
+import * as soccer from './soccer.ts'
+import * as hockey from './hockey.ts'
+import * as football from './football.ts'
+import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
+import {
+  CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, clubAthlete, keeperSlot, profile,
+  ratings, ROLES, TECHNIQUES, type Club, type ClubAthlete, unlocked, unlockRequirement,
+} from './club.ts'
+import { seasonSports, type Sport } from './league.ts'
+import { MAX_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
+import type { AthleteBuild, AthleteSnapshot, PlanCommand, Technique } from './match.ts'
+
+export interface Loadout {
+  passive: Technique | null
+  signature: Signature | null
+}
+
+interface ExampleOrder {
+  label: string
+  stamina: number
+}
+
+export type BuildTrial =
+  | { sport: 'basketball'; match: basketball.Match; athleteId: string }
+  | { sport: 'soccer'; match: soccer.Match; athleteId: string }
+  | { sport: 'hockey'; match: hockey.Match; athleteId: string }
+  | { sport: 'football'; match: football.Match; athleteId: string }
+
+interface Scenario {
+  trial: BuildTrial
+  label: string
+  orders: Map<string, ExampleOrder>
+  example?: { label: string; value: string }
+}
+
+export function equippedLoadout(athlete: ClubAthlete, sport: Sport): Loadout {
+  return { passive: athlete.equipped[sport], signature: athlete.signature[sport] }
+}
+
+export function previewPositions(athlete: ClubAthlete, sport: Sport): number[] {
+  return ROLES[sport].flatMap((_, slot) =>
+    slot === keeperSlot(sport) && !profile(athlete.id).keeper ? [] : [slot])
+}
+
+export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Sport, loadout: Loadout) {
+  const { passive, signature } = loadout
+  const passiveReady = unlocked(player, sport, passive)
+  const signatureReady = signature === null || player.learned[sport].includes(signature)
+  const ability = signature === null ? undefined : SIGNATURES[signature]
+  const canBook = signature !== null && seasonSports(club.mode).includes(sport) && canLearnSignature(player, sport, signature)
+    && canBookCamp(club, { athlete: player.id, kind: 'lesson', sport, signature })
+  const remaining = CAMP_SESSIONS - campSessions(club).length
+  return {
+    ready: passiveReady && signatureReady,
+    canLearnAndEquip: passiveReady && canBook,
+    passive: passiveReady ? 'Ready to equip · no camp session' : passive && unlockRequirement(passive),
+    signature: signatureReady ? 'Ready to equip · no camp session' : ability && {
+      specialty: ability.specialty, specialtyMet: player.specialty === ability.specialty,
+      mastery: player.mastery[ability.specialty], masteryNeeded: SIGNATURE_MASTERY,
+      xp: player.xp[sport], xpNeeded: SIGNATURE_XP, canBook, remaining,
+    },
+  }
+}
+
+export function comparisonPassives(player: ClubAthlete, sport: Sport): Technique[] {
+  return (Object.keys(TECHNIQUES) as Technique[]).filter(key => {
+    const ability = TECHNIQUES[key]
+    return unlocked(player, sport, key) || !ability.specialty || ability.specialty === player.specialty
+      || player.mastery[ability.specialty] >= MAX_MASTERY
+  })
+}
+
+export function comparisonSignatures(sport: Sport): Signature[] {
+  return (Object.keys(SIGNATURES) as Signature[]).filter(key => signatureAvailable(key, sport))
+}
+
+function orders<Command extends PlanCommand>(label: string, legal: readonly Command[],
+  describe: (order: Command) => string, actions: Readonly<Record<string, { stamina: number }>>, trial: BuildTrial, example?: Scenario['example']): Scenario {
+  const options = new Map<string, ExampleOrder>()
+  for (const order of legal) {
+    if (!options.has(order.kind)) options.set(order.kind, { label: describe(order), stamina: actions[order.kind].stamina })
+  }
+  return { label, orders: options, trial, example }
+}
+
+function placeBuild<A extends AthleteSnapshot>(player: A, build: AthleteBuild) {
+  const { finishing, ...other } = build
+  Object.assign(player, other, 'shooting' in player ? { shooting: finishing } : { finishing })
+}
+
+function previewLineup(club: Club, id: string, sport: Sport, slot: number, build: AthleteBuild) {
+  const lineup = [...club.lineups[sport]]
+  const previous = lineup.indexOf(id)
+  if (previous >= 0) lineup[previous] = lineup[slot]
+  lineup[slot] = id
+  return lineup.map((member, index) => index === slot ? build : ratings(clubAthlete(club, member), sport, index))
+}
+
+function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'football'>, slot: number, build: AthleteBuild): Scenario[] {
+  const lineup = previewLineup(club, athlete, sport, slot, build)
+  const line = sport === 'hockey' && slot >= 5 && slot < 10 ? 1 : 0
+  const id = `0-${sport === 'hockey' ? slot === 10 ? 5 : slot % 5 : slot}`
+  const examples = ['With possession', 'Supporting the ball or puck', 'Defending'] as const
+  return examples.map((label, situation) => {
+    if (sport === 'basketball') {
+      const match = situation === 2 ? basketball.createMatch(19, 1) : basketball.createPickAndPopPractice()
+      const player = basketball.athleteById(match, id)
+      for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) {
+        placeBuild(teammate, lineup[Number(teammate.id.slice(2))])
+      }
+      if (situation === 0) {
+        match.holder = id
+        player.position = { x: 14, y: 25 }
+      } else if (situation === 1) {
+        match.holder = id === '0-0' ? '0-4' : '0-0'
+        player.position = { x: 12, y: 22 }
+      }
+      const legal = basketball.legalCommands(match, id)
+      const shot = legal.some(order => order.kind === 'shoot') ? basketball.shotEstimate(match, player) : undefined
+      const example = shot && { label: 'Shot from this position', value: `${shot.chance}%` }
+      return orders(label, legal, order => basketball.commandLabel(match, order), basketball.ACTIONS, { sport, match, athleteId: id }, example)
+    }
+    if (sport === 'soccer') {
+      const match = situation === 2 ? soccer.createMatch(19, 1) : soccer.createCrossingPractice()
+      const player = soccer.athleteById(match, id)
+      for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) placeBuild(teammate, lineup[teammate.slot])
+      if (situation === 0) {
+        match.holder = id
+        if (slot !== 0) player.position = { x: 81, y: 20 }
+      } else if (situation === 1) {
+        match.holder = id === '0-8' ? '0-6' : '0-8'
+        if (slot !== 0) player.position = { x: 83, y: 28 }
+      }
+      const legal = soccer.legalCommands(match, id)
+      const shot = legal.some(order => order.kind === 'shoot') ? soccer.shotEstimate(match, player) : undefined
+      const example = shot && { label: 'Shot from this position', value: `${shot.goal}%` }
+      return orders(label, legal, order => soccer.commandLabel(match, order), soccer.ACTIONS, { sport, match, athleteId: id }, example)
+    }
+    const match = situation === 2 ? hockey.createMatch(19, 1) : hockey.createRushPractice()
+    const player = hockey.athleteById(match, id)
+    for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) {
+      placeBuild(teammate, lineup[teammate.slot === 5 ? 10 : teammate.slot + line * 5])
+    }
+    // The scenario starts with the chosen line on the ice. Use the club's actual bench and stamina.
+    match.lines[0] = line
+    match.bench[0] = [lineup.slice(0, 5).map(player => player.stamina), lineup.slice(5, 10).map(player => player.stamina)]
+    match.club = { lineup, orders: Array<number>(11).fill(0), played: Array<boolean>(11).fill(false) }
+    if (situation === 0) {
+      match.holder = id
+      if (player.slot !== 5) player.position = { x: 74, y: 14 }
+    } else if (situation === 1) {
+      match.holder = id === '0-0' ? '0-1' : '0-0'
+      if (player.slot !== 5) player.position = { x: 82, y: 33 }
+    }
+    const legal = hockey.legalCommands(match, id)
+    const shot = legal.some(order => order.kind === 'shoot') ? hockey.shotEstimate(match, player) : undefined
+    const example = shot && { label: 'Shot from this position', value: `${shot.goal}%` }
+    return orders(label, legal, order => hockey.commandLabel(match, order), hockey.ACTIONS, { sport, match, athleteId: id }, example)
+  })
+}
+
+function footballExamples(club: Club, id: string, slot: number, build: AthleteBuild): Scenario[] {
+  const lineup = previewLineup(club, id, 'football', slot, build)
+  return ([0, 1] as const).map(team => {
+    const match = football.createMatch(19, team, lineup)
+    const player = match.athletes.find(athlete => athlete.team === 0 && football.clubPosition(match, athlete) === slot)!
+    const legal = football.legalCommands(match, player.id)
+    const outlet = player.slot === 1 && legal.find(order => order.kind === 'release-flat')
+    const flat = outlet && football.legalCommands(match, match.holder).find(order => order.kind === 'flat-pass')
+    const quick = legal.find(order => order.kind === 'quick-pass')
+    const example = flat && 'target' in flat && outlet ? { label: 'Catch chance with release to the flat',
+      value: `${football.playEstimate(match, flat, [flat, outlet]).chance}%` }
+      : quick && 'target' in quick ? { label: 'Quick-pass catch chance without a route order',
+        value: `${football.playEstimate(match, quick, [quick]).chance}%` } : undefined
+    return orders(team === 0 ? 'Offensive snap' : 'Defensive snap',
+      legal, order => football.commandLabel(match, order), football.ACTIONS, { sport: 'football', match, athleteId: player.id }, example)
+  })
+}
+
+function buildScenarios(club: Club, player: ClubAthlete, sport: Sport, slot: number, loadout: Loadout) {
+  if (!previewPositions(player, sport).includes(slot)) throw new Error('Choose an eligible position for this athlete.')
+  const { technique: _technique, signature: _signature, ...base } = ratings(player, sport, slot)
+  const build: AthleteBuild = {
+    ...base, ...(loadout.passive ? { technique: loadout.passive } : {}),
+    ...(loadout.signature ? { signature: loadout.signature } : {}),
+  }
+  return sport === 'football' ? footballExamples(club, player.id, slot, build) : sameSportExamples(club, player.id, sport, slot, build)
+}
+
+export function createBuildTrial(club: Club, id: string, sport: Sport, slot: number, loadout: Loadout, index: number): BuildTrial {
+  const scenario = buildScenarios(club, clubAthlete(club, id), sport, slot, loadout)[index]
+  if (!scenario) throw new Error('Choose a match situation to practice.')
+  return scenario.trial
+}
+
+export function compareBuilds(club: Club, id: string, sport: Sport, slot: number, candidate: Loadout) {
+  const player = clubAthlete(club, id)
+  const current = equippedLoadout(player, sport)
+  const original = buildScenarios(club, player, sport, slot, current)
+  const alternative = buildScenarios(club, player, sport, slot, candidate)
+  return {
+    current, candidate, stamina: 100 - player.fatigue, role: ROLES[sport][slot],
+    prerequisites: comparisonReadiness(club, player, sport, candidate),
+    changed: current.passive !== candidate.passive || current.signature !== candidate.signature,
+    examples: original.map((before, index) => {
+      const after = alternative[index]
+      return {
+        label: before.label, currentCount: before.orders.size, candidateCount: after.orders.size,
+        comparison: before.example && after.example ? { label: before.example.label, before: before.example.value, after: after.example.value } : undefined,
+        removed: [...before.orders].filter(([kind]) => !after.orders.has(kind)).map(([, order]) => order),
+        added: [...after.orders].filter(([kind]) => !before.orders.has(kind)).map(([, order]) => order),
+      }
+    }),
+  }
+}

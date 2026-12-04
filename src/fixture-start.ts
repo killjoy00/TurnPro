@@ -1,6 +1,6 @@
-import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
-import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
-import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
+import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
+import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
+import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
@@ -18,6 +18,9 @@ export const OPPONENT_POLICY_V2 = 2
 export const OPPONENT_POLICY_V3 = 3
 export const OPPONENT_POLICY_V4 = 4
 export const OPPONENT_POLICY_V5 = 5
+export const OPPONENT_POLICY_V6 = 6
+export const OPPONENT_POLICY_V7 = 7
+export const OPPONENT_POLICY_V8 = 8
 
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
@@ -27,7 +30,8 @@ type SportStart =
 
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1
-  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4 | typeof OPPONENT_POLICY_V5
+  opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
+    | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8
   starters: string[]
 }
 
@@ -99,13 +103,16 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const sport = fixture.sport
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
-    && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === BASKETBALL_RULES)
-    && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === SOCCER_RULES)
-    && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === SOCCER_RULES)
-      || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && rules === FOOTBALL_RULES)))) return false
+    && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === FULL_COURT_RULES_VERSION)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V7 && sport === 'basketball' && rules === BASKETBALL_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V6 && sport === 'hockey' && rules === HOCKEY_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V5 && sport === 'soccer' && rules === OVERLAP_RULES_VERSION)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V8 && sport === 'soccer' && rules === SOCCER_RULES)
+    && !(value.opponentPolicy === OPPONENT_POLICY_V4 && ((sport === 'soccer' && rules === OVERLAP_RULES_VERSION)
+      || (sport === 'hockey' && rules === HOCKEY_RULES) || (sport === 'football' && (rules === FOOTBALL_RULES || rules === FORMATION_FOOTBALL_RULES))))) return false
   const size = sport === 'basketball' ? 5 : sport === 'hockey' ? 6 : 11
   const rotation = match.rotation
-  if (rotation !== undefined && (sport !== 'basketball' || rules !== BASKETBALL_RULES || !record(rotation)
+  if (rotation !== undefined && (sport !== 'basketball' || !fullCourtRules(rules) || !record(rotation)
     || !Number.isInteger(rotation.slot) || !number(rotation.slot, 0, 4) || rotation.active !== 0
     || !Array.isArray(rotation.players) || rotation.players.length !== 2 || !build(rotation.players[0], starters[rotation.slot])
     || !build(rotation.players[1], starters[5]) || !values(rotation.turns, 2, n => n === 0)
@@ -136,23 +143,23 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     }) || typeof match.holder !== 'string' || !match.athletes.some(player => player.id === match.holder && player.team === 0)
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
-  if (match.awaySignature !== undefined && (value.opponentPolicy !== OPPONENT_POLICY_V4 || typeof match.awaySignature !== 'string'
+  if (match.awaySignature !== undefined && ((value.opponentPolicy !== OPPONENT_POLICY_V4 && value.opponentPolicy !== OPPONENT_POLICY_V6) || typeof match.awaySignature !== 'string'
     || !(sport === 'hockey' ? Object.hasOwn(HOCKEY_SIGNATURES, match.awaySignature)
       : sport === 'football' && Object.hasOwn(FOOTBALL_SIGNATURES, match.awaySignature)))) return false
 
   switch (sport) {
-    case 'basketball': return [BASKETBALL_RULES, LANE_RULES_VERSION, PREVIOUS_BASKETBALL_RULES].includes(rules)
+    case 'basketball': return (fullCourtRules(rules) || rules === LANE_RULES_VERSION || rules === PREVIOUS_BASKETBALL_RULES)
       && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
-      && (rules !== BASKETBALL_RULES || (match.phase === 'inbound' && match.possessionClock === POSSESSION_TURNS
+      && (!fullCourtRules(rules) || (match.phase === 'inbound' && match.possessionClock === POSSESSION_TURNS
         && match.openingTeam === 0 && match.frontcourt === false && point(match.inboundFrom, FULL_COURT.width, FULL_COURT.length)))
-    case 'soccer': return (rules === SOCCER_RULES || rules === PREVIOUS_SOCCER_RULES)
+    case 'soccer': return [SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_SOCCER_RULES].includes(rules)
       && (match.homeTactics === undefined || isSoccerTactics(match.homeTactics))
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
       && (match.homeTactics === undefined || isHockeyTactics(match.homeTactics)) && match.lineChangePending === undefined
       && clubLineup(match.club, starters, true) && values(match.lines, 2, line => line === 0)
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
-    case 'football': return (rules === FOOTBALL_RULES || rules === PREVIOUS_FOOTBALL_RULES)
+    case 'football': return [FOOTBALL_RULES, FORMATION_FOOTBALL_RULES, PREVIOUS_FOOTBALL_RULES].includes(rules)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)
       && match.offense === 0 && match.down === 1 && number(match.yard, 1, 99)
       && (match.homeScheme === undefined || isDefensiveScheme(match.homeScheme))

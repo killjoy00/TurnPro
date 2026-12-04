@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { FORMATION_RULES_VERSION } from '../src/football.ts'
 import test from 'node:test'
 import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
+import { OPPONENT_POLICY_V5 } from '../src/fixture-start.ts'
 import { athleteHonors, finalSeries, nextRivalDefenses, rivalDefenses, seasonCalendar, seasonOutcome, rivalPair, SPORTS } from '../src/league.ts'
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
@@ -86,6 +88,16 @@ test('settlement plays the other league match with both clubs’ scouted systems
     club.league.seedOffset = offset
     const otherScore = state => {
       const active = beginClubFixture(state)
+      // Keep the existing golden scores tied to the rules and opponents they were recorded under.
+      if (sport === 'football') {
+        active.pending.rules = FORMATION_RULES_VERSION
+        active.pending.start.match.rulesVersion = FORMATION_RULES_VERSION
+      }
+      if (sport === 'soccer') {
+        active.pending.rules = soccer.OVERLAP_RULES_VERSION
+        active.pending.start.match.rulesVersion = soccer.OVERLAP_RULES_VERSION
+        active.pending.start.opponentPolicy = OPPONENT_POLICY_V5
+      }
       return settleFixture(active, [1, 0], openClubFixture(active).match.athletes).league.otherResults[0]
     }
     assert.deepEqual(otherScore(club), original)
@@ -149,14 +161,16 @@ test('hockey cup and final honors follow actual ice time, survive a season break
   historic.results.push([1, 0], [1, 0])
   const final = beginClubFixture(historic)
   const ice = hockey.resolveTurn(openClubFixture(final).match, [[], []]).match
-  const completed = settleFixture(final, [0, 1], ice.athletes, hockey.clubAppearances(ice))
-  completed.results.push([0, 0])
+  const afterHockey = settleFixture(final, [0, 1], ice.athletes, hockey.clubAppearances(ice))
+  const footballFinal = beginClubFixture(afterHockey)
+  const completed = settleFixture(footballFinal, [0, 0], openClubFixture(footballFinal).match.athletes)
   const next = reload(nextSeason(completed, 'soccer'))
   assert.equal(next.honorLineups, undefined)
   const honors = athleteHonors([...next.history, next], starters[10])
   assert.deepEqual(honors.map(h => [h.season, h.sport, h.honor]), [[1, 'hockey', 'Finals appearance'], [1, 'hockey', 'Cup winner']])
   const legacy = { ...completed, version: 15 }
   delete legacy.honorLineups
+  delete legacy.athleteLog
   assert.deepEqual(athleteHonors([reload(legacy)], starters[0]), [])
   assert.throws(() => reload({ ...completed, honorLineups: { [cup]: ['unknown'] } }), /unknown athlete/)
   assert.throws(() => reload({ ...completed, honorLineups: { 0: ['reed'] } }), /schedule/)

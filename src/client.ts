@@ -1,3 +1,13 @@
+import { installAuthoredAthletes } from './authored-athletes.ts'
+import readyArt from './art/ready.webp'
+import basketballArt from './art/basketball.webp'
+import soccerArt from './art/soccer.webp'
+import hockeyArt from './art/hockey.webp'
+import footballArt from './art/football.webp'
+import athletePortraits from './art/portraits.webp'
+import backArt from './art/backs.webp'
+import keeperArt from './art/keepers.webp'
+import footballContactArt from './art/football-contact.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -11,16 +21,19 @@ import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
-import { chooseMasteryBranch, development, equip, equipSignature, learnSignature, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
+import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, learnSignature, MAX_CLUB_SAVE_SIZE, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
+import { createBuildTrial, equippedLoadout, type BuildTrial } from './build-comparison.ts'
+import type { BuildDraft } from './build-comparison-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
 import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
 import { installMatchSound } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
+import { drawFootballMarks } from './surfaces.ts'
 
 function combinationDetail(passer: AthleteSnapshot, matched: boolean): string {
   if (canCallPlay(passer, matched)) return ` · matched play · +${CALL_PLAY_REFUND} STA to receiver on completion`
@@ -48,7 +61,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     ],
   }, {
     name: 'Practice the pick-and-roll',
-    create: basketball.createPickAndRollPractice,
+    create: () => basketball.createPickAndRollPractice(),
     intro: 'Have Okafor screen and roll, then pass to him as he moves toward the rim.',
     steps: [
       { label: 'Okafor · Screen and roll', athlete: '0-4', kind: 'roll-screen' },
@@ -56,11 +69,27 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     ],
   }, {
     name: 'Practice the pick-and-pop',
-    create: basketball.createPickAndPopPractice,
+    create: () => basketball.createPickAndPopPractice(),
     intro: 'Vale screens for Reed and steps out to the wing. Pass to Vale for a three before the defense recovers.',
     steps: [
       { label: 'Vale · Screen and pop', athlete: '0-1', kind: 'pop-screen' },
       { label: 'Reed · Pass to Vale', athlete: '0-0', kind: 'pass', target: '0-1' },
+    ],
+  }, {
+    name: 'Practice guarding the pop',
+    create: () => basketball.createScreenDefensePractice('track-pop'),
+    intro: 'Park can step to the wing for a three after screening Reed. Keep Reed on the ball and send Vale out to meet Park.',
+    steps: [
+      { label: 'Reed · Mark Quinn', athlete: '0-0', kind: 'mark', target: '1-0' },
+      { label: 'Vale · Track Park’s pop', athlete: '0-1', kind: 'track-pop', target: '1-1' },
+    ],
+  }, {
+    name: 'Practice tagging the roll',
+    create: () => basketball.createScreenDefensePractice('tag-roll'),
+    intro: 'Grant can roll to the rim after screening Reed. Keep Reed on the ball and send Okafor into the paint to meet Grant.',
+    steps: [
+      { label: 'Reed · Mark Quinn', athlete: '0-0', kind: 'mark', target: '1-0' },
+      { label: 'Okafor · Tag Grant’s roll', athlete: '0-4', kind: 'tag-roll', target: '1-4' },
     ],
   }],
   limit: () => basketball.COMMAND_LIMIT,
@@ -71,7 +100,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
     if (command.kind === 'pass' || command.kind === 'lead' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot' || command.kind === 'catch-shoot' || command.kind === 'cut-and-finish') return 'Shoot'
-    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay'].includes(command.kind) ? 'Defend' : 'Support'
+    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay', 'track-pop', 'tag-roll'].includes(command.kind) ? 'Defend' : 'Support'
   },
   preview(match, command, plan) {
     if (command.kind === 'drive') {
@@ -95,6 +124,14 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'pop-screen') return 'Screen, pop to the wing, then shoot a three on a completed pass · '
     if (command.kind === 'substitute') return 'Switch at the inbound · one order · '
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') {
+      const defender = basketball.athleteById(match, command.athlete)
+      const reach = basketball.projectAssignment(match, defender, command)
+      const target = basketball.screenCoverageTarget(match, command)
+      const gap = distance(reach, target)
+      const assignment = command.kind === 'track-pop' ? 'Meet the screener at the wing' : 'Meet the screener in the paint'
+      return `${assignment}${gap > 3 ? ` · ~${Math.round(gap)} ft short of coverage` : ''} · `
+    }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind !== 'shoot') return ''
@@ -103,6 +140,13 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   },
   noOrders: () => 'Recover stamina on base assignments this turn.',
   previewRoute(match, command, plan) {
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') {
+      const defender = basketball.athleteById(match, command.athlete)
+      const goal = basketball.screenCoverageTarget(match, command)
+      const reach = basketball.projectAssignment(match, defender, command)
+      return { intended: [defender.position, goal], path: [defender.position, reach], blocked: distance(reach, goal) > 3,
+        stamina: basketball.ACTIONS[command.kind].stamina }
+    }
     const route = basketball.previewDrive(match, command, plan)
     return route && { intended: route.intended, path: route.path, blocked: route.cause !== 'clear', stamina: route.stamina }
   },
@@ -118,6 +162,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     }
     if (command.kind === 'pop-screen') return basketball.popTarget(match, basketball.athleteById(match, command.athlete))
     if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete), match)
+    if (command.kind === 'track-pop' || command.kind === 'tag-roll') return basketball.screenCoverageTarget(match, command)
     if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.cutTargets(match, basketball.possessionTeam(match))[command.target]
     if ('target' in command && typeof command.target === 'string') {
       const receiver = basketball.athleteById(match, command.target)
@@ -170,11 +215,11 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     },
     {
       name: 'Practice a cross',
-      create: soccer.createCrossingPractice,
-      intro: 'Queue Vale’s cross to Adeyemi. Send Adeyemi into the middle, then commit.',
+      create: soccer.createBoxCrossPractice,
+      intro: 'The defenders are crowded at the far post. Send Adeyemi to the near post to meet Vale’s cross.',
       steps: [
         { label: 'Vale · Cross to Adeyemi', athlete: '0-8', kind: 'cross', target: '0-9' },
-        { label: 'Adeyemi · Run into the middle', athlete: '0-9', kind: 'run', target: 1 },
+        { label: 'Adeyemi · Attack near post', athlete: '0-9', kind: 'box-run', target: 0 },
       ],
     },
     {
@@ -195,6 +240,24 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
         { label: 'Vale · Pass to Mora', athlete: '0-8', kind: 'pass', target: '0-1' },
       ],
     },
+    {
+      name: 'Practice a byline cutback',
+      create: soccer.createBylinePractice,
+      intro: 'Vale has reached the byline. Bring Adeyemi back toward the penalty spot and pull the pass behind the defense.',
+      steps: [
+        { label: 'Adeyemi · Arrive for cutback', athlete: '0-9', kind: 'box-run', target: 2 },
+        { label: 'Vale · Cutback to Adeyemi', athlete: '0-8', kind: 'cutback', target: '0-9' },
+      ],
+    },
+    {
+      name: 'Practice marking a box runner',
+      create: soccer.createBoxMarkPractice,
+      intro: 'Park has room to cross. Keep Diaz on the ball and send Okafor goal-side of Duarte in the box.',
+      steps: [
+        { label: 'Diaz · Press Park', athlete: '0-4', kind: 'press' },
+        { label: 'Okafor · Mark Duarte', athlete: '0-3', kind: 'mark-runner', target: '1-9' },
+      ],
+    },
   ],
   limit: match => match.commandLimit,
   legalCommands: soccer.legalCommands,
@@ -212,6 +275,9 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
       return `~${soccer.shotEstimate(match, player).goal}% goal now · `
     }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
+    if (command.kind === 'box-run') return command.target === 2 ? 'Pull back for a first-time shot on a cutback · '
+      : 'Meet a cross and shoot first time if free · '
+    if (command.kind === 'mark-runner') return `Stay goal-side within ${soccer.BOX_MARK_RANGE} m of the catch to deny the shot · `
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind === 'overlap') {
       if (!command.target) return 'Run outside the winger to offer a pass · '
@@ -223,6 +289,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     if (soccer.isPass(command)) {
       const pass = soccer.previewPass(match, command, plan)
       if (pass.offside) return 'Offside · '
+      if (!pass.available) return 'Receiver is outside the delivery lane on these orders · '
       const lane = pass.defenders.length === 0 ? 'Clear' : pass.defenders.length === 1 ? 'Guarded' : 'Crowded'
       return `${lane}${command.kind === 'switch-field' ? ' landing' : ''} · ~${Math.round(pass.chance)}%${combinationDetail(player, pass.matched)} · `
     }
@@ -231,6 +298,14 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   noOrders: athlete => athlete.role === 'GK'
     ? 'Your keeper tracks the ball and attempts saves automatically.'
     : 'Recover stamina while your team keeps its shape.',
+  previewRoute(match, command) {
+    if (command.kind !== 'box-run' && command.kind !== 'mark-runner') return
+    const start = soccer.athleteById(match, command.athlete).position
+    const target = soccer.commandTarget(match, command)!
+    const to = soccer.previewMovement(match, command)!
+    return { intended: [start, target], path: [start, to], blocked: distance(to, target) > 3,
+      stamina: soccer.ACTIONS[command.kind].stamina }
+  },
   previewTarget(match, command, plan) {
     return soccer.isPass(command)
       ? soccer.previewPass(match, command, plan).destination : soccer.previewMovement(match, command) ?? soccer.commandTarget(match, command)
@@ -254,7 +329,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   },
 }
 
-function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle }) {
+function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle }, trial?: Extract<BuildTrial, { sport: 'hockey' }>) {
   const hockeyView: SportView<hockey.Match, hockey.Command> = {
     id: 'hockey',
     surfaceName: 'Ice rink',
@@ -281,15 +356,23 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         { label: 'Vale · Show at the boards', athlete: '0-1', kind: 'show-outlet' },
         { label: 'Blake · Bank outlet to Vale', athlete: '0-3', kind: 'wall-outlet', target: '0-1' },
       ],
+    }, {
+      name: 'Practice a back-post one-timer',
+      create: hockey.createBackPostPractice,
+      intro: 'Send Okafor to the far post. Use Reed’s pass to meet the run before a defender covers it.',
+      steps: [
+        { label: 'Okafor · Attack the back post', athlete: '0-2', kind: 'back-post-run' },
+        { label: 'Reed · Pass to Okafor', athlete: '0-0', kind: 'pass', target: '0-2' },
+      ],
     }],
     legalCommands: hockey.legalCommands,
     label: hockey.commandLabel,
     stamina: order => hockey.ACTIONS[order.kind].stamina,
     category(order) {
       if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
       if (order.kind === 'skate' || order.kind === 'carry') return 'Move'
-      return order.kind === 'guard' || order.kind === 'forecheck' ? 'Defend' : 'Support'
+      return order.kind === 'guard' || order.kind === 'cover-back-post' || order.kind === 'forecheck' ? 'Defend' : 'Support'
     },
     preview(match, order, plan) {
       const athlete = hockey.athleteById(match, order.athlete)
@@ -300,12 +383,12 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
         return `Board route · ~${Math.round(outlet.chance)}%${combinationDetail(athlete, outlet.matched)} · `
       }
       if (order.kind === 'pass') {
-        const receiver = hockey.athleteById(match, order.target)
+        const receiver = { ...hockey.athleteById(match, order.target), position: hockey.previewDirectTarget(match, order, plan) }
         return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
       }
-      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
+      if (order.kind === 'shoot' || order.kind === 'one-timer' || order.kind === 'back-post-run' || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
         const shot = hockey.previewShot(match, order, plan)
-        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip'
+        const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip' || order.kind === 'back-post-run'
         if (reception && !shot.receivingPass) return 'Needs a pass · '
         return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${reception ? ' if received' : ' now'} · `
       }
@@ -314,7 +397,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     noOrders: athlete => athlete.role === 'GK' ? 'The goalie tracks the puck and handles saves automatically.'
       : 'Recover stamina on base assignments this turn.',
     previewTarget: (match, order, plan) => order.kind === 'wall-outlet'
-      ? hockey.previewOutletTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
+      ? hockey.previewOutletTarget(match, order, plan) : order.kind === 'pass' ? hockey.previewDirectTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
     previewVia: (match, order, to) => order.kind === 'wall-outlet'
       ? hockey.bankPoint(hockey.athleteById(match, order.athlete).position, to) : undefined,
     attackDirection: hockey.direction,
@@ -340,10 +423,10 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
       return `Period ${hockey.period(match)} · Attack ${attack}`
     },
   }
-  mountGame(hockeyView, signal, season)
+  mountGame(trial ? buildTrialView(hockeyView, trial.match, trial.athleteId) : hockeyView, signal, season)
 }
 
-function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle }) {
+function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle }, trial?: Extract<BuildTrial, { sport: 'football' }>) {
   const footballView: SportView<football.Match, football.Command> = {
     id: 'football',
     turnName: 'Snap',
@@ -371,14 +454,31 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
         { label: 'Vale · Cut on a slant', athlete: '0-o-7', kind: 'slant' },
         { label: 'Blake · Pass protect', athlete: '0-o-2', kind: 'protect' },
       ],
+    }, {
+      name: 'Practice an edge pickup',
+      create: football.createEdgePractice,
+      intro: 'The left edge threatens the quarterback on third and long. Keep Imani in to pick up that rusher while Vale runs the deep route.',
+      steps: [
+        { label: 'Imani · Pick up left edge', athlete: '0-o-1', kind: 'pick-up-left' },
+        { label: 'Vale · Run a go route', athlete: '0-o-7', kind: 'go' },
+        { label: 'Reed · Deep pass to Vale', athlete: '0-o-0', kind: 'deep-pass', target: '0-o-7' },
+      ],
+    }, {
+      name: 'Practice a flat outlet',
+      create: football.createFlatPractice,
+      intro: 'Send Imani out of the backfield and give Reed a short throw. A defender covering short on that side can close the window.',
+      steps: [
+        { label: 'Imani · Release to the flat', athlete: '0-o-1', kind: 'release-flat' },
+        { label: 'Reed · Flat pass to Imani', athlete: '0-o-0', kind: 'flat-pass', target: '0-o-1' },
+      ],
     }],
     limit: () => 3,
     legalCommands: football.legalCommands,
     label: football.commandLabel,
     stamina: order => football.ACTIONS[order.kind].stamina,
     category(order) {
-      if (['slant', 'shallow-cross', 'go', 'comeback'].includes(order.kind)) return 'Routes'
-      if (['protect', 'run-block', 'chip-release'].includes(order.kind)) return 'Protection'
+      if (['slant', 'shallow-cross', 'go', 'comeback', 'release-flat'].includes(order.kind)) return 'Routes'
+      if (['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right'].includes(order.kind)) return 'Protection'
       if (['blitz', 'fill', 'cover-short', 'cover-deep', 'rush-kick'].includes(order.kind)) return 'Coverage'
       if ('target' in order) return 'Pass'
       return order.kind === 'punt' || order.kind === 'field-goal' ? 'Kick' : 'Run'
@@ -386,8 +486,11 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     preview(match, order, plan) {
       if (order.kind === 'comeback') return 'Cuts back underneath a deep shell · '
       if (order.kind === 'chip-release') return 'Partial protection and a short outlet · '
+      if (order.kind === 'pick-up-left' || order.kind === 'pick-up-right') return 'Picks up one rusher on this edge · '
+      if (order.kind === 'release-flat') return 'Available for a flat pass · '
       if ('target' in order || order.kind === 'field-goal') {
         const reading = football.playEstimate(match, order, plan)
+        if (reading.outletUnavailable) return 'Queue the back to release to the flat · '
         return order.kind === 'field-goal' ? `~${reading.chance}% make · `
           : `${order.kind === 'play-action' ? 'Targets run fits · ' : order.kind === 'hot-read' ? 'Beats the blitz · ' : order.kind === 'cross-pass' ? 'Short route under coverage · ' : ''}~${reading.chance}% catch · ${Math.round(reading.sack)}% sack · ${reading.yards} yd${combinationDetail(match.athletes.find(player => player.id === order.athlete)!, reading.matched === true)} · `
       }
@@ -405,6 +508,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     opponent: (match, team) => footballAI(match, team, season?.style),
     resolveTurn: football.resolveTurn,
     draw: drawFootball,
+    drawLive: drawFootballMarks,
     baseAssignment: football.baseAssignment,
     defensiveScheme: { options: football.DEFENSIVE_SCHEMES, current: football.currentDefensiveScheme, set: football.setDefensiveScheme },
     formation: { options: football.FORMATIONS, current: match => match.offense === 0 ? (match.formation ?? 'balanced') : undefined,
@@ -417,7 +521,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       return `${teamNames(match)[match.offense]} offense · ${football.spotLabel(match.yard)} · Attack ${attack}`
     },
   }
-  mountGame(footballView, signal, season)
+  mountGame(trial ? buildTrialView(footballView, trial.match, trial.athleteId) : footballView, signal, season)
 }
 
 const selector = document.getElementById('sport') as HTMLSelectElement
@@ -436,7 +540,8 @@ const startGuide = document.getElementById('start-guide') as HTMLButtonElement
 const skipGuide = document.getElementById('skip-guide') as HTMLButtonElement
 const resumeQuick = document.getElementById('resume-quick') as HTMLButtonElement
 let guideSeen = false
-let screen: 'quick' | 'club' | 'fixture' = 'quick'
+let screen: 'quick' | 'club' | 'fixture' | 'trial' = 'quick'
+let returningBuild: BuildDraft | undefined
 let route = new AbortController()
 let club: Club | null = null
 let lastSaved: string | null = null
@@ -514,7 +619,7 @@ function changeScreen(next: typeof screen) {
   selector.hidden = next !== 'quick'
   document.getElementById('restart')!.hidden = next !== 'quick'
   document.getElementById('quick-defense')!.hidden = next !== 'quick'
-  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : 'Club season'
+  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : next === 'trial' ? 'Back to builds' : 'Club season'
   renderQuickStart()
 }
 
@@ -587,13 +692,37 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 
+function buildTrialView<S extends VersionedMatch, C extends PlanCommand>(sport: SportView<S, C>, sample: S, id: string): SportView<S, C> {
+  return {
+    ...sport, create: () => structuredClone(sample),
+    turnLimit: 1, turns: undefined, practices: [], trialAthlete: id,
+    intro: 'Build trial · Resolve one turn, then return to compare the other loadout. Career progress is unaffected.',
+  }
+}
+
+function practiceBuild(draft: BuildDraft, equipped: boolean) {
+  if (!club) return
+  const { id, sport, slot, loadout, situation } = draft
+  const trial = createBuildTrial(club, id, sport, slot, equipped ? equippedLoadout(clubAthlete(club, id), sport) : loadout, situation)
+  returningBuild = draft
+  changeScreen('trial')
+  if (trial.sport === 'basketball') mountGame(buildTrialView(basketballView, trial.match, trial.athleteId), route.signal)
+  else if (trial.sport === 'soccer') mountGame(buildTrialView(soccerView, trial.match, trial.athleteId), route.signal)
+  else if (trial.sport === 'hockey') mountHockey(route.signal, undefined, trial)
+  else mountFootball(route.signal, undefined, trial)
+  document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
+}
+
 function showClub() {
+  const initialDraft = screen === 'trial' ? returningBuild : undefined
+  returningBuild = undefined
   changeScreen('club')
   const signal = route.signal
   mountClub(clubScreen, {
     getClub: () => club,
     update: updateClub,
     start: enterFixture,
+    practiceBuild,
     recruit: id => updateClub(recruit(club!, id)),
     chooseBranch: (id, branch) => updateClub(chooseMasteryBranch(club!, id, branch)),
     prioritize: (id, number) => updateClub(setFixturePriority(club!, id, number)),
@@ -614,17 +743,22 @@ function showClub() {
       setTimeout(() => URL.revokeObjectURL(href), 1000)
     },
     async importSave(file) {
-      if (file.size > 128_000) throw new Error('Invalid club save.')
+      if (file.size > MAX_CLUB_SAVE_SIZE) throw new Error('Invalid club save.')
       const raw = await file.text()
       if (!signal.aborted) updateClub(verifyClub(readClub(raw)))
     },
-  }, signal)
-  clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
+  }, signal, initialDraft)
+  if (initialDraft) clubScreen.querySelector<HTMLElement>('#club-builds summary')?.focus()
+  else clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
 }
 
 selector.addEventListener('change', () => showQuick(true))
 defense.addEventListener('change', () => showQuick(false))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
+installAuthoredAthletes({
+  ready: readyArt, portraits: athletePortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,
+  basketball: basketballArt, soccer: soccerArt, hockey: hockeyArt, football: footballArt,
+})
 showQuick(true)
 
 const learn = document.getElementById('learn-dialog') as HTMLDialogElement

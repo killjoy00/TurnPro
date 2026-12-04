@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { createClub } from '../src/club.ts'
-import { beginClubFixture } from '../src/club-fixture.ts'
+import { availableProspects, createClub, nextFixture, nextSeason, recruit, setStarter, settleFixture } from '../src/club.ts'
+import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const capture = process.env.TURN_PRO_VISUAL_DIR
@@ -17,6 +17,9 @@ try {
   await clubPage.evaluate(club => localStorage.setItem('turn-pro-club-v1', JSON.stringify(club)), createClub('basketball'))
   await clubPage.reload()
   await clubPage.getByRole('button', { name: 'Club season' }).click()
+  const artLoaded = canvas => canvas.width === 128
+  await clubPage.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Athlete', exact: true }).click()
+  await clubPage.waitForFunction(() => document.querySelector('.club-athlete-portrait')?.width === 128)
   const clubPortrait = await clubPage.locator('.club-athlete-portrait').evaluate(canvas => canvas.toDataURL())
   if (capture) await clubPage.locator('.club-athlete-portrait').scrollIntoViewIfNeeded()
   await save(clubPage, 'deck-club-reed')
@@ -63,6 +66,13 @@ try {
       await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), fixture)
       await page.reload()
       await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+      await page.waitForFunction(count =>
+        document.querySelectorAll('#markers .marker canvas[data-art="illustrated"]').length === count, match.athletes.length)
+      const illustrated = page.locator('#markers .marker canvas[data-art="illustrated"]')
+      assert.equal(await illustrated.count(), match.athletes.length)
+      if (sport === 'hockey' || sport === 'soccer') {
+        assert.equal(await illustrated.and(page.locator('[data-sprite="keepers"]')).count(), 2)
+      }
       const jersey = (id) => page.locator(`[data-tag-for="${id}"]`)
       assert.equal(await page.locator('.surface-jersey').count(), match.athletes.length)
       const rectangles = await page.locator('.surface-jersey').evaluateAll(labels =>
@@ -74,7 +84,53 @@ try {
       }
       const before = await page.locator('#markers [data-athlete]').evaluateAll(elements =>
         elements.map(element => [element.style.left, element.style.top]))
+      if (label !== 'phone') await page.waitForFunction(() => {
+        const commit = document.querySelector('#commit').getBoundingClientRect()
+        return commit.top >= 0 && commit.bottom <= innerHeight
+      })
       await save(page, `${label}-${sport}-crowded`)
+      const camera = page.getByRole('button', { name: 'Focus view' })
+      const map = page.locator('#camera-map')
+      const saved = () => page.evaluate(() => localStorage.getItem('turn-pro-club-v1'))
+      const original = await saved()
+      const marker = id => page.locator(`#markers button[data-athlete="${id}"]`)
+      const selected = page.locator('#markers .marker[aria-pressed="true"]')
+      const scale = () => page.locator('#court-lines').evaluate(canvas => {
+        const matrix = canvas.getContext('2d').getTransform()
+        return Math.hypot(matrix.a / canvas.width, matrix.b / canvas.height)
+      })
+      const overviewScale = await scale()
+      const toggle = () => touch ? camera.tap() : camera.click()
+      await toggle()
+      assert.equal(await camera.getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.court').getAttribute('data-camera'), 'focus')
+      assert.ok(await map.isVisible())
+      assert.ok(await scale() >= overviewScale * 1.4, `${sport}/${label}: expected an enlarged surface`)
+      const subject = match.athletes.find(player => player.id === ball.id)
+      assert.ok(await marker(subject.id).evaluate((element, position) => {
+        const canvas = document.querySelector('#court-lines')
+        const matrix = canvas.getContext('2d').getTransform()
+        const point = new DOMPoint(position.x, position.y).matrixTransform(matrix)
+        return Math.abs(parseFloat(element.style.left) / 100 - point.x / canvas.width) < 1e-5
+          && Math.abs(parseFloat(element.style.top) / 100 - point.y / canvas.height) < 1e-5
+      }, subject.position), `${sport}/${label}: surface and feet must share a projection`)
+      const offscreen = page.locator('#markers .marker[hidden]').first()
+      if (await offscreen.count()) {
+        const id = await offscreen.getAttribute('data-athlete')
+        await page.locator('#match-tools summary').click()
+        await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(id)
+        assert.ok(await marker(id).isVisible())
+        assert.equal(await selected.getAttribute('data-athlete'), id)
+        await page.locator('#match-tools summary').click()
+        await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(ball.id)
+      }
+      assert.equal(await saved(), original)
+      if (label !== 'deck') await save(page, `${label}-${sport}-focus`)
+      await toggle()
+      assert.equal(await map.isVisible(), false)
+      assert.equal(await camera.getAttribute('aria-pressed'), 'false')
+      assert.deepEqual(await page.locator('#markers [data-athlete]').evaluateAll(elements =>
+        elements.map(element => [element.style.left, element.style.top])), before)
       if (sport === 'basketball' && label === 'deck') {
         await page.getByRole('button', { name: 'Shoot plays' }).click()
         assert.match(await page.locator('#actions [data-kind="shoot"]').innerText(), /pt.*ft.*(?:open|contested)/)
@@ -95,6 +151,7 @@ try {
       await page.getByRole('combobox', { name: 'Find athlete' }).selectOption(ball.id)
       assert.match(await page.locator('.surface-jersey.named').filter({ hasText: ball.name }).first().innerText(), new RegExp(ball.name))
       if (label === 'deck' && ball.name === 'Reed') {
+        await page.locator('.hooper-portrait').evaluate(artLoaded).then(loaded => assert.ok(loaded))
         const portrait = await page.locator('.hooper-portrait').evaluate(canvas => canvas.toDataURL())
         assert.equal(portrait, clubPortrait)
       }
@@ -111,7 +168,7 @@ try {
       }
       if (sport === 'football') {
         const target = page.getByRole('button', { name: 'View passes to Ito' })
-        assert.equal(await page.locator('[data-pass-target]').count(), 4)
+        assert.equal(await page.locator('[data-pass-target]').count(), 5)
         await (touch ? target.tap() : target.click())
         const calls = page.locator('#actions [data-command]')
         assert.deepEqual(await calls.evaluateAll(buttons => buttons.map(button => [button.dataset.target, button.dataset.kind])), [
@@ -125,6 +182,28 @@ try {
       await page.close()
     }
   }
+
+  let career = createClub('basketball')
+  while (nextFixture(career)) {
+    const active = beginClubFixture(career)
+    career = settleFixture(active, [3, 0], openClubFixture(active).match.athletes)
+  }
+  career = nextSeason(career, 'basketball')
+  const prospect = availableProspects(career)[0]
+  career = setStarter(recruit(career, prospect.id), 'basketball', 0, prospect.id)
+  const recruitPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  await recruitPage.goto(game)
+  await recruitPage.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), career)
+  await recruitPage.reload()
+  await recruitPage.getByRole('button', { name: 'Club season' }).click()
+  await recruitPage.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Squad' }).click()
+  await recruitPage.locator(`[data-athlete="${prospect.id}"]`).click()
+  const portrait = recruitPage.locator('.club-athlete-portrait[data-art="illustrated"]')
+  const inClub = await portrait.evaluate(canvas => canvas.toDataURL())
+  await recruitPage.getByRole('button', { name: 'Play fixture', exact: true }).click()
+  const inMatch = await recruitPage.locator('.hooper-portrait[data-art="illustrated"]').evaluate(canvas => canvas.toDataURL())
+  assert.equal(inMatch, inClub)
+  await recruitPage.close()
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
   await phone.goto(game)
@@ -141,11 +220,18 @@ try {
   }
   assert.equal(await phone.locator('#orders .order-slot:not(.empty)').count(), 4)
   assert.match(await phone.locator('#orders').innerText(), /STA/)
+  const orders = phone.locator('#orders .order-slot')
+  const slots = await orders.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  assert.deepEqual(slots, [slots[0], slots[0], slots[2], slots[2]])
+  assert.ok(slots[2] > slots[0])
+  await phone.evaluate(() => scrollTo(0, 0))
+  assert.ok(await phone.locator('#commit').evaluate(button => button.getBoundingClientRect().bottom <= innerHeight))
+  await phone.locator('#orders').scrollIntoViewIfNeeded()
   await save(phone, 'touch-soccer-four-orders')
   await phone.getByRole('button', { name: 'Commit turn' }).tap()
   assert.match(await phone.locator('.turn-clock').innerText(), /Turn 2/i)
   await phone.close()
-  console.log('Crowded formations, independent jerseys and selection, identical Reed portraits, and a four-order touch turn passed.')
+  console.log('Crowded formations, camera alignment and overview restoration at three screen sizes, independent jersey labels, matching portraits, and a four-order touch turn passed.')
 } finally {
   await browser.close()
 }

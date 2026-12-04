@@ -1,6 +1,6 @@
 import { COMMAND_LIMIT, otherTeam, type Team } from './match.ts'
 import { clamp } from './math.ts'
-import { ACTIONS, commandTarget, finished, legalCommands, playEstimate, PREVIOUS_RULES_VERSION, TURN_LIMIT, type Command, type Match, type Play } from './football.ts'
+import { ACTIONS, commandTarget, finished, legalCommands, playEstimate, PREVIOUS_RULES_VERSION, RULES_VERSION, TURN_LIMIT, type Command, type Match, type Play } from './football.ts'
 
 export const FOOTBALL_STYLES = { balanced: 'Situational defense', pressure: 'Blitz-heavy', shell: 'Deep coverage' } as const
 export type FootballStyle = keyof typeof FOOTBALL_STYLES
@@ -30,7 +30,7 @@ export function planTurnV1(match: Match, team: Team, style: FootballStyle = 'bal
     return plan
   }
 
-  const calls = options.filter((order): order is Play => order.athlete === match.holder && order.kind !== 'play-action' && order.kind !== 'hot-read')
+  const calls = options.filter((order): order is Play => order.athlete === match.holder && !['play-action', 'hot-read', 'flat-pass'].includes(order.kind))
   const kick = kickingPlan(match, team, calls)
   if (kick.length) return kick
   const urgent = match.turn >= TURN_LIMIT - 3 && match.score[otherTeam(team)] > match.score[team]
@@ -71,10 +71,11 @@ function kickingPlan(match: Match, team: Team, calls: readonly Play[]): Play[] {
 }
 
 function defensePlan(match: Match, team: Team, style: FootballStyle): Command[] {
+  const needed = match.sticks - match.yard
   const options = match.athletes.filter(player => player.team === team).sort((a, b) => b.stamina - a.stamina)
     .flatMap(player => legalCommands(match, player.id))
   const plan: Command[] = []
-  for (const kind of defensiveCalls(match, style, match.sticks - match.yard)) {
+  for (const kind of defensiveCalls(match, style, needed)) {
     const eligible = options.filter(order => order.kind === kind && !plan.some(previous => previous.athlete === order.athlete))
     if (!eligible.length) continue
     const first = plan.find(order => order.kind === kind)
@@ -82,6 +83,22 @@ function defensePlan(match: Match, team: Team, style: FootballStyle): Command[] 
     if (lane !== undefined && kind !== 'blitz') {
       const spacing = (order: Command) => Math.abs((commandTarget(match, order, [])?.y ?? lane) - lane)
       eligible.sort((a, b) => spacing(b) - spacing(a))
+    }
+    if (match.rulesVersion >= RULES_VERSION && kind === 'blitz') {
+      const firstRusher = match.athletes.find(player => player.id === first?.athlete)
+      const slots = firstRusher?.slot === 0 || firstRusher?.slot === 4 ? [3, 6] : [0, 4, 3, 6]
+      const otherEdge = eligible.find(order => slots.some(slot => order.athlete === `${team}-d-${slot}`))
+      if (otherEdge) {
+        plan.push(otherEdge)
+        continue
+      }
+    }
+    if (match.rulesVersion >= RULES_VERSION && kind === 'cover-short' && !first && needed <= 6) {
+      const flatDefender = eligible.find(order => order.athlete === `${team}-d-8`)
+      if (flatDefender) {
+        plan.push(flatDefender)
+        continue
+      }
     }
     plan.push(eligible[0])
   }
@@ -108,6 +125,7 @@ export function planTurn(match: Match, team: Team, style: FootballStyle = 'balan
   const protection = options.filter(order => order.kind === 'protect' && match.athletes.some(player => player.id === order.athlete && player.slot >= 2))
   const runBlocks = optionsFor('run-block')
   const chips = optionsFor('chip-release')
+  const pickups = [...optionsFor('pick-up-left'), ...optionsFor('pick-up-right')]
   const evaluate = (play: Play, plan: Command[], against: Command[]) => {
     const estimate = playEstimate(match, play, plan, against)
     const chance = estimate.chance / 100 * (1 - estimate.sack / 100)
@@ -122,9 +140,10 @@ export function planTurn(match: Match, team: Team, style: FootballStyle = 'balan
     const routes = passing ? options.filter(order => order.athlete === play.target) : []
     const protect = protection.slice(0, 2)
     const fake = play.kind === 'play-action' ? [[...runBlocks.slice(0, 1), ...protection.slice(1, 2)]] : []
-    const supports = passing ? [protect, ...fake, ...chips.map(chip => [chip, ...protect])]
+    const supports = passing ? [protect, ...fake, ...chips.map(chip => [chip, ...protect]), ...pickups.map(pickup => [pickup, ...protect])]
       : [runBlocks.slice(0, 2)]
-    const plans = [undefined, ...routes].flatMap(route => supports.map(support => [play, ...(route ? [route] : []),
+    const receivers = play.kind === 'flat-pass' ? routes.filter(route => route.kind === 'release-flat') : [undefined, ...routes]
+    const plans = receivers.flatMap(route => supports.map(support => [play, ...(route ? [route] : []),
       ...support.filter(order => order.athlete !== route?.athlete)].slice(0, COMMAND_LIMIT)))
     return plans.map(plan => {
       const normal = evaluate(play, plan, defense)

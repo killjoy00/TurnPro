@@ -68,7 +68,7 @@ export async function playResolution(
 
   const pause = (duration: number) => animate(ball, [{ opacity: 1 }, { opacity: 1 }], duration)
 
-  async function inPose(id: string, pose: AthletePose, task: () => Promise<void>, direction?: number) {
+  async function inPose(id: string, pose: AthletePose, task: () => Promise<void>, direction?: number, stepTime = 52) {
     const marker = markers.get(id)
     const canvas = marker?.querySelector<HTMLCanvasElement>('.hooper, .field-athlete')
     const player = players.get(id)
@@ -77,14 +77,14 @@ export async function playResolution(
     if (direction !== undefined) marker.dataset.direction = String(direction)
     const facing = Number(marker.dataset.direction) || 0
     marker.dataset.pose = pose
-    drawPose(canvas, player, facing, pose)
+    drawPose(canvas, player, facing, pose, pose === 'dribble' ? 1 : 0)
     let nextFrame = 0
     let previous = 0
     const born = performance.now()
     const animated = pose === 'run' || pose === 'dribble'
     const advance = (now: number) => {
       if (signal.aborted) return
-      const phase = Math.floor((now - born) * speed / 85) % 3
+      const phase = Math.floor((now - born) * speed / stepTime) % 6
       if (phase !== previous) drawPose(canvas, player, facing, pose, phase)
       previous = phase
       nextFrame = requestAnimationFrame(advance)
@@ -101,7 +101,7 @@ export async function playResolution(
     }
   }
 
-  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart' | 'advance', name = '', detail = '') {
+  async function courtSignal(point: Point, kind: 'contact' | 'rim' | 'goal' | 'possession' | 'restart' | 'advance' | 'coverage', name = '', detail = '') {
     if (!broadcast || signal.aborted) return
     const mark = document.createElement('span')
     mark.className = 'court-signal'
@@ -249,9 +249,13 @@ export async function playResolution(
       positions.set(move.athlete, move.to)
       marker.dataset.facing = project(move.to).x < project(move.from).x ? 'left' : 'right'
       marker.classList.add('running')
-      const duration = broadcast ? 300 : 260
+      const start = project(move.from)
+      const finish = project(move.to)
+      const pixels = Math.hypot((start.x - finish.x) * board.clientWidth, (start.y - finish.y) * board.clientHeight)
+      const duration = broadcast ? Math.max(180, Math.min(590, 160 + pixels * 1.85)) : 260
+      const stepTime = Math.max(39, Math.min(74, duration * 10 / Math.max(30, pixels)))
       const moveMarker = inPose(move.athlete, 'run', () => travel(marker, move.from, move.to, duration),
-        athleteDirection(project(move.from), project(move.to))).finally(() => marker.classList.remove('running'))
+        athleteDirection(start, finish), stepTime).finally(() => marker.classList.remove('running'))
       if (holder !== move.athlete) return [moveMarker]
       const follow = travel(ball, ballAt, move.to, duration)
       ballAt = move.to
@@ -324,7 +328,7 @@ export async function playResolution(
     feedback.sound('commit')
     if (football && broadcast) {
       const protection = plans.flatMap(event => event.cue?.type === 'plan' ? event.cue.commands : [])
-        .filter(order => ['protect', 'run-block', 'chip-release', 'fill'].includes(order.kind))
+        .filter(order => ['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right', 'fill'].includes(order.kind))
       const holds = () => pause(245)
       await Promise.all(protection.length ? protection.map(order => inPose(order.athlete, 'brace', holds)) : [holds()])
     } else await pause(broadcast ? 245 : 390)
@@ -361,12 +365,13 @@ export async function playResolution(
         const hard = cue.action === 'shot' || cue.action === 'kick'
         const collision = cue.action === 'strip' || cue.action === 'carry'
         feedback.sound(hard ? 'shot' : collision ? 'contact' : 'pass')
-        const duration = broadcast ? hard ? 475 : 250 : hard ? 340 : 230
+        const duration = broadcast ? hard || cue.delivery === 'cross' ? 475 : 250 : hard ? 340 : 230
         const points = cue.via ? [cue.from, cue.via, cue.to] : [cue.from, cue.to]
         const sender: string | undefined = holder
         const source = holder && markers.get(holder)
         const handoff = football && cue.action === 'carry' && cue.via && cue.receive
-        const role = hard ? 'shoot' : cue.action === 'pass' || handoff ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
+        const role = cue.action === 'kick' && football ? 'kick' : hard ? 'shoot'
+          : handoff ? 'handoff' : cue.action === 'pass' ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
         const move = cue.receive
         const receiver = move && markers.get(move.athlete)
         const run = receiver && move ? (duration: number) => {
@@ -385,7 +390,7 @@ export async function playResolution(
           const from = points[index - 1]
           const to = points[index]
           const flight = async () => {
-            const arc = (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
+            const arc = cue.delivery === 'cross' || (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
             const throwBall = arc
               ? (Object.assign(ball.style, location(to)), animate(ball, [
                 location(from),
@@ -410,7 +415,15 @@ export async function playResolution(
         if (broadcast && !signal.aborted && hockey && cue.via && cue.action === 'pass') {
           await courtSignal(cue.via, 'restart', 'Off the boards')
         }
-        if (broadcast && !signal.aborted && holder) {
+        // A hockey save can send the puck loose without assigning a new holder yet.
+        const keeper = event.kind === 'save' ? cue.holder ?? [...players.values()].find(player => {
+          const at = positions.get(player.id)
+          return player.role === 'GK' && at?.x === cue.to.x && at.y === cue.to.y
+        })?.id : undefined
+        if (broadcast && !signal.aborted && keeper) {
+          impactShown = feedback.impact(event)
+          await inPose(keeper, 'catch', () => pause(245), athleteDirection(project(cue.to), project(cue.from)))
+        } else if (broadcast && !signal.aborted && holder) {
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
             const title = cue.action === 'rebound'
@@ -441,6 +454,13 @@ export async function playResolution(
           { scale: 1 }, { scale: 1.12 }, { scale: 1 },
         ], 215)))
         for (const marker of engaged) marker?.classList.remove('screening')
+      }
+      if (cue?.type === 'screen-coverage' || cue?.type === 'box-coverage') {
+        const catchPoint = positions.get(cue.receiver)
+        if (broadcast && catchPoint) {
+          const label = cue.type === 'box-coverage' ? 'Runner marked' : cue.route === 'pop' ? 'Pop covered' : 'Roll tagged'
+          await inPose(cue.defender, 'guard', () => courtSignal(catchPoint, 'coverage', label, players.get(cue.defender)?.name))
+        } else await pause(420)
       }
 
       if (!signal.aborted && !impactShown && feedback.impact(event)) {

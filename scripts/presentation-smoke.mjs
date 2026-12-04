@@ -6,7 +6,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
-import { createClub } from '../src/club.ts'
+import { createClub, setStarter } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -31,6 +31,20 @@ function scoringFixture({ engine, sport, at }) {
     if (resolve.match.score[0]) return { fixture, score: resolve.match.score[0] }
   }
   throw new Error(`No scoring fixture found for ${sport}.`)
+}
+
+function loosePuckSave() {
+  for (let offset = 0; offset < 50; offset++) {
+    const club = createClub('hockey')
+    club.league.seedOffset = offset * 257
+    const fixture = beginClubFixture(club)
+    const start = fixture.pending.start.match
+    hockey.athleteById(start, start.holder).position = { x: 90, y: 24 }
+    const { match, opponent } = openClubFixture(fixture)
+    const shot = hockey.resolveTurn(match, [[{ athlete: match.holder, kind: 'shoot' }], opponent(match, 1)])
+    if (shot.events.some(event => event.kind === 'save' && !event.cue?.holder)) return fixture
+  }
+  throw new Error('No hockey save resulting in a loose puck found.')
 }
 
 function changeFixture() {
@@ -65,10 +79,29 @@ try {
     globalThis.livePoses = new Set()
     globalThis.courtSignals = new Set()
     globalThis.lastImpactLabel = ''
+    globalThis.authoredActions = new Set()
+    globalThis.keeperSave = false
+    globalThis.snapMarks = new Set()
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+      if (this.canvas.matches('.field-athlete') && image instanceof HTMLImageElement && args.length === 8) {
+        const [column, , width] = args
+        globalThis.authoredActions.add(`${image.naturalWidth}/${column / width}`)
+      }
+      return drawImage.call(this, image, ...args)
+    }
+    const fillText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
+      if (this.canvas.id === 'court-lines' && text === 'SNAP') globalThis.snapMarks.add(x)
+      return fillText.call(this, text, x, ...args)
+    }
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
           globalThis.livePoses.add(change.target.dataset.pose)
+          if (change.target.dataset.pose === 'catch' && change.target.querySelector('canvas[data-sprite="keepers"]')) {
+            globalThis.keeperSave = true
+          }
         }
         for (const node of change.addedNodes) {
           if (!(node instanceof Element)) continue
@@ -100,11 +133,19 @@ try {
     } else {
       await page.locator('#actions .options').getByRole('button', { name: new RegExp(`^${sport.choice}`) }).first().click()
     }
+    const camera = page.getByRole('button', { name: 'Focus view' })
+    await camera.click()
     await page.getByRole('button', { name: /^(?:Commit|Resolve) (turn|snap)/ }).click()
+    await page.locator('#skip-playback').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('.court').getAttribute('data-camera'), 'replay')
+    assert.equal(await page.locator('#camera-map').isVisible(), false)
     if (sport.sport === 'basketball') await page.waitForFunction(() => globalThis.courtSignals.has('rim'))
     else await page.waitForFunction(() => globalThis.ballTrails > 0)
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
       await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
+    }
+    if (sport.sport === 'hockey') {
+      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('960/3')))
     }
     await page.waitForFunction(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'run' : 'shoot')
     const impact = page.locator('#match-impact strong')
@@ -122,7 +163,39 @@ try {
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.resolved-ball, .ball-trail, .markers.playing').count(), 0)
+    assert.equal(await camera.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }
+
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), loosePuckSave())
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.getByRole('button', { name: 'Shoot plays' }).click()
+  await page.locator('#actions [data-kind="shoot"]').click()
+  await page.getByRole('button', { name: 'Commit turn' }).click()
+  await page.waitForFunction(() => globalThis.keeperSave)
+  await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.match(await page.locator('.timeline').first().innerText(), /stops the shot and leaves a rebound/)
+
+  const protection = setStarter(createClub('football'), 'football', 2, 'okafor')
+  const passingFixture = beginClubFixture(protection)
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), passingFixture)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.getByRole('button', { name: 'Pass plays' }).click()
+  await page.locator('#actions [data-kind="quick-pass"][data-target="0-o-7"]').click()
+  await page.locator('#lineup [data-athlete="0-o-2"]').click()
+  await page.locator('#actions [data-kind="protect"]').click()
+  await page.locator('#lineup [data-athlete="0-o-7"]').click()
+  await page.locator('#actions [data-kind="slant"]').click()
+  await capture(page, 'deck-gridiron-protected-pass')
+  await page.getByRole('button', { name: 'Commit snap' }).click()
+  await page.locator('#skip-playback').waitFor({ state: 'visible' })
+  await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
+  assert.deepEqual(await page.evaluate(() => ['720/0', '720/2', '720/3', '720/4'].filter(action =>
+    !globalThis.authoredActions.has(action))), [])
+  assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
 
   const rotation = changeFixture()
   await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), rotation)
@@ -144,7 +217,9 @@ try {
   const line = openClubFixture(rotation).match.club.lineup.slice(5, 10)
   assert.match(await page.locator('#lineup [data-athlete="0-0"]').innerText(), new RegExp(line[0].name))
   for (const [index, athlete] of line.entries()) {
-    assert.match(await page.locator(`#markers.playing [data-athlete="0-${index}"]`).getAttribute('aria-label'), new RegExp(athlete.name))
+    const onIce = page.locator(`#markers.playing [data-athlete="0-${index}"]`)
+    assert.match(await onIce.getAttribute('aria-label'), new RegExp(athlete.name))
+    assert.equal(await onIce.locator('canvas').getAttribute('data-art'), 'illustrated')
   }
   await capture(page, 'deck-hockey-replay-line-change')
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
@@ -163,7 +238,9 @@ try {
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
   await page.getByRole('button', { name: 'Shoot plays' }).click()
   await page.locator('#actions [data-kind="shoot"]').click()
+  await page.getByRole('button', { name: 'Focus view' }).click()
   await page.getByRole('button', { name: /^Resolve turn/ }).click()
+  assert.equal(await page.locator('#camera-map').isVisible(), false)
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
   assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
   assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)
@@ -171,7 +248,7 @@ try {
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])
-  console.log('All four scoring sequences, football re-spot, hockey bench and line-change replay, sound, reduced motion, and phone layout passed.')
+  console.log('All four scoring sequences, authored hockey and football replay poses, live football markers, hockey line changes, sound, reduced motion, and phone layout passed.')
 } finally {
   await browser.close()
 }
