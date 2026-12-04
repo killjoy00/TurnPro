@@ -2,13 +2,13 @@ import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
-import { SIGNATURES, SIGNATURE_XP, signatureAvailable, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import {
   CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, clubAthlete, keeperSlot, profile,
-  ratings, ROLES, TECHNIQUES, type Club, type ClubAthlete, unlocked, unlockRequirement,
+  ratings, ROLES, signatureVariant, TECHNIQUES, type Club, type ClubAthlete, unlocked, unlockRequirement,
 } from './club.ts'
 import { seasonSports, type Sport } from './league.ts'
-import { MAX_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
+import { BRANCH_MASTERY } from './progression.ts'
 import type { AthleteBuild, AthleteSnapshot, PlanCommand, Technique } from './match.ts'
 
 export interface Loadout {
@@ -57,7 +57,8 @@ export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Spor
     passive: passiveReady ? 'Ready to equip · no camp session' : passive && unlockRequirement(passive),
     signature: signatureReady ? 'Ready to equip · no camp session' : ability && {
       specialty: ability.specialty, specialtyMet: player.specialty === ability.specialty,
-      mastery: player.mastery[ability.specialty], masteryNeeded: SIGNATURE_MASTERY,
+      mastery: player.mastery[ability.specialty], masteryNeeded: signatureMastery(signature!),
+      branchNeeded: Boolean(signature && ADVANCED_SIGNATURES[signature] && !player.branches[ability.specialty]),
       xp: player.xp[sport], xpNeeded: SIGNATURE_XP, canBook, remaining,
     },
   }
@@ -67,7 +68,7 @@ export function comparisonPassives(player: ClubAthlete, sport: Sport): Technique
   return (Object.keys(TECHNIQUES) as Technique[]).filter(key => {
     const ability = TECHNIQUES[key]
     return unlocked(player, sport, key) || !ability.specialty || ability.specialty === player.specialty
-      || player.mastery[ability.specialty] >= MAX_MASTERY
+      || player.mastery[ability.specialty] >= BRANCH_MASTERY
   })
 }
 
@@ -79,7 +80,8 @@ function orders<Command extends PlanCommand>(label: string, legal: readonly Comm
   describe: (order: Command) => string, actions: Readonly<Record<string, { stamina: number }>>, trial: BuildTrial, example?: Scenario['example']): Scenario {
   const options = new Map<string, ExampleOrder>()
   for (const order of legal) {
-    if (!options.has(order.kind)) options.set(order.kind, { label: describe(order), stamina: actions[order.kind].stamina })
+    const key = order.kind === 'rotate-box' ? `${order.kind}-${order.target}` : order.kind
+    if (!options.has(key)) options.set(key, { label: describe(order), stamina: actions[order.kind].stamina })
   }
   return { label, orders: options, trial, example }
 }
@@ -101,10 +103,13 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
   const lineup = previewLineup(club, athlete, sport, slot, build)
   const line = sport === 'hockey' && slot >= 5 && slot < 10 ? 1 : 0
   const id = `0-${sport === 'hockey' ? slot === 10 ? 5 : slot % 5 : slot}`
-  const examples = ['With possession', 'Supporting the ball or puck', 'Defending'] as const
+  const examples = ['With possession', 'Supporting the ball or puck', 'Defending']
+  if (sport === 'basketball') examples.push('Posting up', 'Defending a roll')
+  if (sport === 'soccer') examples.push('Defending a cross')
   return examples.map((label, situation) => {
     if (sport === 'basketball') {
-      const match = situation === 2 ? basketball.createMatch(19, 1) : basketball.createPickAndPopPractice()
+      const match = situation === 4 ? basketball.createScreenDefensePractice('tag-roll')
+        : situation === 2 ? basketball.createMatch(19, 1) : basketball.createPickAndPopPractice()
       const player = basketball.athleteById(match, id)
       for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) {
         placeBuild(teammate, lineup[Number(teammate.id.slice(2))])
@@ -115,6 +120,11 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
       } else if (situation === 1) {
         match.holder = id === '0-0' ? '0-4' : '0-0'
         player.position = { x: 12, y: 22 }
+      } else if (situation === 3) {
+        match.holder = id === '0-0' ? '0-1' : '0-0'
+        player.position = { x: 29, y: 14 }
+      } else if (situation === 4) {
+        player.position = { x: 30, y: 80 }
       }
       const legal = basketball.legalCommands(match, id)
       const shot = legal.some(order => order.kind === 'shoot') ? basketball.shotEstimate(match, player) : undefined
@@ -122,7 +132,8 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
       return orders(label, legal, order => basketball.commandLabel(match, order), basketball.ACTIONS, { sport, match, athleteId: id }, example)
     }
     if (sport === 'soccer') {
-      const match = situation === 2 ? soccer.createMatch(19, 1) : soccer.createCrossingPractice()
+      const match = situation === 3 ? soccer.createBoxMarkPractice()
+        : situation === 2 ? soccer.createMatch(19, 1) : soccer.createCrossingPractice()
       const player = soccer.athleteById(match, id)
       for (const teammate of match.athletes.filter(athlete => athlete.team === 0)) placeBuild(teammate, lineup[teammate.slot])
       if (situation === 0) {
@@ -131,6 +142,8 @@ function sameSportExamples(club: Club, athlete: string, sport: Exclude<Sport, 'f
       } else if (situation === 1) {
         match.holder = id === '0-8' ? '0-6' : '0-8'
         if (slot !== 0) player.position = { x: 83, y: 28 }
+      } else if (situation === 3 && slot !== 0) {
+        player.position = { x: 14, y: 28 }
       }
       const legal = soccer.legalCommands(match, id)
       const shot = legal.some(order => order.kind === 'shoot') ? soccer.shotEstimate(match, player) : undefined
@@ -180,10 +193,12 @@ function footballExamples(club: Club, id: string, slot: number, build: AthleteBu
 
 function buildScenarios(club: Club, player: ClubAthlete, sport: Sport, slot: number, loadout: Loadout) {
   if (!previewPositions(player, sport).includes(slot)) throw new Error('Choose an eligible position for this athlete.')
-  const { technique: _technique, signature: _signature, ...base } = ratings(player, sport, slot)
+  const { technique: _technique, signature: _signature, signatureVariant: _variant, ...base } = ratings(player, sport, slot)
+  const variant = loadout.signature && signatureVariant(player, loadout.signature, true)
   const build: AthleteBuild = {
     ...base, ...(loadout.passive ? { technique: loadout.passive } : {}),
     ...(loadout.signature ? { signature: loadout.signature } : {}),
+    ...(variant ? { signatureVariant: variant } : {}),
   }
   return sport === 'football' ? footballExamples(club, player.id, slot, build) : sameSportExamples(club, player.id, sport, slot, build)
 }

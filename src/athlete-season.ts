@@ -5,7 +5,7 @@ import type { Specialty } from './progression.ts'
 export const SPECIALIST_APPEARANCES = 3
 export type GoalFocus = Sport | 'multi-sport'
 export type DevelopmentGoal = { focus: GoalFocus; from: number }
-export type MasteryMilestone = [specialty: Specialty, rank: 'Practiced' | 'Mastered']
+export type MasteryMilestone = [specialty: Specialty, rank: 'Practiced' | 'Mastered' | 'Advanced' | 'Expert']
 // Keep a season's match history compact. The fixture supplies the sport, opponent and result.
 export type AthleteAppearance = [id: string, slot: number, orders: number, xp: number, mastery?: MasteryMilestone]
 export type CampMilestone =

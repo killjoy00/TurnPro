@@ -23,7 +23,7 @@ import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
 import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, learnSignature, MAX_CLUB_SAVE_SIZE, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
-import { DRILLS, MAX_MASTERY, specialtyRank } from './progression.ts'
+import { BRANCH_MASTERY, DRILLS, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
 import { createBuildTrial, equippedLoadout, type BuildTrial } from './build-comparison.ts'
 import type { BuildDraft } from './build-comparison-view.ts'
@@ -100,7 +100,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
     if (command.kind === 'pass' || command.kind === 'lead' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot' || command.kind === 'catch-shoot' || command.kind === 'cut-and-finish') return 'Shoot'
-    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay', 'track-pop', 'tag-roll'].includes(command.kind) ? 'Defend' : 'Support'
+    return ['mark', 'deny', 'help', 'protect', 'switch', 'stay', 'track-pop', 'tag-roll', 'wall-rim'].includes(command.kind) ? 'Defend' : 'Support'
   },
   preview(match, command, plan) {
     if (command.kind === 'drive') {
@@ -124,6 +124,8 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (command.kind === 'pop-screen') return 'Screen, pop to the wing, then shoot a three on a completed pass · '
     if (command.kind === 'substitute') return 'Switch at the inbound · one order · '
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
+    if (command.kind === 'seal-post') return 'Receive in the post for a quick shot · a defender can front with Deny pass · '
+    if (command.kind === 'wall-rim') return 'Meet a roller at the rim · leaves the wing open · '
     if (command.kind === 'track-pop' || command.kind === 'tag-roll') {
       const defender = basketball.athleteById(match, command.athlete)
       const reach = basketball.projectAssignment(match, defender, command)
@@ -162,6 +164,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     }
     if (command.kind === 'pop-screen') return basketball.popTarget(match, basketball.athleteById(match, command.athlete))
     if (command.kind === 'roll-screen') return basketball.rollTarget(basketball.athleteById(match, command.athlete), match)
+    if (command.kind === 'seal-post' || command.kind === 'wall-rim') return basketball.projectAssignment(match, basketball.athleteById(match, command.athlete), command)
     if (command.kind === 'track-pop' || command.kind === 'tag-roll') return basketball.screenCoverageTarget(match, command)
     if (command.kind === 'cut' || command.kind === 'cut-and-finish') return basketball.cutTargets(match, basketball.possessionTeam(match))[command.target]
     if ('target' in command && typeof command.target === 'string') {
@@ -266,7 +269,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   category(command) {
     if (soccer.isPass(command) || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot') return 'Shoot'
-    if (command.kind === 'overlap' || command.kind === 'run' || command.kind === 'carry' || command.kind === 'show-wide') return 'Move'
+    if (['overlap', 'run', 'carry', 'show-wide', 'burst-behind', 'check-feet'].includes(command.kind)) return 'Move'
     return command.kind === 'cut-and-finish' ? 'Support' : 'Defend'
   },
   preview(match, command, plan) {
@@ -278,6 +281,9 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     if (command.kind === 'box-run') return command.target === 2 ? 'Pull back for a first-time shot on a cutback · '
       : 'Meet a cross and shoot first time if free · '
     if (command.kind === 'mark-runner') return `Stay goal-side within ${soccer.BOX_MARK_RANGE} m of the catch to deny the shot · `
+    if (command.kind === 'burst-behind') return 'Break into space for a through ball · start onside · '
+    if (command.kind === 'check-feet') return 'Come toward the passer for a short ground outlet · '
+    if (command.kind === 'rotate-box') return `Cover the zone · get goal-side within ${soccer.BOX_ROTATION_RANGE} m to deny the shot · `
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind === 'overlap') {
       if (!command.target) return 'Run outside the winger to offer a pass · '
@@ -299,7 +305,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     ? 'Your keeper tracks the ball and attempts saves automatically.'
     : 'Recover stamina while your team keeps its shape.',
   previewRoute(match, command) {
-    if (command.kind !== 'box-run' && command.kind !== 'mark-runner') return
+    if (!['box-run', 'mark-runner', 'burst-behind', 'check-feet', 'rotate-box'].includes(command.kind)) return
     const start = soccer.athleteById(match, command.athlete).position
     const target = soccer.commandTarget(match, command)!
     const to = soccer.previewMovement(match, command)!
@@ -674,7 +680,7 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       const progress = development(athlete, session.sport)
       const milestones = []
       if (rank !== specialtyRank(before.mastery[role])) {
-        milestones.push(`${info.name} · ${role} · ${rank}${athlete.mastery[role] === MAX_MASTERY ? ' · Branch ready' : ''}`)
+        milestones.push(`${info.name} · ${role} · ${rank}${athlete.mastery[role] >= BRANCH_MASTERY && !athlete.branches[role] ? ' · Branch ready' : ''}`)
       }
       if (info.potential === session.sport && progress > 3 && progress > development(before, session.sport)) {
         milestones.push(`${info.name} reached +${progress} skill in ${session.sport}.`)

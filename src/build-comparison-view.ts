@@ -36,6 +36,7 @@ function buildCard(title: string, loadout: Loadout, state: ReturnType<typeof com
       ${requirements && typeof requirements !== 'string' ? `<ul>
         <li>${requirements.specialty} specialty · ${requirements.specialtyMet ? 'Met' : 'Required'}</li>
         <li>Mastery · ${requirements.mastery}/${requirements.masteryNeeded} needed</li>
+        ${requirements.branchNeeded ? '<li>Choose a mastery branch</li>' : ''}
         <li>Sport XP · ${requirements.xp}/${requirements.xpNeeded} needed</li>
         <li>Camp lesson · One shared session · ${requirements.remaining} left this week
           ${requirements.canBook ? ' · Can book now' : ''}</li>

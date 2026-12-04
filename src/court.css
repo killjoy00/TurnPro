@@ -1409,6 +1409,9 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .job-path { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0; margin: 0 0 12px; list-style: none; }
 .job-path li { display: grid; align-content: start; gap: 2px; padding: 8px; border: 1px solid #475c78; border-radius: 5px; background: #102035; }
 .job-path li[data-reached="true"] { border-top: 3px solid #a0ebdf; background: #244b56; }
+.job-path[data-advanced="true"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.job-path[data-advanced="true"] li { grid-column: span 2; overflow-wrap: anywhere; }
+.job-path[data-advanced="true"] li:nth-child(n + 4) { grid-column: span 3; border-left: 3px solid #c69af3; }
 .job-path b { line-height: 1.12; }
 .job-path span, .job-path small { color: var(--hub-muted); font-size: .75rem; }
 .club-hub .job-column h4:not(:first-child) { margin-top: 13px; }

@@ -554,6 +554,45 @@ try {
   }
   await speedster.close()
 
+  const advanced = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true })
+  await advanced.goto(game)
+  const academy = createClub('soccer')
+  const runner = academy.roster.find(player => player.id === 'vale')
+  Object.assign(runner, { specialty: 'Speedster' })
+  runner.athletics.speed = 1
+  runner.mastery.Speedster = 10
+  runner.xp.soccer = 3
+  await advanced.evaluate(save => localStorage.setItem('turn-pro-club-v1', JSON.stringify(save)), academy)
+  await advanced.reload()
+  await advanced.getByRole('button', { name: 'Club season' }).tap()
+  await clubSection(advanced, 'Squad')
+  await advanced.getByRole('button', { name: /^Vale Speedster/ }).tap()
+  const path = advanced.getByRole('list', { name: 'Speedster mastery path' })
+  assert.equal(await path.locator('li').count(), 5)
+  await advanced.getByRole('button', { name: 'Choose First step', exact: true }).tap()
+  assert.match(await path.innerText(), /Advanced\s+Check to feet\s+10 mastery/)
+  if (capture) {
+    await path.scrollIntoViewIfNeeded()
+    await advanced.screenshot({ path: join(capture, 'phone-advanced-speedster-path.png') })
+  }
+  await clubSection(advanced, 'Training')
+  await advanced.locator('.training-page [data-athlete-sport="soccer"]').tap()
+  await advanced.getByRole('button', { name: 'Learn change of pace for Soccer' }).tap()
+  assert.equal(await advanced.getByRole('combobox', { name: 'Soccer signature for Vale' }).inputValue(), 'change-of-pace')
+  await advanced.getByText('Compare athlete builds', { exact: true }).tap()
+  await advanced.getByRole('combobox', { name: 'Build sport' }).selectOption('soccer')
+  await advanced.getByRole('combobox', { name: 'Build position' }).selectOption('8')
+  await advanced.getByRole('combobox', { name: 'Trial signature' }).selectOption('')
+  const gained = advanced.locator('.build-orders').getByText('Check to feet · 10 STA', { exact: true })
+  assert.ok(await gained.count())
+  await advanced.getByRole('combobox', { name: 'Match situation' }).selectOption('1')
+  await advanced.getByRole('button', { name: 'Play equipped', exact: true }).tap()
+  await advanced.getByRole('button', { name: /^Check to feet/ }).tap()
+  await advanced.locator('#commit').tap()
+  assert.match(await advanced.locator('.timeline').first().innerText(), /Vale checks to feet/)
+  assert.equal(await advanced.evaluate(() => document.documentElement.scrollWidth), 390)
+  await advanced.close()
+
   const enforcer = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true })
   await enforcer.goto(game)
   const contactClub = createClub('basketball')

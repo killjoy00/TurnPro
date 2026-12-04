@@ -1,6 +1,6 @@
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
-import { laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
+import { hasSignatureMove, laneReaction, LANE_REACTION_COST } from './athlete-abilities.ts'
 import { closeDownBonus, contactBonus, holdGroundBonus, secondEffortRefund, fatiguePenalty, logAcceleration, movementMultiplier, recoveryBonus, type AttackingMovement } from './athletics.ts'
 import { clamp, distance, distanceToSegment, seededRandom, stepToward, type Point } from './math.ts'
 
@@ -23,6 +23,7 @@ export const FULL_TURN_LIMIT = PERIOD_TURNS * 2
 export const POSSESSION_TURNS = 5
 export const FULL_COURT = { width: COURT.width, length: COURT.length * 2 }
 const MIDCOURT = FULL_COURT.length / 2
+export const POST_FINISH_RANGE = 14
 export const LANDMARKS = [
   { name: 'Left wing', x: 7, y: 17 },
   { name: 'Top of the arc', x: 25, y: 32 },
@@ -100,6 +101,8 @@ export type Command =
   | { athlete: string; kind: 'relay'; target: string }
   | { athlete: string; kind: 'kickout'; target: string }
   | { athlete: string; kind: 'mark' | 'deny'; target: string }
+  | { athlete: string; kind: 'seal-post'; target: string }
+  | { athlete: string; kind: 'wall-rim' }
   | ScreenCoverage
   | { athlete: string; kind: 'cut'; target: number }
   | { athlete: string; kind: 'cut-and-finish'; target: number }
@@ -127,6 +130,8 @@ export const ACTIONS = {
   stay: { label: 'Stay with matchup', stamina: 6 },
   'tag-roll': { label: 'Tag roll', stamina: 9 },
   'track-pop': { label: 'Track pop', stamina: 9 },
+  'seal-post': { label: 'Seal the post', stamina: 14 },
+  'wall-rim': { label: 'Wall at the rim', stamina: 12 },
 } satisfies Record<Command['kind'], { label: string; stamina: number }>
 
 const HOMES = [
@@ -289,6 +294,12 @@ export function legalCommands(match: Match, id: string): Command[] {
       commands.push({ athlete: id, kind: 'screen' }, { athlete: id, kind: 'roll-screen' })
       if (fullCourt(match) && distance(holder.position, hoop) <= 34) commands.push({ athlete: id, kind: 'pop-screen' })
     }
+    if (hasSignatureMove(athlete, 'paint-control', 'primary') && match.phase === 'half-court'
+      && distance(athlete.position, hoop) <= 19) {
+      for (const defender of defendersNear(match, athlete, 7)) {
+        commands.push({ athlete: id, kind: 'seal-post', target: defender.id })
+      }
+    }
     cutTargets(match, athlete.team).forEach((point, target) => {
       if (distance(athlete.position, point) <= 3) return
       commands.push({ athlete: id, kind: 'cut', target })
@@ -298,6 +309,8 @@ export function legalCommands(match: Match, id: string): Command[] {
     })
   } else {
     commands.push({ athlete: id, kind: 'protect' }, { athlete: id, kind: 'stay' })
+    if (hasSignatureMove(athlete, 'paint-control', 'alternate') && match.phase === 'half-court'
+      && distance(athlete.position, attackingBasket(match, holder.team)) <= 23) commands.push({ athlete: id, kind: 'wall-rim' })
     if (distance(athlete.position, holder.position) <= 19) commands.push({ athlete: id, kind: 'switch' })
     if (distance(athlete.position, attackingBasket(match, holder.team)) <= 25) commands.push({ athlete: id, kind: 'help' })
     for (const opponent of opponents) {
@@ -475,6 +488,8 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
     case 'cut':
     case 'cut-and-finish': return cutTargets(match, athlete.team)[command.target]
     case 'protect': return orient(match, holder.team, { x: 25, y: 11 })
+    case 'seal-post': return stepToward(athleteById(match, command.target).position, holder.position, 2.5)
+    case 'wall-rim': return orient(match, holder.team, { x: 25, y: 10 })
     case 'mark': return stepToward(athleteById(match, command.target).position, hoop, 2.4)
     case 'deny': return stepToward(athleteById(match, command.target).position, holder.position, 4)
     case 'tag-roll':
@@ -516,6 +531,10 @@ export function projectAssignment(match: Match, player: Athlete, command?: Comma
   moveAthlete(projected, target, movementReach(match, player, Boolean(command), attackingMovement(command)) * (command ? 1 : 0.65),
     match.athletes, fullCourt(match) ? FULL_COURT.length : COURT.length)
   return projected.position
+}
+
+export function defenderFrontsPost(passer: Athlete, post: Athlete, defender: Athlete) {
+  return distance(defender.position, passer.position) + 1 < distance(post.position, passer.position)
 }
 
 function controlsTempo(passer: Athlete, range: number, guarded: boolean) {
@@ -621,8 +640,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const next = structuredClone(match)
   const random = seededRandom(match.randomState)
   const events = revealPlans(match, plans, commandLabel)
-  const emit = (kind: Exclude<EventKind, 'score'>, text: string, cue?: PlayCue, achievement?: FocusAchievement) =>
-    events.push({ kind, text, cue, ...(achievement ? { achievement } : {}) })
+  const emit = (kind: Exclude<EventKind, 'score'>, text: string, cue?: PlayCue, achievement?: FocusAchievement, ability?: TurnEvent['ability']) =>
+    events.push({ kind, text, cue, ...(achievement ? { achievement } : {}), ...(ability ? { ability } : {}) })
   if (plans[0].some(command => command.kind === 'substitute')) substitute(next, events)
   const offense = possessionTeam(match)
   const defense = otherTeam(offense)
@@ -728,6 +747,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         ? `${athlete.name} shades the wing for ${runner.name}'s pop.`
         : `${athlete.name} shades the paint for ${runner.name}'s roll.`)
     }
+    if (command?.kind === 'seal-post') emit('movement', `${athlete.name} establishes post position against ${athleteById(next, command.target).name}.`)
+    if (command?.kind === 'wall-rim') emit('movement', `${athlete.name} rotates to the front of the rim.`)
     const cuts = command?.kind === 'cut' || command?.kind === 'cut-and-finish'
     if (cuts || drives(command)) {
       emit('movement', traveled >= 2
@@ -828,6 +849,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const startingPosition = athleteById(match, target).position
     const movement = distance(startingPosition, receiver.position)
     const nextOrder = commands.get(receiver.id)
+    const sealing = nextOrder?.kind === 'seal-post' ? athleteById(next, nextOrder.target) : undefined
+    const denial = sealing && commands.get(sealing.id)
+    const fronted = sealing && denial?.kind === 'deny' && denial.target === receiver.id
+      && defenderFrontsPost(athleteById(match, passer.id), athleteById(match, receiver.id), athleteById(match, sealing.id))
+    if (fronted && sealing) emit('movement', `${sealing.name} fronts ${receiver.name} and breaks the post seal.`)
+    const sealed = sealing && !fronted && distance(sealing.position, receiver.position) <= 4.5
+      && distance(receiver.position, hoop) <= POST_FINISH_RANGE
     const matched = matchesCut(nextOrder, movement)
     const coveredPress = lane.some(defender => {
       const own = commands.get(defender.id)
@@ -839,8 +867,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
             && (order?.kind === 'help' || order?.kind === 'mark' && order.target === passer.id)
         })
     })
-    const chance = passCompletion(passer, range, lane, matched, coveredPress) - (lead && movement < 4 ? 10 : 0)
-    const passDetail = `${Math.round(chance)}% completion, ${lane.length} ${lane.length === 1 ? 'defender' : 'defenders'} in the lane${coveredPress ? ' · covered press' : ''}`
+    const passingLane = sealed ? lane.filter(defender => defender.id !== sealing.id) : lane
+    const chance = passCompletion(passer, range, passingLane, matched, coveredPress) - (lead && movement < 4 ? 10 : 0)
+    const passDetail = `${Math.round(chance)}% completion, ${passingLane.length} ${passingLane.length === 1 ? 'defender' : 'defenders'} in the lane${coveredPress ? ' · covered press' : ''}`
     if (random.next() * 100 < chance) {
       if (controlsTempo(passer, range, lane.length > 0)) efficientPassers.add(passer.id)
       next.holder = receiver.id
@@ -855,9 +884,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         return
       }
       const order = nextOrder?.kind
-      if (rolls.has(receiver.id) && distance(receiver.position, hoop) <= rollShotRange(next)) {
+      if (sealed) {
+        emit('ball', `${receiver.name} seals ${sealing.name}, catches and shoots from the post.`,
+          { type: 'contact', athlete: receiver.id, opponent: sealing.id, action: 'seal' }, undefined, { signature: 'paint-control', athlete: receiver.id })
+        takeShot(receiver, false, new Set([...screened, sealing.id]))
+      } else if (rolls.has(receiver.id) && distance(receiver.position, hoop) <= rollShotRange(next)) {
+        const wall = next.athletes.find(defender => commands.get(defender.id)?.kind === 'wall-rim' && !screened.has(defender.id)
+          && distance(receiver.position, defender.position) <= SCREEN_CONTEST_RANGE)
         const tag = screenContest(receiver, 'tag-roll')
-        if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
+        if (wall) emit('ball', `${wall.name} walls off the rim. ${receiver.name} catches and holds the ball.`,
+          { type: 'screen-coverage', route: 'roll', defender: wall.id, receiver: receiver.id }, undefined, { signature: 'paint-control', athlete: wall.id })
+        else if (tag) emit('ball', `${tag.name} tags the roll. ${receiver.name} catches and holds the ball.`,
           { type: 'screen-coverage', route: 'roll', defender: tag.id, receiver: receiver.id })
         else {
           emit('ball', `${receiver.name} catches on the roll and shoots.`)
@@ -884,7 +921,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         takeShot(receiver)
       }
     } else {
-      const interceptor = full ? [...lane].sort((a, b) => distance(a.position, passer.position) - distance(b.position, passer.position))[0] : lane[0]
+      const interceptor = full ? [...passingLane].sort((a, b) => distance(a.position, passer.position) - distance(b.position, passer.position))[0] : passingLane[0]
       const out = { x: receiver.position.x < 25 ? 0 : COURT.width, y: receiver.position.y }
       const message = interceptor
         ? `${interceptor.name} intercepts the pass (${passDetail}).`
@@ -897,8 +934,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     }
   }
 
-  function takeShot(shooter: Athlete, onRoll = false) {
-    const shot = shotEstimate(next, shooter, screened)
+  function takeShot(shooter: Athlete, onRoll = false, excluded: ReadonlySet<string> = screened) {
+    const shot = shotEstimate(next, shooter, excluded)
     const detail = `${shot.chance}% chance, ${Math.round(shot.range)} ft, ${shot.pressure ? 'contested' : 'open'}`
     const flight: PlayCue = { type: 'ball', action: 'shot', from: shooter.position, to: hoop }
     if (random.next() * 100 < shot.chance) {

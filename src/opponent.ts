@@ -1,6 +1,6 @@
 import {
   athleteById, attackingBasket, fullCourt, COURT, LANDMARKS, finished, legalCommands, passCompletion, possessionTeam, projectAssignment, shotEstimate, TURN_LIMIT,
-  projectScreen, rollShotRange, RULES_VERSION, SCREEN_CONTEST_RANGE,
+  defenderFrontsPost, POST_FINISH_RANGE, projectScreen, rollShotRange, RULES_VERSION, SCREEN_CONTEST_RANGE,
   type Athlete, type Command, type Match, type Team,
 } from './basketball.ts'
 import { distance, distanceToSegment, type Point } from './math.ts'
@@ -325,6 +325,24 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
   if (match.rulesVersion !== RULES_VERSION || finished(match) || match.phase !== 'half-court') return baseline
   const holder = athleteById(match, match.holder)
   const shot = shotEstimate(match, holder)
+  const postOptions = match.athletes.filter(player => player.team === holder.team && player.signature === 'paint-control')
+    .flatMap(post => legalCommands(match, post.id).flatMap(order => {
+      if (order.kind !== 'seal-post') return []
+      const pass = legalCommands(match, holder.id).find(delivery => delivery.kind === 'pass' && delivery.target === post.id)
+      const defender = athleteById(match, order.target)
+      const position = projectAssignment(match, post, order)
+      if (!pass || distance(position, attackingBasket(match, holder.team)) > POST_FINISH_RANGE
+        || distance(position, defender.position) > 4.5) return []
+      return [{ post, order, pass, defender, value: shotEstimate(match, { ...post, position }, new Set([defender.id])).chance }]
+    }))
+  if (holder.team === team && baseline[0]?.kind !== 'shoot' && !baseline.some(order => order.kind === 'relay')) {
+    const seal = choose(postOptions.filter(play => play.value >= 52 && !defenderFrontsPost(holder, play.post, play.defender)), play => play.value)
+    if (seal) return [seal.pass, seal.order]
+  } else if (holder.team !== team) {
+    const front = choose(postOptions.filter(play => defenderFrontsPost(holder, play.post, play.defender)), play => play.value)
+    const deny = front && legalCommands(match, front.defender.id).find(order => order.kind === 'deny' && order.target === front.post.id)
+    if (deny) return [deny, ...baseline.filter(order => order.athlete !== deny.athlete)].slice(0, 3)
+  }
   if (shot.range > 34 || !match.athletes.some(player => player.team !== holder.team && distance(player.position, holder.position) <= 8)) return baseline
 
   const plays = screenPlays(match, holder)
@@ -354,13 +372,16 @@ export function planTurn(match: Match, team: Team, style: DefenseStyle = 'balanc
       if (defender.team !== team || defender.id === play.route.defender || defender.id === marker?.athlete) return []
       const previous = baseline.find(order => order.athlete === defender.id)
       if (!previous && defender.signature === 'jump-lane') return []
-      const order = legalCommands(match, defender.id).find(command => command.kind === kind && command.target === play.pass.target)
+      const options = legalCommands(match, defender.id)
+      const wall = kind === 'tag-roll' && options.find(command => command.kind === 'wall-rim'
+        && distance(projectAssignment(match, defender, command), play.route.position) <= SCREEN_CONTEST_RANGE)
+      const order = wall || options.find(command => command.kind === kind && command.target === play.pass.target)
       if (!order) return []
       const destination = projectAssignment(match, defender, order)
       const gap = distance(destination, play.route.position)
       if (gap > SCREEN_CONTEST_RANGE) return []
       const from = distance(defender.position, destination)
-      return [{ order, value: play.value - gap * 4 - from }]
+      return [{ order, value: play.value - gap * 4 - from + (order.kind === 'wall-rim' ? 5 : 0) }]
     })
   })
   const response = choose(candidates, candidate => candidate.value)

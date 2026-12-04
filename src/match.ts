@@ -1,6 +1,6 @@
 import type { Point } from './math.ts'
 import type { Athletics } from './athletics.ts'
-import type { Signature } from './athlete-abilities.ts'
+import type { Signature, SignatureVariant } from './athlete-abilities.ts'
 import type { FocusAchievement } from './match-focus.ts'
 
 export type Team = 0 | 1
@@ -26,6 +26,7 @@ export interface AthleteBuild {
   keeping: number
   technique?: Technique
   signature?: Signature
+  signatureVariant?: SignatureVariant
   athletics?: Athletics
   speedster?: true
   footwork?: number
@@ -53,6 +54,7 @@ export interface AthleteSnapshot {
   defense?: number
   technique?: Technique
   signature?: Signature
+  signatureVariant?: SignatureVariant
   athletics?: Athletics
   speedster?: true
   footwork?: number
@@ -106,7 +108,7 @@ export type PlayCue =
   | { type: 'drive'; result: DriveResult }
   | { type: 'plan'; team: Team; commands: readonly PlanCommand[] }
   | { type: 'move'; moves: readonly ResolvedMove[] }
-  | { type: 'contact'; athlete: string; opponent: string }
+  | { type: 'contact'; athlete: string; opponent: string; action?: 'seal' }
   | { type: 'screen-coverage'; route: 'pop' | 'roll'; defender: string; receiver: string }
   | { type: 'box-coverage'; defender: string; receiver: string }
   | { type: 'ball'; action: 'pass' | 'shot' | 'interception' | 'rebound' | 'strip' | 'carry' | 'kick';

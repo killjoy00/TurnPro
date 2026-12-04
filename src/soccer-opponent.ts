@@ -4,7 +4,7 @@ import { laneReaders, threatensLane } from './opponent-lanes.ts'
 import {
   attackGoal, baseAssignment, commandTarget, direction, isPass, legalCommands, passEstimate,
   overlappingBack, previewCutback, previewMovement, previewPass, runDestination, shotEstimate, startsOffside, HALF_TURNS, PITCH, SHOT_RANGE,
-  coversBoxCatch, PREVIOUS_RULES_VERSION, RULES_VERSION, TRACK_OVERLAP_RANGE,
+  coversBoxCatch, coversBoxRotation, PREVIOUS_RULES_VERSION, RULES_VERSION, TRACK_OVERLAP_RANGE,
   type Command, type Footballer, type Match, TURN_LIMIT,
 } from './soccer.ts'
 
@@ -322,11 +322,30 @@ function boxPlays(match: Match, ball: Footballer) {
   })
 }
 
+function changeOfPace(match: Match, holder: Footballer, baseline: Command[]) {
+  if (baseline.some(order => order.kind === 'shoot' || order.kind === 'relay' || order.kind === 'cut-and-finish')
+    || !match.athletes.some(player => player.team === holder.team && player.signature === 'change-of-pace')) return
+  const passes = legalCommands(match, holder.id).filter(order => order.kind === 'pass' || order.kind === 'through')
+  const options = passes.flatMap(pass => legalCommands(match, pass.target).flatMap(order => {
+    if (pass.kind === 'through' ? order.kind !== 'burst-behind' : order.kind !== 'check-feet') return []
+    const preview = previewPass(match, pass, [order])
+    if (preview.offside || preview.chance < 59) return []
+    const original = previewPass(match, pass, [])
+    const advance = direction(match, holder.team) * (preview.destination.x - original.destination.x)
+    if (pass.kind === 'through' ? advance < 6 : preview.chance - original.chance < 9) return []
+    return [{ pass, order, value: preview.chance + (pass.kind === 'through' ? advance * 2 : 0) }]
+  })).sort((a, b) => b.value - a.value)
+  const best = options[0]
+  if (best) return [best.pass, best.order, ...baseline.filter(order =>
+    order.athlete !== best.pass.athlete && order.athlete !== best.order.athlete)].slice(0, match.commandLimit)
+}
+
 export function planTurn(match: Match, team: Team): Command[] {
   const baseline = planTurnV5(match, team)
   if (match.rulesVersion !== RULES_VERSION || match.turn > TURN_LIMIT) return baseline
   const holder = findAthlete(match.athletes, match.holder)
-  if (Math.abs(holder.position.y - PITCH.length / 2) < 16 || distance(holder.position, attackGoal(match, holder.team)) > 52) return baseline
+  const speedOption = holder.team === team ? changeOfPace(match, holder, baseline) : undefined
+  if (Math.abs(holder.position.y - PITCH.length / 2) < 16 || distance(holder.position, attackGoal(match, holder.team)) > 52) return speedOption ?? baseline
   const plays = boxPlays(match, holder).sort((a, b) => b.value - a.value)
 
   if (holder.team === team) {
@@ -334,7 +353,7 @@ export function planTurn(match: Match, team: Team): Command[] {
     const threshold = baseline[0]?.kind === 'shoot' ? shotEstimate(match, holder).goal + 4 : 12
     const quality = (play: typeof plays[number]) => play.value - (12 - play.room) * 0.65
     const play = plays.sort((a, b) => quality(b) - quality(a))[0]
-    if (!play || quality(play) <= threshold) return baseline
+    if (!play || quality(play) <= threshold) return speedOption ?? baseline
     return [...play.plan, ...baseline.filter(order => !play.plan.some(chosen => chosen.athlete === order.athlete))]
       .slice(0, match.commandLimit)
   }
@@ -342,13 +361,15 @@ export function planTurn(match: Match, team: Team): Command[] {
   const presser = baseline.find(order => order.kind === 'press')
   const tracker = baseline.find(order => order.kind === 'track-overlap')
   for (const play of plays.filter(option => option.value >= 8)) {
+    const run = play.run.kind === 'box-run' ? play.run.target : undefined
     const marks = match.athletes.filter(player => player.team === team && player.id !== presser?.athlete && player.id !== tracker?.athlete
       && (player.signature !== 'jump-lane' || baseline.some(order => order.athlete === player.id)))
-      .flatMap(player => legalCommands(match, player.id).filter(order => order.kind === 'mark-runner' && order.target === play.runner.id))
+      .flatMap(player => legalCommands(match, player.id).filter(order =>
+        order.kind === 'mark-runner' && order.target === play.runner.id || order.kind === 'rotate-box' && order.target === run))
       .map(order => ({ order, to: previewMovement(match, order, [play.run])! }))
-      .filter(({ to }) => coversBoxCatch(match, holder.team, to, play.arrival))
+      .filter(({ order, to }) => (order.kind === 'rotate-box' ? coversBoxRotation : coversBoxCatch)(match, holder.team, to, play.arrival))
       .map(({ order, to }) => ({ order, gap: distance(to, play.arrival) }))
-      .sort((a, b) => a.gap - b.gap)
+      .sort((a, b) => Number(b.order.kind === 'rotate-box') - Number(a.order.kind === 'rotate-box') || a.gap - b.gap)
     const mark = marks[0]
     if (mark) {
       return [mark.order, ...baseline.filter(order => order.athlete !== mark.order.athlete)].slice(0, match.commandLimit)
