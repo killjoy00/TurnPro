@@ -27,10 +27,16 @@ jobs:
       - run: npm run smoke
         env:
           TURN_PRO_VISUAL_DIR: visual-evidence
+          TURN_PRO_REPLAY_DIR: replay-evidence
       - uses: actions/upload-artifact@v7
         with:
           name: turn-pro-visual-evidence
           path: visual-evidence/*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: turn-pro-motion-replays
+          path: replay-evidence/*.webm
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

@@ -1116,7 +1116,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       if (focusView) {
         focusView = false
         const holder = findAthlete(starting.athletes, starting.holder)
-        renderBoard(frameCamera(replaySubjects(resolution.events, holder.position)))
+        renderBoard(frameCamera(replaySubjects(resolution.events, holder.position, starting.athletes)))
       }
       playback = new AbortController()
       const playing = playback

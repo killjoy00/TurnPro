@@ -1,16 +1,19 @@
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
 import { paintSpriteColors, spriteLook, type SpriteLook } from './sprite-look.ts'
+import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
 type AtlasName = Sport | 'ready' | 'portraits' | 'backs' | 'keepers' | 'football-contact'
+  | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
 const FEET = 131
-const PAINTED_FRAME_LIMIT = 225
+const MOTION_CELL = 108
+const PAINTED_FRAME_LIMIT = 440
 type Atlas = ReturnType<typeof newAtlas>
-type Sprite = { sheet: AtlasName; col: number; row: number; width?: number; keeper?: 'soccer' | 'hockey' }
+type Sprite = { sheet: AtlasName; col: number; row: number; width?: number; height?: number; keeper?: 'soccer' | 'hockey' }
 let art: Record<AtlasName, Atlas> | undefined
 const painted = new Map<string, HTMLCanvasElement>()
 const awaiting = new WeakMap<HTMLCanvasElement, HTMLImageElement>()
@@ -26,6 +29,11 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     backs: newAtlas(sources.backs),
     keepers: newAtlas(sources.keepers),
     'football-contact': newAtlas(sources['football-contact']),
+    'basketball-motion': newAtlas(sources['basketball-motion']),
+    'soccer-motion': newAtlas(sources['soccer-motion']),
+    'hockey-motion': newAtlas(sources['hockey-motion']),
+    'football-motion': newAtlas(sources['football-motion']),
+    'keepers-motion': newAtlas(sources['keepers-motion']),
   }
 }
 
@@ -53,7 +61,7 @@ function available(canvas: HTMLCanvasElement, atlas: Atlas, retry: () => void) {
 
 function frame(sprite: Sprite, look: SpriteLook) {
   const image = art![sprite.sheet].image
-  const size = sprite.sheet === 'portraits' ? 128 : CELL
+  const size = sprite.height ?? (sprite.sheet === 'portraits' ? 128 : CELL)
   const width = sprite.width ?? size
   const left = sprite.col * width
   const top = sprite.row * size
@@ -95,21 +103,31 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
 }
 
 function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
+  const moving = pose === 'run' || pose === 'dribble' && phase > 0
+  if (moving) {
+    const col = (pose === 'dribble' ? phase - 1 : phase) % STRIDE_FRAMES
+    if (keeper && (sport === 'hockey' || sport === 'soccer')) {
+      return { sheet: 'keepers-motion', col, row: Number(facing >= 5) * 2 + Number(sport === 'hockey'),
+        width: 144, height: MOTION_CELL, keeper: sport }
+    }
+    const view = facing === 2 ? 1 : facing === 6 ? 2 : 0
+    return { sheet: `${sport}-motion`, col, row: view * 3 + row,
+      width: sport === 'hockey' ? 180 : MOTION_CELL, height: MOTION_CELL }
+  }
+  const drawing = actionPose(pose, phase).drawing
   if (keeper && (sport === 'hockey' || sport === 'soccer')) {
-    const col = pose === 'catch' || pose === 'recoil' ? 1 : pose === 'pass' || pose === 'shoot' ? 2 : facing >= 5 ? 3 : 0
+    const col = drawing === 'catch' || drawing === 'recoil' ? 1 : drawing === 'pass' || drawing === 'shoot' ? 2 : facing >= 5 ? 3 : 0
     return { sheet: 'keepers', col, row: sport === 'hockey' ? 1 : 0, width: 192, keeper: sport }
   }
-  if (sport === 'football' && (pose === 'kick' || pose === 'handoff')) {
-    return { sheet: 'football-contact', col: pose === 'handoff' ? 0 : 1, row }
+  if (sport === 'football' && (drawing === 'kick' || drawing === 'handoff')) {
+    return { sheet: 'football-contact', col: drawing === 'handoff' ? 0 : 1, row }
   }
-  const running = pose === 'run' || pose === 'dribble' && phase > 0
   let action: number | undefined
-  if (running) action = phase % 6 < 3 ? 0 : 1
-  else if (pose === 'pass') action = 2
-  else if (pose === 'shoot' && sport !== 'football') action = 3
-  else if (pose === 'catch' && sport === 'basketball') action = 2
-  else if (pose === 'catch' && sport === 'football') action = 3
-  else if (pose === 'brace' && sport === 'football') action = 4
+  if (drawing === 'pass') action = 2
+  else if (drawing === 'shoot' && sport !== 'football') action = 3
+  else if (drawing === 'catch' && sport === 'basketball') action = 2
+  else if (drawing === 'catch' && sport === 'football') action = 3
+  else if (drawing === 'brace' && sport === 'football') action = 4
   if (action !== undefined) return { sheet: sport, col: action, row, width: sport === 'hockey' ? 240 : CELL }
   return { sheet: facing >= 5 ? 'backs' : 'ready', col: sportColumn[sport], row }
 }
@@ -121,7 +139,9 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const sprite = poseFrame(sport, look.row, facing, pose, phase, athlete.role === 'GK')
   if (!available(canvas, art[sprite.sheet], () => drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase, rival))) return false
   const source = frame(sprite, look)
-  const cellWidth = sprite.width ?? CELL
+  const cellHeight = sprite.height ?? CELL
+  const sourceWidth = sprite.width ?? CELL
+  const cellWidth = sourceWidth * CELL / cellHeight
   const basketball = sport === 'basketball'
   const width = basketball ? 120 : sport === 'hockey' ? 196 : sprite.keeper ? 162 : sprite.sheet === 'football-contact' ? 128 : 100
   const height = basketball ? 170 : 122
@@ -131,15 +151,18 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   ctx.clearRect(0, 0, width, height)
   const scale = basketball ? 1.06 : .81
   const mirror = facing >= 3 && facing <= 5
+  const diagonal = sprite.height && !sprite.keeper && facing % 2 !== 0
   ctx.save()
   ctx.translate(width / 2, basketball ? 148 : 107)
-  ctx.scale((mirror ? -1 : 1) * scale * look.width, scale * look.height)
-  // The stride rhythm changes the body height around the same foot anchor.
-  if (pose === 'run' || pose === 'dribble' && phase > 0) ctx.scale(1, 1 + [0, .021, .034, 0, -.015, -.028][phase % 6])
-  if (pose === 'recoil') ctx.rotate(-.09)
-  ctx.drawImage(source.image, source.left, source.top, cellWidth, CELL, -cellWidth / 2, -FEET, cellWidth, CELL)
+  ctx.scale((mirror ? -1 : 1) * scale * look.width * (diagonal ? .88 : 1), scale * look.height)
+  if (diagonal) ctx.transform(1, 0, facing === 5 || facing === 7 ? .075 : -.04, 1, 0, 0)
+  const motion = actionPose(pose, phase)
+  ctx.transform(1, 0, motion.lean, motion.height, 0, 0)
+  ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
   ctx.restore()
   canvas.dataset.art = 'illustrated'
   canvas.dataset.sprite = sprite.sheet
+  if (sprite.height) canvas.dataset.stride = String(sprite.col)
+  else delete canvas.dataset.stride
   return true
 }
