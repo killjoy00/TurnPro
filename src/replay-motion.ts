@@ -3,6 +3,15 @@ import { clamp, distance, type Point } from './math.ts'
 
 export const STRIDE_FRAMES = 12
 
+export function flightFrames(from: Point, to: Point, launch: number, peak: number, landing: number) {
+  // The ground path stays on the resolver's segment. Lift is a separate screen-space layer.
+  return Array.from({ length: 9 }, (_, frame) => {
+    const t = frame / 8
+    return { point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
+      offset: t, lift: launch * (1 - t) + landing * t + 4 * peak * t * (1 - t) }
+  })
+}
+
 export function strideCycle(duration: number, pixels: number) {
   return clamp(duration * 56 / Math.max(pixels, 28), 245, 520)
 }

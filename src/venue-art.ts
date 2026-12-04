@@ -8,7 +8,7 @@ function rect(context: CanvasRenderingContext2D, color: string, x: number, y: nu
 }
 
 function concourse(context: CanvasRenderingContext2D, length: number, depth: number, host: Team) {
-  const { shell, terrace, rail, light } = VENUES[host]
+  const { shell, terrace, rail, light, paint } = VENUES[host]
   const top = -depth - 9
   const shade = context.createLinearGradient(0, top, 0, -depth)
   shade.addColorStop(0, shell)
@@ -21,6 +21,12 @@ function concourse(context: CanvasRenderingContext2D, length: number, depth: num
   const bays = Math.ceil(length / 14)
   for (let bay = 0; bay < bays; bay++) {
     const x = length * (bay + .5) / bays
+    const span = length / bays
+    // Glass-fronted concourse doors, with a deeper entry behind each roof bay.
+    rect(context, shell, x - .26 * span, top + 4.23, .52 * span, 3.1)
+    rect(context, paint[0], x - .23 * span, top + 4.49, .46 * span, 2.53)
+    rect(context, rail + '94', x - .219 * span, top + 4.56, .21 * span, 1.78)
+    rect(context, rail + '74', x + .009 * span, top + 4.56, .21 * span, 1.78)
     const lamp = context.createRadialGradient(x, top + 3, 0, x, top + 3, 3.8)
     lamp.addColorStop(0, light + '55')
     lamp.addColorStop(1, light + '00')
@@ -29,6 +35,28 @@ function concourse(context: CanvasRenderingContext2D, length: number, depth: num
     rect(context, light + 'ba', x - .66, top + 2.9, 1.32, .3)
     rect(context, rail + '50', x - .24, top + 5.5, .48, 1.8)
   }
+}
+
+const faces = ['#bf8776', '#e1b49b', '#8c635c', '#e6bb9f', '#a97756']
+
+function spectators(context: CanvasRenderingContext2D, x: number, y: number, tread: number,
+  palette: readonly string[], index: number,
+) {
+  const size = .73 + index % 3 * .12
+  const tilt = (index % 5 - 2) * .045
+  context.fillStyle = '#121d2b88'
+  context.beginPath()
+  context.ellipse(x + .09, y + tread * .55, size * .61, tread * .3, 0, 0, Math.PI * 2)
+  context.fill()
+  context.fillStyle = palette[index % palette.length]
+  context.beginPath()
+  context.roundRect(x - size * .5, y + tread * .29, size, tread * .46, size * .23)
+  context.fill()
+  context.fillStyle = faces[(index * 7 + Math.floor(index / 3)) % faces.length]
+  context.beginPath()
+  context.ellipse(x + tilt, y + tread * .21, .245 * size, Math.min(.34, tread * .19), 0, 0, Math.PI * 2)
+  context.fill()
+  if (index % 7 !== 0) rect(context, '#25303d', x + tilt - .195 * size, y + tread * .072, .39 * size, tread * .101)
 }
 
 // Draw in sideline coordinates, with the playing boundary at y = 0.
@@ -50,9 +78,7 @@ function terrace(context: CanvasRenderingContext2D, length: number, depth: numbe
       const x = seat + (row % 2) * .4
       const aisle = (x + stairs / 2) % section
       if (aisle < stairs || (seat * 19 + row * 13) % 9 < 1.2) continue
-      const color = crowd[Math.floor(seat * 19 + row * 13) % crowd.length]
-      rect(context, color, x - .4, y + .21, .8, tread * .52)
-      rect(context, light + '75', x - .17, y + .08, .34, .35)
+      spectators(context, x, y, tread, crowd, Math.floor(seat * 19 + row * 13))
     }
   }
 

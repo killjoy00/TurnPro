@@ -3,7 +3,8 @@ import type { AthleteSnapshot, ResolvedMove, TurnEvent } from './match.ts'
 import type { Point } from './math.ts'
 import type { SoundCue } from './match-sound.ts'
 import { athleteDirection, type AthletePose } from './basketball-art.ts'
-import { strideCycle, strideFrame, timedPath } from './replay-motion.ts'
+import { flightFrames, strideCycle, strideFrame, timedPath } from './replay-motion.ts'
+import { paintScoringContact } from './scoring-art.ts'
 
 interface PlaybackFeedback {
   impact(event: TurnEvent, actor?: AthleteSnapshot): boolean
@@ -53,6 +54,8 @@ export async function playResolution(
     const projected = project(point)
     return { left: `${projected.x * 100}%`, top: `${projected.y * 100}%` }
   }
+
+  const ballLift = (lift: number) => `-50% calc(-50% - ${lift}px)`
 
   async function animate(element: HTMLElement, frames: Keyframe[], duration: number, easing = 'ease-out') {
     if (signal.aborted) return
@@ -191,16 +194,89 @@ export async function playResolution(
     }
   }
 
-  function receiveBall(football: boolean) {
-    return animate(ball, football ? [
-      { translate: '-50% calc(-50% - 13px)', scale: 1.08 },
-      { translate: '-50% calc(-50% - 9px)', scale: .95 },
-      { translate: '-50% -50%', scale: 1 },
-    ] : [
-      { translate: '-50% -50%', scale: 1.08 },
-      { translate: '-50% calc(-50% - 3px)', scale: .9 },
-      { translate: '-50% -50%', scale: 1 },
-    ], football ? 184 : 142)
+  async function scoringContact(to: Point) {
+    if (football || signal.aborted) return
+    const canvas = document.createElement('canvas')
+    canvas.className = 'scoring-contact'
+    canvas.width = 148
+    canvas.height = 100
+    canvas.dataset.surface = basketball ? 'rim' : hockey ? 'ice-net' : 'pitch-net'
+    canvas.setAttribute('aria-hidden', 'true')
+    Object.assign(canvas.style, location(to))
+    const anchor = project(to)
+    const pixelsFrom = (point: Point) => {
+      const there = project(point)
+      return { x: (there.x - anchor.x) * board.clientWidth, y: (there.y - anchor.y) * board.clientHeight }
+    }
+    if (basketball) {
+      const rimEdge = pixelsFrom({ ...to, y: to.y + .74 })
+      const rim = Math.hypot(rimEdge.x, rimEdge.y) * 2
+      canvas.style.width = `${Math.max(42, rim * canvas.width / 36)}px`
+      canvas.style.height = `${Math.max(28, rim * 2.4)}px`
+    } else {
+      const end = to.x < (hockey ? 50 : 52.5) ? -1 : 1
+      const post = pixelsFrom({ ...to, y: to.y + (hockey ? 3 : 3.66) })
+      const back = pixelsFrom({ ...to, x: to.x + end * (hockey ? 2.35 : 2.4) })
+      canvas.style.width = `${Math.hypot(back.x, back.y) * canvas.width / (hockey ? 20 : 24)}px`
+      canvas.style.height = `${Math.hypot(post.x, post.y) * 2 * canvas.height / (hockey ? 58 : 66)}px`
+      canvas.style.rotate = `${Math.atan2(back.y, back.x)}rad`
+    }
+    board.append(canvas)
+    particles.add(canvas)
+    const context = canvas.getContext('2d')!
+    const started = performance.now()
+    let frame = 0
+    const draw = (now: number) => {
+      const progress = Math.min(1, (now - started) * speed / 420)
+      paintScoringContact(context, basketball ? 'basketball' : hockey ? 'hockey' : 'soccer', progress)
+      if (!signal.aborted && progress < 1) frame = requestAnimationFrame(draw)
+    }
+    draw(started)
+    try {
+      await animate(canvas, [{ opacity: .9 }, { opacity: .82, offset: .45 }, { opacity: 0 }], 420, 'linear')
+    } finally {
+      cancelAnimationFrame(frame)
+      particles.delete(canvas)
+      canvas.remove()
+    }
+  }
+
+  async function receiveBall(landing: number) {
+    const cushion = landing ? landing * .48 : hockey ? 0 : 3
+    ball.dataset.flight = 'receive'
+    try {
+      await animate(ball, [
+        { translate: ballLift(landing), scale: 1.05 },
+        { translate: ballLift(cushion), scale: .93, offset: .54 },
+        { translate: ballLift(0), scale: 1 },
+      ], football ? 184 : hockey ? 105 : 142)
+    } finally {
+      ball.style.removeProperty('translate')
+      delete ball.dataset.flight
+    }
+  }
+
+  async function flyBall(from: Point, to: Point, duration: number, launch: number, peak: number, landing: number) {
+    const frames = flightFrames(from, to, launch, peak, landing)
+    const shadow = document.createElement('span')
+    shadow.className = 'flight-shadow'
+    shadow.setAttribute('aria-hidden', 'true')
+    board.append(shadow)
+    particles.add(shadow)
+    Object.assign(ball.style, location(to), { translate: ballLift(landing) })
+    ball.dataset.flight = 'airborne'
+    try {
+      await Promise.all([
+        animate(ball, frames.map(({ point, offset, lift }) =>
+          ({ ...location(point), offset, translate: ballLift(lift), scale: 1 + lift * .003 })), duration, 'linear'),
+        animate(shadow, frames.map(({ point, offset, lift }) =>
+          ({ ...location(point), offset, opacity: Math.max(.2, .7 - lift * .009), scale: 1 + lift * .018 })), duration, 'linear'),
+      ])
+    } finally {
+      delete ball.dataset.flight
+      particles.delete(shadow)
+      shadow.remove()
+    }
   }
 
   async function travel(element: HTMLElement, from: Point, to: Point, duration: number) {
@@ -300,6 +376,7 @@ export async function playResolution(
     updateHolder(next, endsChanged)
     ballAt = positions.get(next)!
     Object.assign(ball.style, location(ballAt))
+    ball.style.removeProperty('translate')
     if (broadcast) placeJerseyTags([...tags].map(([id, tag]) => ({
       tag, position: project(positions.get(id)!), named: tag.classList.contains('named'),
     })), board.clientWidth, board.clientHeight)
@@ -467,6 +544,18 @@ export async function playResolution(
           : handoff ? 'handoff' : cue.action === 'pass' ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
         const move = cue.receive
         const receiver = move && markers.get(move.athlete)
+        const catchReceiver = cue.holder ? markers.get(cue.holder) : undefined
+        const senderHeight = source?.querySelector('canvas')?.getBoundingClientRect().height ?? 50
+        const receiverHeight = catchReceiver?.querySelector('canvas')?.getBoundingClientRect().height ?? senderHeight
+        const thrown = cue.action === 'pass' || cue.action === 'interception'
+        const airborne = broadcast && (cue.delivery === 'cross' || basketball && (hard || thrown)
+          || football && (hard || thrown))
+        const launch = airborne && cue.delivery !== 'cross'
+          ? hard ? basketball ? senderHeight * .63 : senderHeight * .13 : senderHeight * .42 : 0
+        const landing = airborne && catchReceiver ? receiverHeight * (cue.delivery === 'cross' ? .06 : .34) : 0
+        const peak = Math.max(cue.delivery === 'cross' ? 20 : 10, senderHeight * (hard ? .58 : football ? .34 : .18))
+        const simpleArc = !broadcast && (cue.delivery === 'cross' || basketball && hard || football && (cue.action === 'pass' || cue.action === 'kick'))
+        let scored: Promise<unknown> | undefined
         const run = receiver && move ? (duration: number) => {
           positions.set(move.athlete, move.to)
           const task = () => travel(receiver, move.from, move.to, duration)
@@ -483,25 +572,25 @@ export async function playResolution(
           for (let index = 1; index < points.length && !signal.aborted; index++) {
             const from = points[index - 1]
             const to = points[index]
-            const arc = cue.delivery === 'cross' || (basketball && hard) || (football && (cue.action === 'kick' || cue.action === 'pass'))
-            const height = source?.querySelector('canvas')?.getBoundingClientRect().height ?? 50
-            const releaseHeight = broadcast && basketball && hard ? height * .63
-              : broadcast && (basketball || football && cue.action === 'pass') ? height * .42 : 0
-            const catchHeight = broadcast && football && cue.action === 'pass' ? height * .3 : 0
-            const throwBall = arc
-              ? (Object.assign(ball.style, location(to)), animate(ball, [
-                { ...location(from), translate: `-50% calc(-50% - ${releaseHeight}px)` },
-                { ...location({ x: (from.x + to.x) * .5, y: (from.y + to.y) * .5 }),
-                  translate: `-50% calc(-50% - ${broadcast ? Math.max(23, height * .65) : 15}px)`, scale: broadcast ? 1.18 : 1 },
-                { ...location(to), translate: `-50% calc(-50% - ${catchHeight}px)` },
-              ], duration))
-              : travel(ball, from, to, duration)
-            await Promise.all([throwBall, basketball && broadcast && hard ? undefined : trace(from, to, duration),
+            const bank = broadcast && hockey && cue.via && index === 2
+            const throwBall = airborne ? flyBall(from, to, duration, launch, peak, landing)
+              : simpleArc ? animate(ball, flightFrames(from, to, 0, 15, 0).map(({ point, offset, lift }) =>
+                ({ ...location(point), offset, translate: ballLift(lift) })), duration, 'linear')
+                : travel(ball, from, to, duration)
+            Object.assign(ball.style, location(to))
+            await Promise.all([throwBall, airborne ? undefined : trace(from, to, duration),
+              bank ? iceSpray(from, points[0]) : undefined,
               handoff && index === 2 ? run?.(duration) : undefined])
           }
           source && source.classList.remove('dribbling')
           await playerTravel
           if (signal.aborted) return
+          if (broadcast && hard && (event.kind === 'score' || event.kind === 'save')) {
+            impactShown = feedback.impact(event)
+            status.textContent = event.text
+            if (event.kind === 'score') scored = football ? pause(395)
+              : Promise.all([courtSignal(cue.to, basketball ? 'rim' : 'goal'), scoringContact(cue.to)])
+          }
           holder = cue.holder
           if (holder) updateHolder(holder)
         }
@@ -517,20 +606,25 @@ export async function playResolution(
           return player.role === 'GK' && at?.x === cue.to.x && at.y === cue.to.y
         })?.id : undefined
         if (broadcast && !signal.aborted && keeper) {
-          impactShown = feedback.impact(event)
-          await inPose(keeper, 'catch', () => hockey ? iceSpray(cue.to, cue.from) : pause(245), travelDirection(cue.to, cue.from))
+          if (!impactShown) impactShown = feedback.impact(event)
+          await inPose(keeper, 'catch', () => hockey ? iceSpray(cue.to, cue.from) : receiveBall(landing), travelDirection(cue.to, cue.from))
         } else if (broadcast && !signal.aborted && holder) {
           if (cue.action === 'rebound' || cue.action === 'strip' || cue.action === 'interception') {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
             const title = cue.action === 'rebound'
               ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
-            await inPose(holder, 'catch', () => courtSignal(cue.to, 'possession', title, players.get(holder!)?.name))
+            const name = players.get(holder)?.name
+            await inPose(holder, 'catch', async () => {
+              await Promise.all([receiveBall(landing), courtSignal(cue.to, 'possession', title, name)])
+            })
           } else if (cue.action === 'pass' && holder !== sender) {
-            await inPose(holder, 'catch', () => football || !basketball && !hockey ? receiveBall(football) : pause(110),
+            await inPose(holder, 'catch', () => receiveBall(landing),
               travelDirection(cue.to, cue.from))
           }
         }
+        await scored
+        ball.style.removeProperty('translate')
         ballAt = cue.to
         if (signal.aborted) break
         status.textContent = event.text

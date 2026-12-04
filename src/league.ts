@@ -9,6 +9,7 @@ import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, t
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 
 export const SPORTS = ['basketball', 'soccer', 'hockey', 'football'] as const
+export const SPORT_NAMES = { basketball: 'Basketball', soccer: 'Soccer', hockey: 'Ice hockey', football: 'American football' } as const
 export type Sport = typeof SPORTS[number]
 export type SeasonMode = Sport | 'both' | 'all'
 export type Score = [number, number]

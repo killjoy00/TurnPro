@@ -42,6 +42,8 @@ function awayFootballPossession() {
 
 const scenarios = [
   { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out', actionArt: 'jump-release', outcome: /Vale catches and shoots/ },
+  { name: 'soccer-cross-and-first-touch', sport: 'soccer', drill: 'Practice a cross', actionArt: 'first-touch',
+    outcome: /Adeyemi meets the cross and shoots/, airborne: true, strideFrames: 3 },
   { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback', actionArt: 'first-touch', outcome: /Adeyemi meets the cutback and shoots/ },
   { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', outcome: /banks the puck along the boards/ },
   { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch', actionArt: 'pad-save', outcome: /stops the shot and leaves a rebound/ },
@@ -51,7 +53,8 @@ const scenarios = [
 
 const browser = await chromium.launch()
 try {
-  for (const { name, sport, drill, saved, shoot, outcome, actionArt, strideTeams = [0, 1], pose = 'pass' } of scenarios) {
+  for (const { name, sport, drill, saved, shoot, outcome, actionArt, strideTeams = [0, 1], strideFrames = 5, pose = 'pass',
+    airborne = sport === 'basketball' || sport === 'football' && pose === 'pass' } of scenarios) {
     const page = await browser.newPage({ viewport: size, reducedMotion: 'no-preference',
       ...(captureDir ? { recordVideo: { dir: captureDir, size } } : {}) })
     const errors = []
@@ -60,8 +63,14 @@ try {
       globalThis.replayStrides = new Map()
       globalThis.replayPoses = new Set()
       globalThis.replayActionArt = new Set()
+      globalThis.replayContact = new Set()
       const observer = new MutationObserver(changes => {
-        for (const { target, attributeName } of changes) {
+        for (const { target, attributeName, addedNodes } of changes) {
+          for (const node of addedNodes) {
+            if (!(node instanceof Element)) continue
+            if (node.matches('.flight-shadow')) globalThis.replayContact.add('airborne')
+            if (node.matches('.crease-spray')) globalThis.replayContact.add('ice')
+          }
           if (attributeName === 'data-stride' && target.dataset.stride !== undefined) {
             const marker = target.closest('[data-athlete]')
             if (!marker) continue
@@ -78,7 +87,7 @@ try {
           }
         }
       })
-      observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-stride', 'data-pose', 'data-action-art'] })
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stride', 'data-pose', 'data-action-art'] })
     })
     await page.goto(game)
     if (saved) {
@@ -114,14 +123,17 @@ try {
       strides: [...globalThis.replayStrides].map(([id, phases]) => [id, phases.size]),
       poses: [...globalThis.replayPoses],
       art: [...globalThis.replayActionArt],
+      contact: [...globalThis.replayContact],
     }))
-    assert.ok(observed.strides.some(([, frames]) => frames >= 5), `${name}: ${JSON.stringify(observed)}`)
+    assert.ok(observed.strides.some(([, frames]) => frames >= strideFrames), `${name}: ${JSON.stringify(observed)}`)
     for (const team of strideTeams) {
       assert.ok(observed.strides.some(([id, frames]) => id.startsWith(`${team}-`) && frames > 1), `${name}: team ${team}`)
     }
     assert.ok(observed.poses.includes(pose), name)
     if (actionArt) assert.ok(observed.art.includes(actionArt), `${name}: ${JSON.stringify(observed)}`)
-    assert.equal(await page.locator('[data-action-art], .crease-spray').count(), 0)
+    if (sport === 'hockey') assert.ok(observed.contact.includes('ice'), name)
+    assert.equal(observed.contact.includes('airborne'), airborne, name)
+    assert.equal(await page.locator('[data-action-art], .crease-spray, .flight-shadow, .scoring-contact').count(), 0)
     assert.deepEqual(errors, [])
     const video = page.video()
     await page.context().close()
