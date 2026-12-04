@@ -25,7 +25,7 @@ import * as hockey from './hockey.ts'
 import { planTurn as hockeyAI, type HockeyStyle } from './hockey-opponent.ts'
 import * as football from './football.ts'
 import { planTurn as footballAI, type FootballStyle } from './football-opponent.ts'
-import { mountGame, type SeasonMatch, type SportView } from './game-view.ts'
+import { mountGame, type LocalMatch, type SeasonMatch, type SportView } from './game-view.ts'
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
@@ -336,14 +336,15 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   draw: drawSoccer,
   baseAssignment: soccer.baseAssignment,
   opponentDetail: match => soccer.SHAPE_NAMES[match.shapes[1]],
-  clockDetail(match, portrait) {
-    const forwards = soccer.direction(match, 0) === 1
+  clockDetail(match, portrait, team) {
+    const forwards = soccer.direction(match, team) === 1
     const attack = portrait ? (forwards ? 'up' : 'down') : (forwards ? 'right' : 'left')
     return `${match.turn <= soccer.HALF_TURNS ? '1st' : '2nd'} half · Attack ${attack}`
   },
 }
 
-function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle }, trial?: Extract<BuildTrial, { sport: 'hockey' }>) {
+function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hockey.Command> & { style: HockeyStyle },
+  trial?: Extract<BuildTrial, { sport: 'hockey' }>, local?: LocalMatch) {
   const hockeyView: SportView<hockey.Match, hockey.Command> = {
     id: 'hockey',
     surfaceName: 'Ice rink',
@@ -421,27 +422,30 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     draw: drawHockey,
     baseAssignment: hockey.baseAssignment,
     teamTactics: { attack: hockey.ATTACK_SHAPES, defense: hockey.DEFENSE_SHAPES, current: hockey.currentTactics, set: hockey.setTactics },
-    bench(match) {
-      return { lines: hockey.lineupLines(match), pending: Boolean(match.lineChangePending),
+    bench(match, team) {
+      const lines = hockey.lineupLines(match, team)
+      if (local) return { lines, pending: false }
+      return { lines, pending: Boolean(match.lineChangePending),
         command: hockey.legalCommands(match, '0-5').find(order => order.kind === 'schedule-change' || order.kind === 'cancel-change') }
     },
     opponentDetail: match => `Line ${match.lines[1] + 1}`,
-    lineupDetail: match => `On ice · Line ${match.lines[0] + 1} · Reserve ${hockey.reserveStamina(match, 0)}% stamina`,
-    teamOrder(match) {
-      const command = hockey.legalCommands(match, '0-5').find(order => order.kind === 'change')
-      if (command) return { command, label: `Call line ${2 - match.lines[0]}`,
+    lineupDetail: (match, _portrait, team) => `On ice · Line ${match.lines[team] + 1} · Reserve ${hockey.reserveStamina(match, team)}% stamina`,
+    teamOrder(match, team) {
+      const command = hockey.legalCommands(match, `${team}-5`).find(order => order.kind === 'change')
+      if (command) return { command, label: `Call line ${2 - match.lines[team]}`,
         hint: 'Uses one order. The line changes if the opponent has the puck when the turn ends.' }
     },
-    clockDetail(match, portrait) {
-      const forwards = hockey.direction(match, 0) === 1
+    clockDetail(match, portrait, team) {
+      const forwards = hockey.direction(match, team) === 1
       const attack = portrait ? (forwards ? 'up' : 'down') : (forwards ? 'right' : 'left')
       return `Period ${hockey.period(match)} · Attack ${attack}`
     },
   }
-  mountGame(trial ? buildTrialView(hockeyView, trial.match, trial.athleteId) : hockeyView, signal, season)
+  mountGame(trial ? buildTrialView(hockeyView, trial.match, trial.athleteId) : hockeyView, signal, season, local)
 }
 
-function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle }, trial?: Extract<BuildTrial, { sport: 'football' }>) {
+function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match, football.Command> & { style: FootballStyle },
+  trial?: Extract<BuildTrial, { sport: 'football' }>, local?: LocalMatch) {
   const footballView: SportView<football.Match, football.Command> = {
     id: 'football',
     turnName: 'Snap',
@@ -538,12 +542,13 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
       return `${teamNames(match)[match.offense]} offense · ${football.spotLabel(match.yard)} · Attack ${attack}`
     },
   }
-  mountGame(trial ? buildTrialView(footballView, trial.match, trial.athleteId) : footballView, signal, season)
+  mountGame(trial ? buildTrialView(footballView, trial.match, trial.athleteId) : footballView, signal, season, local)
 }
 
 const selector = document.getElementById('sport') as HTMLSelectElement
 const defense = document.getElementById('defense') as HTMLSelectElement
 const clubNav = document.getElementById('club-nav') as HTMLButtonElement
+const quickMode = document.getElementById('quick-mode') as HTMLSelectElement
 const clubScreen = document.getElementById('club-screen')!
 const matchScreen = document.getElementById('match-screen')!
 const warning = document.getElementById('save-warning')!
@@ -611,7 +616,7 @@ try {
 
 function renderQuickStart() {
   const resume = Boolean(club?.pending)
-  quickStart.hidden = screen !== 'quick' || (!resume && (guideSeen || Boolean(club)))
+  quickStart.hidden = screen !== 'quick' || quickMode.value === 'local' || (!resume && (guideSeen || Boolean(club)))
   startGuide.hidden = resume
   skipGuide.hidden = resume
   resumeQuick.hidden = !resume
@@ -634,6 +639,7 @@ function changeScreen(next: typeof screen) {
   clubScreen.hidden = next !== 'club'
   matchScreen.hidden = next === 'club'
   selector.hidden = next !== 'quick'
+  quickMode.hidden = next !== 'quick'
   document.getElementById('restart')!.hidden = next !== 'quick'
   document.getElementById('quick-defense')!.hidden = next !== 'quick'
   clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : next === 'trial' ? 'Back to builds' : 'Club season'
@@ -647,18 +653,28 @@ function basketballDefense(style: DefenseStyle): typeof basketballView {
 
 function showQuick(resetDefense: boolean) {
   changeScreen('quick')
+  const local = quickMode.value === 'local' ? { exit() {
+    quickMode.value = 'solo'
+    showQuick(true)
+    quickMode.focus()
+  } } : undefined
+  if (local) document.getElementById('quick-defense')!.hidden = true
   if (selector.value === 'hockey' || selector.value === 'football') {
     document.getElementById('quick-defense')!.hidden = true
-    if (selector.value === 'hockey') mountHockey(route.signal)
-    else mountFootball(route.signal)
+    if (selector.value === 'hockey') mountHockey(route.signal, undefined, undefined, local)
+    else mountFootball(route.signal, undefined, undefined, local)
     return
   }
   if (resetDefense) {
     const options = selector.value === 'soccer' ? soccer.SHAPE_NAMES : DEFENSE_NAMES
     defense.replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)))
   }
-  if (selector.value === 'soccer') mountGame(soccerView, route.signal)
-  else mountGame(basketballDefense(defense.value as DefenseStyle), route.signal)
+  if (selector.value === 'soccer') {
+    const view = local ? { ...soccerView, create: (seed: number, limit: 3 | 4) => soccer.createMatch(seed, 0, limit) } : soccerView
+    mountGame(view, route.signal, undefined, local)
+  } else {
+    mountGame(basketballDefense(defense.value as DefenseStyle), route.signal, undefined, local)
+  }
 }
 
 function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
@@ -781,6 +797,7 @@ function showClub() {
 
 selector.addEventListener('change', () => showQuick(true))
 defense.addEventListener('change', () => showQuick(false))
+quickMode.addEventListener('change', () => showQuick(true))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
 installAuthoredAthletes({
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
@@ -809,6 +826,7 @@ learn.addEventListener('click', event => {
   if (button.dataset.learn === 'club') {
     showClub()
   } else {
+    quickMode.value = 'solo'
     selector.value = button.dataset.learn!
     showQuick(true)
     document.querySelector<HTMLButtonElement>('#practice-tools button')?.click()

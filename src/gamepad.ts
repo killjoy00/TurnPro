@@ -193,7 +193,7 @@ export function installGamepad() {
       }
     } else if (action === 'back') {
       if (select) stopSelect(false)
-      else if (modal()) modal()!.close()
+      else if (modal()) modal()!.requestClose()
       else if (document.querySelector('#club-screen:not([hidden]), #sport[hidden]')) document.getElementById('club-nav')!.click()
     } else if (action === 'controls') {
       startSettings()

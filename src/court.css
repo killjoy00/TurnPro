@@ -338,6 +338,11 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 }
 dialog { color: inherit; background: #17272b; border: 1px solid var(--line); padding: 18px; width: min(480px, calc(100% - 30px)); max-height: 90vh; }
 dialog::backdrop { background: #0b151bd9; }
+#local-handoff { border-color: #568a92; background: #14273a; border-radius: 8px; padding: clamp(16px, 4vw, 28px); }
+#local-handoff::backdrop { background: #0c1928; }
+#local-handoff .local-handoff-round { color: #a8ddd7; font-variant-numeric: tabular-nums; }
+#local-handoff .dialog-actions { margin-top: 18px; }
+#local-ready { background: #a8ddd7; color: #112633; border-color: #a8ddd7; font-weight: 800; }
 dialog h2 { margin-bottom: 10px; }
 dialog p { margin-bottom: 10px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
 dialog form { display: inline-block; margin-top: 10px; }
@@ -817,6 +822,19 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   grid-template-areas: "focus focus focus" "check check check" "settings settings settings" "actions orders commit"; gap: 0;
 }
 .tactical-broadcast .plan .section-bar { display: none; }
+.tactical-broadcast .local-planning .plan .section-bar { display: flex; grid-area: focus; padding-block: 5px; }
+.tactical-broadcast .local-planning .actions:has(.local-reveal) { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.local-reveal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.local-reveal section { background: #132438; border-left: 2px solid #82d4d2; border-radius: 4px; padding: 7px 9px; }
+.local-reveal section + section { border-color: #d89e8c; }
+.local-reveal h3 { margin: 0 0 5px; font-size: .86rem; }
+.local-reveal ul { margin: 0; padding: 0; list-style: none; }
+.local-reveal :is(p, li) { margin: 0; font-size: .78rem; overflow-wrap: anywhere; }
+.local-reveal li + li { margin-top: 4px; }
+@media (min-width: 901px) {
+  .tactical-broadcast .local-planning .actions:has(.local-reveal) { grid-column: 1 / span 2; }
+}
+
 .tactical-broadcast .plan #match-focus { grid-area: focus; }
 .tactical-broadcast .plan #practice-checklist { grid-area: check; }
 .tactical-broadcast .actions {
