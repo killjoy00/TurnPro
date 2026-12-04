@@ -57,6 +57,7 @@ try {
   await section(desktop, 'Athlete')
   await athlete.getByRole('button', { name: 'Ice hockey', exact: true }).click()
   assert.match(await athlete.locator('.mastery-next').innerText(), /10 \/ 15 mastery/)
+  assert.match(await athlete.locator('.job-path').innerText(), /Advanced\s+Flash to the wall\s+10 mastery/)
   await capture(desktop, 'mastery')
   await athlete.getByRole('button', { name: 'Compare Edge work' }).click()
   assert.equal(await desktop.getByLabel('Match situation').inputValue(), '3')

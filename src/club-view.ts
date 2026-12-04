@@ -404,13 +404,15 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       `<button type="button" data-athlete-sport="${sport}" aria-pressed="${sport === athleteSport}">${SPORT[sport]}</button>`).join('')}</div>`
     const record = athleteSeason(club, club.season, athlete)
     const mastery = player.mastery[player.specialty]
+    const sportPath = paths.find(path => path.sport === athleteSport)
+    const advancedReward = sportPath ? branch ? sportPath.path.moves[branch === sportPath.path.primary ? 0 : 1]
+      : sportPath.signature.label + ' lesson' : 'Advanced lesson in another sport'
     const steps = [
       { level: 0, label: 'Specialty', reward: player.specialty },
       { level: SIGNATURE_MASTERY, label: 'Practiced', reward: 'Signature training' },
       { level: BRANCH_MASTERY, label: 'Mastered', reward: branch ? TECHNIQUES[branch].label : 'Choose a branch' },
       ...(paths.length ? [
-        { level: ADVANCED_MASTERY, label: 'Advanced', reward: paths.map(({ path, signature }) => branch
-          ? path.moves[branch === path.primary ? 0 : 1] : signature.label + ' lesson').join(' · ') },
+        { level: ADVANCED_MASTERY, label: 'Advanced', reward: advancedReward },
         { level: COMPLETE_MASTERY, label: 'Expert', reward: 'Both orders in one signature' },
       ] : []),
     ]
@@ -652,12 +654,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const selectedSport = target.closest<HTMLButtonElement>('[data-athlete-sport]')
     if (selectedSport) {
       athleteSport = selectedSport.dataset.athleteSport as Sport
-      for (const tab of container.querySelectorAll<HTMLButtonElement>('[data-athlete-sport]')) {
-        tab.setAttribute('aria-pressed', String(tab.dataset.athleteSport === athleteSport))
-      }
-      for (const panel of container.querySelectorAll<HTMLElement>('[data-athlete-sport-panel]')) {
-        panel.hidden = panel.dataset.athleteSportPanel !== athleteSport
-      }
+      render()
+      container.querySelector<HTMLButtonElement>(`[data-club-view="${section}"] [data-athlete-sport="${athleteSport}"]`)?.focus({ preventScroll: true })
       return
     }
     const button = target.closest<HTMLButtonElement>('button')
