@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { availableProspects, createClub, nextFixture, nextSeason, recruit, setStarter, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { spriteLook } from '../src/sprite-look.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const capture = process.env.TURN_PRO_VISUAL_DIR
@@ -23,6 +24,13 @@ try {
   const clubPortrait = await clubPage.locator('.club-athlete-portrait').evaluate(canvas => canvas.toDataURL())
   if (capture) await clubPage.locator('.club-athlete-portrait').scrollIntoViewIfNeeded()
   await save(clubPage, 'deck-club-reed')
+  await clubPage.locator('#club-athlete [data-athlete-picker]').selectOption('blake')
+  const blakeLook = String(spriteLook('Blake', 'blake', false).portrait)
+  const blake = clubPage.locator(`.club-athlete-portrait[data-portrait="${blakeLook}"]`)
+  await blake.waitFor()
+  const blakePortrait = await blake.evaluate(canvas => canvas.toDataURL())
+  assert.notEqual(blakePortrait, clubPortrait)
+  await save(clubPage, 'deck-club-blake')
   await clubPage.close()
   for (const [sport, crowded] of Object.entries({
     basketball: { x: 25, y: 10 },
@@ -178,6 +186,15 @@ try {
         assert.match(await page.locator('#orders').innerText(), /Play-action to Ito/)
         await save(page, `${label}-football-receiver`)
       }
+      if (label === 'deck') {
+        await page.locator('#lineup').getByRole('button', { name: /Blake/ }).click()
+        const dock = page.locator(`.hooper-portrait[data-portrait="${blakeLook}"]`)
+        await dock.waitFor()
+        assert.equal(await dock.evaluate(canvas => canvas.toDataURL()), blakePortrait, `${sport} Blake portrait`)
+        assert.equal(await selected.locator('canvas').getAttribute('data-portrait'), blakeLook)
+        await toggle()
+        await save(page, `deck-${sport}-blake`)
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width)
       await page.close()
     }
@@ -189,6 +206,21 @@ try {
     career = settleFixture(active, [3, 0], openClubFixture(active).match.athletes)
   }
   career = nextSeason(career, 'basketball')
+  const scout = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  await scout.goto(game)
+  await scout.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), career)
+  await scout.reload()
+  await scout.getByRole('button', { name: 'Club season' }).click()
+  await scout.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Recruitment' }).click()
+  await scout.waitForFunction(() => document.querySelectorAll('.scout-card canvas[data-portrait]').length === 4)
+  const faces = await scout.locator('.scout-card canvas').evaluateAll(cards => cards.map(canvas => canvas.toDataURL()))
+  assert.equal(new Set(faces).size, 4)
+  await save(scout, 'deck-recruit-class-portraits')
+  await scout.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await scout.evaluate(() => document.documentElement.scrollWidth), 390)
+  await save(scout, 'phone-recruit-class-portraits')
+  await scout.close()
+
   const prospect = availableProspects(career)[0]
   career = setStarter(recruit(career, prospect.id), 'basketball', 0, prospect.id)
   const recruitPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
@@ -203,6 +235,7 @@ try {
   await recruitPage.getByRole('button', { name: 'Play fixture', exact: true }).click()
   const inMatch = await recruitPage.locator('.hooper-portrait[data-art="illustrated"]').evaluate(canvas => canvas.toDataURL())
   assert.equal(inMatch, inClub)
+  assert.equal(inClub, faces[0])
   await recruitPage.close()
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })

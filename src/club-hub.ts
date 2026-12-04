@@ -3,7 +3,7 @@ import { baseSkill, profile, type Specialty } from './club.ts'
 import { drawClubCrest } from './club-crests.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { SPORTS, type Sport } from './league.ts'
-import { prospectSeason, type Profile } from './prospects.ts'
+import type { Profile } from './prospects.ts'
 
 export const CLUB_SECTIONS = {
   overview: 'Overview', squad: 'Squad', athlete: 'Athlete', training: 'Training', recruitment: 'Recruitment', schedule: 'Schedule',
@@ -50,7 +50,7 @@ export function paintClubHub(root: HTMLElement) {
     if (portrait.closest('[hidden]')) continue
     portrait.dataset.hubArt = ''
     const info = profile(portrait.dataset.clubPortrait!)
-    drawAthletePortrait(portrait, info.name, false, prospectSeason(info.id) ? info.id : undefined)
+    drawAthletePortrait(portrait, info.name, false, info.id)
   }
   for (const emblem of root.querySelectorAll<HTMLCanvasElement>('canvas[data-job-mark]:not([data-hub-art])')) {
     if (emblem.closest('[hidden]')) continue

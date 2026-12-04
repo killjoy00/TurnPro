@@ -1,11 +1,12 @@
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
 import { paintSpriteColors, spriteLook, type SpriteLook } from './sprite-look.ts'
+import { paintSpriteEquipment } from './sprite-equipment.ts'
 import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type AtlasName = Sport | 'ready' | 'portraits' | 'backs' | 'keepers' | 'football-contact'
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact'
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -22,6 +23,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
   art = {
     ready: newAtlas(sources.ready),
     portraits: newAtlas(sources.portraits),
+    'roster-portraits': newAtlas(sources['roster-portraits']),
     basketball: newAtlas(sources.basketball),
     soccer: newAtlas(sources.soccer),
     hockey: newAtlas(sources.hockey),
@@ -59,35 +61,60 @@ function available(canvas: HTMLCanvasElement, atlas: Atlas, retry: () => void) {
   return false
 }
 
-function frame(sprite: Sprite, look: SpriteLook) {
+function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
   const image = art![sprite.sheet].image
-  const size = sprite.height ?? (sprite.sheet === 'portraits' ? 128 : CELL)
+  const size = sprite.height ?? (sport ? CELL : 128)
   const width = sprite.width ?? size
   const left = sprite.col * width
   const top = sprite.row * size
-  if (!look.skin && !look.kit) return { image, left, top }
-  const key = [sprite.sheet, sprite.col, sprite.row, look.skin?.join(), look.kit?.join()].join('/')
+  const equipment = sport === 'football' || sport === 'hockey' || Boolean(sport && look.hair)
+  const skin = sport ? look.skin : undefined
+  if (!skin && !look.kit && !equipment) return { image, left, top }
+  const key = [sprite.sheet, sprite.col, sprite.row, look.portrait, look.kit?.join(), equipment && look.helmet.join()].join('/')
   let surface = painted.get(key)
-  if (surface) painted.delete(key)
-  else {
+  if (surface) {
+    painted.delete(key)
+  } else {
     surface = document.createElement('canvas')
     surface.width = width
     surface.height = size
     const context = surface.getContext('2d', { willReadFrequently: true })!
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
-    paintSpriteColors(bitmap.data, look, sprite.keeper)
+    paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport))
+    if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
+    if (sport && look.shoulders !== 1) {
+      const sculpt = document.createElement('canvas')
+      sculpt.width = width
+      sculpt.height = size
+      const target = sculpt.getContext('2d')!
+      // Taper into the unchanged head and legs. The frame origin and ground anchor stay fixed.
+      for (let y = 0; y < size; y += 2) {
+        const weight = Math.max(0, 1 - Math.abs(y / size - .45) / .16)
+        const span = width * (1 + (look.shoulders - 1) * weight)
+        target.drawImage(surface, 0, y, width, 2, (width - span) / 2, y, span, 2)
+      }
+      surface = sculpt
+    }
     if (painted.size >= PAINTED_FRAME_LIMIT) painted.delete(painted.keys().next().value!)
   }
   painted.set(key, surface)
   return { image: surface, left: 0, top: 0 }
 }
 
+function portraitKey(look: SpriteLook) {
+  return look.portrait === undefined ? 'original-' + look.row : String(look.portrait)
+}
+
 export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, away: boolean, id?: string, rival?: string): boolean {
-  if (!art || !available(canvas, art.portraits, () => drawAuthoredPortrait(canvas, name, away, id, rival))) return false
+  if (!art) return false
   const look = spriteLook(name, id, away, rival)
-  const portrait = frame({ sheet: 'portraits', col: look.row, row: 0 }, look)
+  const profile = look.portrait
+  const sheet = profile === undefined ? 'portraits' : 'roster-portraits'
+  if (!available(canvas, art[sheet], () => drawAuthoredPortrait(canvas, name, away, id, rival))) return false
+  const sprite: Sprite = profile === undefined ? { sheet, col: look.row, row: 0 } : { sheet, col: profile % 3, row: Math.floor(profile / 3) }
+  const portrait = frame(sprite, look)
   canvas.width = 128
   canvas.height = 128
   const ctx = canvas.getContext('2d')!
@@ -99,6 +126,7 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
   ctx.fillRect(0, 0, 128, 128)
   ctx.drawImage(portrait.image, portrait.left, portrait.top, 128, 128, 0, 0, 128, 128)
   canvas.dataset.art = 'illustrated'
+  canvas.dataset.portrait = portraitKey(look)
   return true
 }
 
@@ -138,7 +166,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const look = spriteLook(athlete.name, athlete.clubId, athlete.team === 1, rival)
   const sprite = poseFrame(sport, look.row, facing, pose, phase, athlete.role === 'GK')
   if (!available(canvas, art[sprite.sheet], () => drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase, rival))) return false
-  const source = frame(sprite, look)
+  const source = frame(sprite, look, sport)
   const cellHeight = sprite.height ?? CELL
   const sourceWidth = sprite.width ?? CELL
   const cellWidth = sourceWidth * CELL / cellHeight
@@ -162,6 +190,8 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   ctx.restore()
   canvas.dataset.art = 'illustrated'
   canvas.dataset.sprite = sprite.sheet
+  canvas.dataset.spriteFrame = String(sprite.col)
+  canvas.dataset.portrait = portraitKey(look)
   if (sprite.height) canvas.dataset.stride = String(sprite.col)
   else delete canvas.dataset.stride
   return true

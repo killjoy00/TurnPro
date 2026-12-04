@@ -56,10 +56,38 @@ def pack(source, output, spec):
     atlas.save(output, "WEBP", quality=86, alpha_quality=91, method=6)
 
 
+def pack_portraits(source, output):
+    sheet = Image.open(source).convert("RGBA")
+    atlas = Image.new("RGBA", (384, 384))
+    for row in range(3):
+        for col in range(3):
+            cell = sheet.crop((col * sheet.width // 3, row * sheet.height // 3,
+                               (col + 1) * sheet.width // 3, (row + 1) * sheet.height // 3))
+            pixels = np.array(cell)
+            labels, _ = label(pixels[:, :, 3] > 92)
+            sizes = np.bincount(labels.ravel())
+            sizes[0] = 0
+            main = labels == sizes.argmax()
+            if max(sizes) < 2000:
+                raise ValueError(f"Missing portrait in row {row + 1}, column {col + 1}")
+            pixels[~binary_dilation(main, iterations=2), 3] = 0
+            cell = Image.fromarray(pixels)
+            bounds = cell.getbbox()
+            if not bounds or bounds[0] == 0 or bounds[1] == 0 or bounds[2] == cell.width or bounds[3] == cell.height:
+                raise ValueError(f"Portrait in row {row + 1}, column {col + 1} exceeds its cell")
+            sprite = cell.crop(bounds)
+            sprite.thumbnail((124, 123), Image.Resampling.LANCZOS)
+            atlas.alpha_composite(sprite, (col * 128 + (128 - sprite.width) // 2, (row + 1) * 128 - sprite.height))
+    atlas.save(output, "WEBP", quality=87, alpha_quality=94, method=6)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("atlas", choices=FORMATS)
+    parser.add_argument("atlas", choices=[*FORMATS, "portraits"])
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    pack(args.source, args.output, FORMATS[args.atlas])
+    if args.atlas == "portraits":
+        pack_portraits(args.source, args.output)
+    else:
+        pack(args.source, args.output, FORMATS[args.atlas])

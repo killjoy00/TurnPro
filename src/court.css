@@ -1390,10 +1390,10 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .club-hub .lineup-options select { flex: 1; }
 .club-hub .roster-list { grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); gap: 6px; }
 .club-hub .roster-entry {
-  grid-template-columns: 35px minmax(0, 1fr); column-gap: 7px; row-gap: 2px;
+  grid-template-columns: 40px minmax(0, 1fr); column-gap: 7px; row-gap: 2px;
   background: #112438; color: #ecf7fb; border: 1px solid #395873; border-radius: 5px; min-height: 77px;
 }
-.roster-entry canvas { width: 35px; height: 35px; border-radius: 3px; grid-row: span 3; }
+.roster-entry canvas { width: 40px; height: 40px; border-radius: 3px; grid-row: span 3; }
 .club-hub .roster-entry small, .club-hub .roster-entry span { color: var(--hub-muted); }
 .club-hub .club-athlete-header {
   display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(152px, 21%); gap: clamp(10px, 2vw, 20px);
@@ -1436,8 +1436,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .training-page summary { cursor: pointer; font-weight: 650; }
 .club-hub .recruits { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; }
 .scout-card { display: grid; grid-template-rows: auto auto auto 1fr auto; padding: 12px; background: #12263c; border: 1px solid #476782; border-radius: 6px; }
-.scout-card header { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 8px; align-items: center; }
-.scout-card header canvas { width: 50px; height: 50px; border-radius: 5px; }
+.scout-card header { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; align-items: center; }
+.scout-card header canvas { width: 66px; height: 66px; border: 1px solid #527588; border-radius: 5px; }
 .scout-card header h4 { font-size: 1.13rem; margin: 0; }
 .scout-card-fit p, .scout-card header p { margin-block: 4px; }
 .scout-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
