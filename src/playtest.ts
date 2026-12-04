@@ -1,6 +1,6 @@
 import type { Sport } from './league.ts'
 
-type Mode = 'practice' | 'quick match' | 'club fixture'
+type Mode = 'practice' | 'quick match' | 'club fixture' | 'local match'
 interface Sample {
   sport: Sport
   mode: Mode

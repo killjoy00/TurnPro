@@ -237,17 +237,17 @@ export function setTactics(match: Match, value: unknown): Match {
   return { ...match, homeTactics: { attack: value.attack, defense: value.defense } }
 }
 
-export function lineupLines(match: Match) {
+export function lineupLines(match: Match, team: Team = 0) {
   return ([0, 1] as const).map(line => ({
     number: line + 1,
-    active: match.lines[0] === line,
+    active: match.lines[team] === line,
     skaters: LINE.map(([role], slot) => {
-      if (match.lines[0] === line) {
-        const { name, stamina } = bySlot(match, 0, slot)
+      if (match.lines[team] === line) {
+        const { name, stamina } = bySlot(match, team, slot)
         return { role, name, stamina }
       }
-      return { role, name: match.club?.lineup[line * 5 + slot].name ?? NAMES[0][line][slot],
-        stamina: match.bench[0][line][slot] }
+      return { role, name: (team === 0 ? match.club?.lineup[line * 5 + slot].name : undefined) ?? NAMES[team][line][slot],
+        stamina: match.bench[team][line][slot] }
     }),
   }))
 }

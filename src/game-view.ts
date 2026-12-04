@@ -5,7 +5,7 @@ import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
 import {
-  findAthlete, teamNames,
+  findAthlete, otherTeam, teamNames,
   type AthleteSnapshot, type BaseAssignment, type MatchSnapshot, type PlanCommand, type Plans, type Team, type TurnEvent,
 } from './match.ts'
 import { distance, type Point } from './math.ts'
@@ -53,11 +53,11 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   draw(context: CanvasRenderingContext2D, match: S, host: VenueHost): void
   drawLive?(context: CanvasRenderingContext2D, match: S): void
   baseAssignment(match: S, athlete: string): BaseAssignment
-  clockDetail(match: S, portrait: boolean): string
+  clockDetail(match: S, portrait: boolean, team: Team): string
   opponentDetail(match: S): string
-  lineupDetail?(match: S, portrait: boolean): string
-  teamOrder?(match: S): { command: C; label: string; hint: string } | undefined
-  bench?(match: S): {
+  lineupDetail?(match: S, portrait: boolean, team: Team): string
+  teamOrder?(match: S, team: Team): { command: C; label: string; hint: string } | undefined
+  bench?(match: S, team: Team): {
     lines: { number: number; active: boolean; skaters: { name: string; role: string; stamina: number }[] }[]
     command?: C
     pending: boolean
@@ -154,10 +154,34 @@ export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
     events: readonly TurnEvent[]): FixtureFeedback
 }
 
+export interface LocalMatch {
+  exit(): void
+}
+
 export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
-  sport: SportView<S, C>, signal: AbortSignal, season?: SeasonMatch<S, C>,
+  sport: SportView<S, C>, signal: AbortSignal, season?: SeasonMatch<S, C>, local?: LocalMatch,
 ) {
   const hoops = sport.id === 'basketball'
+  const handoff = element<HTMLDialogElement>('local-handoff')
+  const ready = element<HTMLButtonElement>('local-ready')
+  const planTitle = element('plan-title')
+  planTitle.textContent = 'Your plan'
+  matchLayout.classList.toggle('local-planning', Boolean(local))
+  let planningTeam: Team = 0
+  let localStage: 'first' | 'second' | 'review' = 'first'
+  let firstOrders: readonly C[] = []
+  let revealedOrders: string[][] = []
+  const waiting = () => Boolean(local && (handoff.open || localStage === 'review'))
+  if (local) {
+    signal.addEventListener('abort', () => handoff.close(), { once: true })
+    handoff.addEventListener('cancel', event => event.preventDefault(), { signal })
+    ready.addEventListener('click', () => {
+      handoff.close()
+      render()
+      lineup.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    }, { signal })
+    element('local-exit').addEventListener('click', local.exit, { signal })
+  }
   const chooseVenue = !season && !sport.trialAthlete
   let venueHost = season?.venueHost ?? (chooseVenue ? quickVenue : 'Comets')
   element('venue-choice').hidden = !chooseVenue
@@ -184,7 +208,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const defensiveSchemePanel = element('football-defense-panel')
   const defensiveSchemeSelect = element<HTMLSelectElement>('football-defense')
   const defensiveSchemeDetail = element('football-defense-detail')
-  const defensiveScheme = sport.defensiveScheme
+  const defensiveScheme = local ? undefined : sport.defensiveScheme
+  const formation = local ? undefined : sport.formation
   defensiveSchemePanel.hidden = true
   const benchPanel = element<HTMLDetailsElement>('bench-panel')
   const benchLines = element('bench-lines')
@@ -270,9 +295,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) playback?.abort()
   }, { signal })
   let match = season?.match ?? sport.create(2026, nextBudget())
-  const tacticsPicker = sport.teamTactics
+  const tacticsPicker = local ? undefined : sport.teamTactics
   let opponentPlanningBase: S | undefined
-  let track = trackMatch(sport.id, season ? 'club fixture' : sport.trialAthlete ? 'practice' : 'quick match')
+  const matchMode = local ? 'local match' : season ? 'club fixture' : sport.trialAthlete ? 'practice' : 'quick match'
+  let track = trackMatch(sport.id, matchMode)
   const endTurn = () => sport.turns?.(match) ?? sport.turnLimit
   const fullCourt = () => sport.fullCourt?.(match) ?? false
   const broadcastView = () => !hoops || fullCourt()
@@ -306,13 +332,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const restartButton = element<HTMLButtonElement>('restart')
   const turnName = sport.turnName ?? 'Turn'
   restartButton.hidden = Boolean(season)
-  formationPanel.hidden = !sport.formation
-  if (sport.formation) {
-    formationSelect.replaceChildren(...Object.entries(sport.formation.options).map(([id, option]) => new Option(option.name, id)))
+  formationPanel.hidden = !formation
+  if (formation) {
+    formationSelect.replaceChildren(...Object.entries(formation.options).map(([id, option]) => new Option(option.name, id)))
     formationSelect.addEventListener('change', () => {
-      const picker = sport.formation!
-      if (!picker.current(match) || match.turn > endTurn() || steps.length) return
-      match = picker.set(match, formationSelect.value as Formation)
+      if (!formation.current(match) || match.turn > endTurn() || steps.length) return
+      match = formation.set(match, formationSelect.value as Formation)
       plan = plan.filter(order => sport.legalCommands(match, order.athlete).some(command =>
         command.kind === order.kind && command.target === order.target))
       preview = undefined
@@ -355,7 +380,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   function selectPlayer(): string {
     if (sport.trialAthlete && match.athletes.some(player => player.id === sport.trialAthlete)) return sport.trialAthlete
     const holder = findAthlete(match.athletes, match.holder)
-    return holder.team === 0 ? holder.id : match.athletes.find(player => player.team === 0 && player.role !== 'GK')!.id
+    return holder.team === planningTeam ? holder.id : match.athletes.find(player => player.team === planningTeam && player.role !== 'GK')!.id
   }
 
   function fullCourtFrame() {
@@ -473,7 +498,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       context.globalAlpha = 0.55
       context.setLineDash([0.35, 0.75])
       for (const athlete of match.athletes) {
-        if (athlete.team !== 0 || plan.some(order => order.athlete === athlete.id)) continue
+        if (athlete.team !== planningTeam || plan.some(order => order.athlete === athlete.id)) continue
         const target = sport.baseAssignment(match, athlete.id).target
         if (!target) continue
         context.beginPath()
@@ -592,16 +617,16 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     else delete scoreboard.dataset.possession
     const clock = (match.turn > endTurn())
       ? `<strong>Final</strong>${home === away ? 'Draw' : `${teams[home > away ? 0 : 1]} win`}`
-      : `<strong>${turnName} ${match.turn} / ${endTurn()}</strong>${sport.clockDetail(match, isPortrait())}`
+      : `<strong>${turnName} ${match.turn} / ${endTurn()}</strong>${sport.clockDetail(match, isPortrait(), planningTeam)}`
     const badge = (team: Team) => broadcastView()
       ? `<span class="team-badge" aria-hidden="true"><canvas width="60" height="60"></canvas></span>` : ''
     scoreboard.innerHTML = `
       <div class="team-score home">
-        ${badge(0)}<div class="team-name"><b>${teams[0]}</b><small>You</small></div><strong class="points">${home}</strong>
+        ${badge(0)}<div class="team-name"><b>${teams[0]}</b><small>${local ? 'Player 1' : 'You'}</small></div><strong class="points">${home}</strong>
       </div>
       <div class="turn-clock">${clock}</div>
       <div class="team-score away">
-        <strong class="points">${away}</strong><div class="team-name"><b>${teams[1]}</b><small>${sport.opponentDetail(match)}</small></div>${badge(1)}
+        <strong class="points">${away}</strong><div class="team-name"><b>${teams[1]}</b><small>${local ? 'Player 2' : sport.opponentDetail(match)}</small></div>${badge(1)}
       </div>`
     scoreboard.querySelectorAll<HTMLCanvasElement>('.team-badge canvas').forEach((canvas, index) => drawClubCrest(canvas, teams[index]))
   }
@@ -733,7 +758,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     markers.innerHTML = match.athletes.map(athlete => {
       const ownsBall = athlete.id === holder.id && !(match.turn > endTurn())
       const queued = plan.some(command => command.athlete === athlete.id)
-      const base = showAssignments && athlete.team === 0 && !queued && match.turn <= endTurn()
+      const base = showAssignments && athlete.team === planningTeam && !queued && match.turn <= endTurn()
         ? `, ${sport.baseAssignment(match, athlete.id).label}` : ''
       const description = `${teams[athlete.team]} ${athlete.name}, number ${athlete.number}${ownsBall ? `, has the ${object.toLowerCase()}` : ''}${queued ? ', command queued' : ''}${base}`
       const position = project(athlete.position)
@@ -805,7 +830,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       }).join(''))
     }
     renderLineup(match.athletes, match)
-    const onBench = match.turn <= endTurn() && !steps.length ? sport.teamOrder?.(match) : undefined
+    const onBench = match.turn <= endTurn() && !steps.length && !waiting() ? sport.teamOrder?.(match, planningTeam) : undefined
     teamOrder.hidden = !onBench
     if (onBench) {
       const active = plan.find(order => order.athlete === onBench.command.athlete)
@@ -820,7 +845,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   }
 
   function renderBench() {
-    const bench = sport.bench?.(match)
+    const bench = sport.bench?.(match, planningTeam)
     benchPanel.hidden = !bench || Boolean(steps.length)
     if (!bench || benchPanel.hidden) return
     const lines = bench.lines.map(line => {
@@ -850,27 +875,31 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     benchCall.textContent = queued ? (bench.pending ? 'Cancellation queued' : 'Line change order queued')
       : bench.pending ? 'Cancel scheduled change' : 'Schedule line change'
     const status = match.turn > endTurn() ? 'Match complete.'
+      : local ? 'Call the reserve line from the lineup strip. The change needs the opponent to finish with the puck.'
       : bench.pending ? 'Line change scheduled. It will happen after a turn the opponent finishes with the puck, or at intermission.'
       : 'A scheduled change uses one command now and waits for the opponent to finish a turn with the puck, or for intermission.'
     if (benchStatus.textContent !== status) benchStatus.textContent = status
   }
 
   function renderLineup(athletes: readonly AthleteSnapshot[], state: S) {
-    lineup.innerHTML = athletes.filter(athlete => athlete.team === 0).map(athlete =>
+    lineup.setAttribute('aria-label', `${teams[planningTeam]} lineup`)
+    lineup.innerHTML = athletes.filter(athlete => athlete.team === planningTeam).map(athlete =>
       `<button type="button" data-athlete="${athlete.id}" aria-pressed="${selected === athlete.id}"
          aria-label="${athlete.name}, ${athlete.stamina} stamina">
         <span class="player-line"><span>${sport.id !== 'basketball' ? athlete.role : athlete.number}</span><b>${athlete.name}</b></span>
         <span class="stamina-bar" aria-hidden="true"><i class="${athlete.stamina < 40 ? 'low' : ''}" style="width:${athlete.stamina}%"></i></span>
       </button>`).join('')
-    lineupDetail.textContent = sport.lineupDetail?.(state, isPortrait()) ?? ''
+    lineupDetail.textContent = sport.lineupDetail?.(state, isPortrait(), planningTeam) ?? ''
     element('team-strip').hidden = !lineupDetail.textContent
   }
 
   function availableCommands(): C[] {
     const athlete = findAthlete(match.athletes, selected)
-    if (athlete.team !== 0) return []
+    if (athlete.team !== planningTeam || waiting() || match.turn > endTurn()) return []
     if (plan.length >= sport.limit(match) && !plan.some(command => command.athlete === selected)) return []
-    return sport.legalCommands(match, selected)
+    const commands = sport.legalCommands(match, selected)
+    // Both hockey players use the same immediate line-change order in local matches.
+    return local && sport.id === 'hockey' ? commands.filter(order => order.kind !== 'schedule-change' && order.kind !== 'cancel-change') : commands
   }
 
   function visibleCommands() {
@@ -884,6 +913,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       && (!receiver || activeCategory !== 'Pass' || command.target === receiver))
   }
 
+  function renderLocalReveal() {
+    return `<div class="local-reveal" role="region" aria-label="Revealed orders">${revealedOrders.map((orders, team) =>
+      `<section><h3>${teams[team]}</h3>${orders.length ? `<ul>${orders.map(order => `<li>${order}</li>`).join('')}</ul>`
+        : '<p>Base assignments</p>'}</section>`).join('')}</div>`
+  }
+
   function renderPlan() {
     const focus = feedback.focus
     focusPanel.hidden = !focus
@@ -895,12 +930,12 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const text = `${MATCH_FOCUSES[focus.id].label} · ${status}`
       if (focusPanel.textContent !== text) focusPanel.textContent = text
     }
-    if (sport.formation) {
-      const activeFormation = sport.formation.current(match)
+    if (formation) {
+      const activeFormation = formation.current(match)
       formationPanel.hidden = !activeFormation || match.turn > endTurn() || Boolean(steps.length)
       if (activeFormation) {
         formationSelect.value = activeFormation
-        formationDetail.textContent = sport.formation.options[activeFormation].detail
+        formationDetail.textContent = formation.options[activeFormation].detail
       }
     }
     if (defensiveScheme) {
@@ -919,10 +954,17 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const detail = `${tacticsPicker.attack[tactics.attack].detail} ${tacticsPicker.defense[tactics.defense].detail}`
       if (tacticsDetail.textContent !== detail) tacticsDetail.textContent = detail
     }
-    budget.textContent = `${plan.length} / ${sport.limit(match)} commands`
+    if (local) {
+      const review = localStage === 'review'
+      planTitle.textContent = match.turn > endTurn() ? 'Match complete' : review ? 'Plans revealed' : `${teams[planningTeam]} plan`
+      commit.textContent = review ? `Pass controls for ${turnName.toLowerCase()} ${match.turn}`
+        : localStage === 'first' ? 'Lock orders' : 'Lock orders and reveal'
+      commit.hidden = handoff.open
+    }
+    budget.textContent = waiting() ? '' : `${plan.length} / ${sport.limit(match)} commands`
     const selectedAthlete = findAthlete(match.athletes, selected)
-    element('mobile-plan-info').textContent = `${selectedAthlete.name} · ${plan.length}/${sport.limit(match)} orders`
-    const visibleOrders = broadcastView() && match.turn <= endTurn()
+    element('mobile-plan-info').textContent = waiting() ? '' : `${selectedAthlete.name} · ${plan.length}/${sport.limit(match)} orders`
+    const visibleOrders = broadcastView() && match.turn <= endTurn() && !waiting()
       ? Array.from({ length: sport.limit(match) }, (_, index) => plan[index]) : plan
     orders.innerHTML = visibleOrders.length ? `<ul style="--slot-count:${sport.limit(match)}">${visibleOrders.map((command, index) => {
       if (!command) return `<li class="order-slot empty" aria-label="Order slot ${index + 1}, open">Open</li>`
@@ -946,9 +988,18 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
           ${feedback.milestones.map(milestone => `<li>${milestone}</li>`).join('')}</ul></details>` : ''}`
         : sport.trialAthlete ? '<p class="instructions">Build trial complete. Return to the athlete sheet to try the same situation with the other build.</p>'
         : guidedMatch ? '<div class="guided-result"><p class="instructions">Match complete. Start a club season to train athletes and play fixtures that count toward the league.</p><button type="button" class="top-action" data-guided-club>Open club season</button></div>'
-          : '<p class="instructions">Review the play-by-play or start a new match.</p>'
+          : local ? renderLocalReveal() : '<p class="instructions">Review the play-by-play or start a new match.</p>'
       commit.disabled = true
       note.textContent = ''
+      return
+    }
+
+    if (waiting()) {
+      assignmentToggle.disabled = true
+      checklist.hidden = true
+      actions.innerHTML = handoff.open ? '' : renderLocalReveal()
+      commit.disabled = handoff.open
+      note.textContent = handoff.open ? '' : 'Pass the controls when both players are ready.'
       return
     }
 
@@ -965,7 +1016,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         : athlete.signature === 'call-play' ? CALL_PLAY_STAMINA : undefined
     const signatureReadiness = staminaGate ? athlete.stamina >= staminaGate ? ' · Ready' : ` · Needs ${staminaGate} STA` : ''
     const receiverName = receiver && findAthlete(match.athletes, receiver).name
-    const instruction = athlete.team !== 0 ? 'Select a Comets athlete to give an order.'
+    const instruction = athlete.team !== planningTeam ? `Select a ${teams[planningTeam]} athlete to give an order.`
       : endOfBudget ? 'Remove an order or select a teammate with a queued command.'
       : commands.length === 0 ? sport.noOrders(athlete)
       : active ? fullCourt() ? 'Order queued. Resolve to play it, or choose another.' : 'Order queued. Commit to play it, or choose another.'
@@ -982,7 +1033,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       </div><p class="instructions">${instruction}</p>
       ${groups.length > 1 || hoops && groups.length ? `<div class="action-groups" aria-label="Action categories">${groups.map(group =>
         `<button class="top-action" type="button" data-category="${group}" aria-pressed="${group === 'All' ? !category || category === 'All' : commands.every(order => sport.category!(order) === group)}" aria-label="${group === 'All' ? 'All actions' : `${group} plays`}">${group}</button>`).join('')}</div>` : ''}
-      ${showAssignments && athlete.team === 0 && !active ? `<p class="base-assignment">${sport.baseAssignment(match, athlete.id).label}</p>` : ''}
+      ${showAssignments && athlete.team === planningTeam && !active ? `<p class="base-assignment">${sport.baseAssignment(match, athlete.id).label}</p>` : ''}
       ${athlete.technique ? `<p class="practice-ability">${TECHNIQUES[athlete.technique].label} · ${TECHNIQUES[athlete.technique].detail}</p>` : ''}
       ${athlete.signature ? `<p class="practice-ability">${SIGNATURES[athlete.signature].label}${signatureReadiness} · ${SIGNATURES[athlete.signature].detail}</p>` : ''}
       <ul class="options" ${commands.length ? '' : 'hidden'}>${commands.map((command, index) => {
@@ -1001,7 +1052,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       : steps.length ? '<ol>' + steps.map(step => '<li>' + (stepReady(step) ? 'Queued · ' : '') + step.label + '</li>').join('') + '</ol>'
         + (nextStep ? '<button type="button" class="top-action" data-practice-next>Find next order</button>' : '') : ''
     commit.disabled = Boolean(nextStep)
-    note.textContent = commit.disabled ? 'Queue the practice orders to continue.'
+    note.textContent = local ? (localStage === 'first' ? 'Your plan stays hidden until both players lock their orders.'
+      : 'The other plan is locked. Lock yours to reveal and play.')
+      : commit.disabled ? 'Queue the practice orders to continue.'
       : fullCourt() ? plan.length ? 'Both teams reveal together.' : 'Resolve with no orders to use base assignments.'
         : plan.length ? 'Both teams reveal after you commit.' : 'No orders queued. Commit to use base assignments.'
   }
@@ -1013,6 +1066,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   }
 
   function selectAthleteById(id: string) {
+    if (handoff.open) return
     selected = id
     focusSubject = 'selected'
     if (hoops || receiver) category = undefined
@@ -1099,8 +1153,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     renderPlan()
   }
 
-  teamOrder.addEventListener('click', () => toggleTeamOrder(sport.teamOrder?.(match)?.command, teamOrder), { signal })
-  benchCall.addEventListener('click', () => toggleTeamOrder(sport.bench?.(match).command, benchCall), { signal })
+  teamOrder.addEventListener('click', () => toggleTeamOrder(sport.teamOrder?.(match, planningTeam)?.command, teamOrder), { signal })
+  benchCall.addEventListener('click', () => toggleTeamOrder(sport.bench?.(match, planningTeam).command, benchCall), { signal })
 
   for (const panel of [markers, actions]) {
     const inspect = (event: Event) => {
@@ -1177,19 +1231,61 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     turns.prepend(detail)
   }
 
+  function clearDraft() {
+    plan = []
+    preview = undefined
+    category = undefined
+    receiver = undefined
+    focusView = false
+    focusSubject = 'selected'
+    selected = selectPlayer()
+  }
+
+  const firstTeam = (): Team => match.turn % 2 === 1 ? 0 : 1
+
+  function passControls(team: Team, second: boolean) {
+    planningTeam = team
+    localStage = second ? 'second' : 'first'
+    clearDraft()
+    clearImpact()
+    matchTools.open = false
+    benchPanel.open = false
+    element('local-handoff-round').textContent = `${turnName} ${match.turn} of ${endTurn()}`
+    element('local-handoff-title').textContent = `Pass to ${teams[team]}`
+    element('local-handoff-copy').textContent = second
+      ? 'The first plan is locked and hidden. Ready opens only your orders.'
+      : 'You plan first this turn. Pass the controls, then choose Ready when you have the screen.'
+    handoff.showModal()
+    render()
+    ready.focus({ preventScroll: true })
+  }
+
   commit.addEventListener('click', async () => {
-    if (playback || match.turn > endTurn() || commit.disabled) return
+    if (playback || match.turn > endTurn() || commit.disabled || handoff.open) return
+    if (local && localStage === 'review') {
+      passControls(firstTeam(), false)
+      return
+    }
+    if (local && localStage === 'first') {
+      firstOrders = plan
+      passControls(otherTeam(planningTeam), true)
+      return
+    }
     clearImpact()
     unlockMatchSound()
     const turn = match.turn
     const starting = match
     const practicing = steps.length > 0
     // The opponent plans from the last revealed shape while the user previews a new one.
-    const opponent = (season?.opponent ?? sport.opponent)(opponentPlanningBase ?? match, 1)
-    const attemptedDrive = plan.find(order => order.kind === 'drive')
+    const otherOrders = local ? firstOrders : (season?.opponent ?? sport.opponent)(opponentPlanningBase ?? match, 1)
+    const plans: Plans<C> = planningTeam === 1 ? [otherOrders, plan] : [plan, otherOrders]
+    const attemptedDrive = !local ? plan.find(order => order.kind === 'drive') : undefined
     const projectedDrive = attemptedDrive ? sport.previewRoute?.(match, attemptedDrive, plan) : undefined
-    const resolution = sport.resolveTurn(match, [plan, opponent])
-    if (season) feedback = season.saveTurn(plan, resolution.match, sport.formation?.current(match), opponent, resolution.events)
+    const resolution = sport.resolveTurn(match, plans)
+    if (local) revealedOrders = plans.map(orders => orders.map(order =>
+      `${findAthlete(starting.athletes, order.athlete).name} · ${sport.label(starting, order)}`))
+    firstOrders = []
+    if (season) feedback = season.saveTurn(plan, resolution.match, sport.formation?.current(match), otherOrders, resolution.events)
     const focusWasInMatch = element('match-screen').contains(document.activeElement)
     matchTools.open = false
     if (!motion.matches && resolution.events.some(event => event.cue && event.cue.type !== 'plan')) {
@@ -1273,12 +1369,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       coached = true
       track = trackMatch(sport.id, 'quick match')
     }
-    plan = []
-    selected = selectPlayer()
-    category = undefined
-    receiver = undefined
-    preview = undefined
+    if (local) localStage = 'review'
+    clearDraft()
     render()
+    if (local && match.turn <= endTurn()) commit.focus({ preventScroll: true })
     recordTurn(turn, resolution.events)
     if (projectedDrive) {
       const actual = resolution.events.find(event => event.drive?.athlete === attemptedDrive?.athlete)?.drive
@@ -1315,12 +1409,15 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     focusView = false
     match = next
     opponentPlanningBase = undefined
-    track = trackMatch(sport.id, practiceSteps.length ? 'practice' : 'quick match')
+    track = trackMatch(sport.id, practiceSteps.length ? 'practice' : matchMode)
     selected = selectPlayer()
     plan = []
     turns.replaceChildren()
     summary.textContent = message
-    render()
+    firstOrders = []
+    revealedOrders = []
+    if (local) passControls(firstTeam(), false)
+    else render()
   }
 
   function freshMatch(fromGuide = false) {
@@ -1334,7 +1431,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   }
 
   practice.replaceChildren()
-  if (!season) {
+  if (!season && !local) {
     for (const drill of sport.practices ?? []) {
       const button = document.createElement('button')
       button.type = 'button'
@@ -1347,7 +1444,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       practice.append(button)
     }
   }
-  summary.textContent = sport.intro
+  summary.textContent = local ? 'Share the controls. Lock each plan to reveal both at once.' : sport.intro
   turns.replaceChildren()
   for (const entry of season?.history ?? []) recordTurn(entry.turn, entry.events, entry.score)
   document.body.classList.toggle('basketball', hoops)
@@ -1358,7 +1455,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const markerLabels = { soccer: 'Athletes on pitch', hockey: 'Players on ice', football: 'Players on field', basketball: 'Athletes on court' }
   markers.setAttribute('aria-label', markerLabels[sport.id])
   budgetPreset.hidden = Boolean(season) || sport.id !== 'soccer'
-  practice.hidden = Boolean(season) || !sport.practices?.length
+  practice.hidden = Boolean(season || local) || !sport.practices?.length
   portrait.addEventListener('change', () => {
     if (playback) playback.abort()
     else render()
@@ -1378,7 +1475,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     // Leave the play surface still through a line wrap in the dock. Larger changes can use the shared fit.
     if (!Number.isFinite(before) || Math.abs(fitted - before) >= 12) arena.style.setProperty('--arena-fit', `${fitted}px`)
   }
-  render()
+  if (local) passControls(firstTeam(), false)
+  else render()
   const initialSize = size()
   fitArena()
   let previousSize = size()
