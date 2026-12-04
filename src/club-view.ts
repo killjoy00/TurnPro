@@ -1,3 +1,4 @@
+import { VENUES } from './venue-profiles.ts'
 import { renderAthleteSeason } from './athlete-season-view.ts'
 import { athleteSeason, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
@@ -47,6 +48,7 @@ const SPORT: Record<Sport, string> = { basketball: 'Basketball', soccer: 'Soccer
 const TRAITS = Object.keys(ATHLETIC_TRAITS) as AthleticTrait[]
 const competition = (game: Fixture) => game.stage === 'cup' ? 'Cup' : game.stage === 'final' ? 'Club final'
   : game.rival === 'Forge' ? 'League rivalry' : 'League'
+const location = (game: Fixture) => `${game.venueHost === 'Comets' ? 'Home' : 'Away'} · ${VENUES[game.venueHost].names[game.sport]}`
 const matchup = (game: Fixture) => `${game.day ? game.day + ' · ' : ''}${SPORT[game.sport]} ${competition(game).toLowerCase()} vs ${game.rival}`
 const seasonOutcomeByIndex = (record: SeasonRecord, index: number) => seasonOutcome(record, index + 1)
 
@@ -130,13 +132,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ? game.stage === 'cup' ? 'Cup won' : 'Win' : 'Loss'}` : active ? (club.pending ? 'In progress' : 'Up next') : 'Scheduled'
       return `<tr class="${active ? 'up-next ' : ''}${game.stage === 'cup' ? 'cup-fixture' : ''}">
         <td>${game.day ? `W${game.week} · ${game.day}` : game.week}</td><td>${SPORT[game.sport]}<small>${competition(game)}</small></td>
-        <td>${game.rival}</td><td>${result}${club.priority?.fixture === index ? `<small>${profile(club.priority.athlete).name} prioritized</small>` : ''}</td></tr>`
+        <td>${game.rival}<small>${location(game)}</small></td><td>${result}${club.priority?.fixture === index ? `<small>${profile(club.priority.athlete).name} prioritized</small>` : ''}</td></tr>`
     }).join('')
     const weekGames = fixture ? games.flatMap((game, index) => {
       if (game.week !== fixture.week) return []
       const score = club.results[index]
       return [`<li class="${index === club.results.length ? 'current-fixture' : ''}">
-        <b>${matchup(game)}</b><small>${score ? score.join('–') : index === club.results.length ? 'Up next' : 'Scheduled'}</small></li>`]
+        <div><b>${matchup(game)}</b><small class="itinerary-venue">${location(game)}</small></div><small>${score ? score.join('–') : index === club.results.length ? 'Up next' : 'Scheduled'}</small></li>`]
     }).join('') : ''
     const regularResults = club.results.filter((_, index) => games[index]?.stage === 'regular')
     const wins = regularResults.filter(([a, b]) => a > b).length
@@ -400,7 +402,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <div><canvas data-club-crest="Comets" width="60" height="60" aria-hidden="true"></canvas><b>Comets</b></div>
         <span>vs</span>
         <div><canvas data-club-crest="${fixture.rival}" width="60" height="60" aria-hidden="true"></canvas><b>${fixture.rival}</b></div>
-      </div>` : ''}
+      </div><p class="fixture-venue">${location(fixture)}</p>` : ''}
       ${changedDefense ? `<p class="muted offseason-scout">After a losing league record last season, ${fixture.rival} switched from “${oldDefense}” to “${opponent}”.</p>` : ''}
       ${series ? seriesReport(series) : ''}
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}

@@ -45,7 +45,10 @@
     <div class="match-layout">
       <section aria-labelledby="court-title" class="court-section">
         <div class="section-bar">
-          <h2 id="court-title">Half court</h2>
+          <div class="court-heading">
+            <h2 id="court-title">Half court</h2>
+            <span id="venue-name"></span>
+          </div>
           <div class="court-status">
             <span id="possession" class="possession"></span>
             <select id="playback-speed" class="playback-speed" aria-label="Playback speed" hidden>
@@ -58,6 +61,9 @@
               <div id="match-tools-menu" class="match-tools-menu">
                 <label class="athlete-picker" for="athlete-picker">Find athlete
                   <select id="athlete-picker" aria-label="Find athlete"></select>
+                </label>
+                <label class="athlete-picker" id="venue-choice" for="venue-picker" hidden>Venue
+                  <select id="venue-picker" aria-label="Venue"></select>
                 </label>
               </div>
             </details>

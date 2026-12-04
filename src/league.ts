@@ -58,6 +58,7 @@ export interface Fixture {
   sport: Sport
   seed: number
   rival: Rival
+  venueHost: Team
   basketball: DefenseStyle
   soccer: soccer.DefenseShape
   hockey: HockeyStyle
@@ -96,18 +97,20 @@ export interface SeasonRecord {
 }
 
 export function schedule(mode: SeasonMode, seedOffset = 0, alternates?: AlternateDefenses): Fixture[] {
-  const makeFixture = (rival: typeof RIVALS[number], sport: Sport, index: number, leg: number): Fixture => ({
+  const makeFixture = (rival: typeof RIVALS[number], sport: Sport, index: number, leg: number, home: boolean): Fixture => ({
     ...rivalDefenses(rival.rival, alternates), week: index + 1, sport,
     seed: (2026 + seedOffset + index * 17 + leg) >>> 0, stage: 'regular',
+    venueHost: home ? 'Comets' : rival.rival,
   })
   if (mode === 'both') {
     return RIVALS.flatMap((rival, index) => (['basketball', 'soccer'] as const)
-      .map((sport, leg) => makeFixture(rival, sport, index, leg)))
+      .map((sport, leg) => makeFixture(rival, sport, index, leg, (index + leg) % 2 === 0)))
   }
   if (mode === 'all') {
-    return RIVALS.flatMap((rival, index) => SPORTS.map((sport, leg) => makeFixture(rival, sport, index * 2 + Math.floor(leg / 2), leg % 2)))
+    return RIVALS.flatMap((rival, index) => SPORTS.map((sport, leg) =>
+      makeFixture(rival, sport, index * 2 + Math.floor(leg / 2), leg % 2, (index + leg) % 2 === 0)))
   }
-  return [...RIVALS, RIVALS[0]].map((rival, index) => makeFixture(rival, mode, index, 0))
+  return [...RIVALS, RIVALS[0]].map((rival, index) => makeFixture(rival, mode, index, 0, index % 2 === 0))
 }
 
 export const SAME_WEEK_RECOVERY = 6
@@ -128,7 +131,7 @@ export function seasonCalendar(record: SeasonRecord): Fixture[] {
     if (index % 2 === 0) return [{ ...game, day: 'Tue' }]
     const cup = CUP_FIXTURES.find(entry => entry.week === game.week)
     return [{ ...game, day: 'Thu' }, ...(cup ? [{ ...rivalDefenses(cup.rival.rival, record.league?.alternateDefenses),
-      week: cup.week, sport: cup.sport,
+      week: cup.week, sport: cup.sport, venueHost: cup.rival.rival,
       seed: (4027 + offset + cup.week * 31) >>> 0, stage: 'cup', day: 'Sat' } as const] : [])]
   })
 }
@@ -267,6 +270,7 @@ export function seasonSchedule(record: SeasonRecord, season: number): Fixture[] 
   return [...regular, ...sports.map((sport, leg): Fixture => ({
     ...rivalDefenses(opponent, record.league?.alternateDefenses), sport, week: regular.at(-1)!.week + 1 + Math.floor(leg / 2),
     seed: (2599 + record.league!.seedOffset + leg * 17) >>> 0, stage: 'final',
+    venueHost: finalists[leg % 2].team,
     ...(record.calendar === 'cups' ? { day: leg % 2 === 0 ? 'Tue' : 'Thu' } as const : {}),
   }))]
 }
