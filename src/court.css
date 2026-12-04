@@ -1476,8 +1476,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .job-path li[data-reached="true"] .mastery-node { background: #28565b; color: #d0fff3; border-color: #8bcec6; }
 .job-path li[aria-current="step"] .mastery-node { color: #ffefd0; border-color: #dab679; }
 
-.loadout-slots { display: grid; gap: 8px; margin-top: 9px; }
-.loadout-card { padding: 10px; border: 1px solid #506b88; border-radius: 6px; background: #17283e; }
+.loadout-slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 9px; }
+.loadout-card { min-width: 0; padding: 10px; border: 1px solid #506b88; border-radius: 6px; background: #17283e; }
 .loadout-card[data-slot-kind="signature"] { border-color: #796e9f; background: linear-gradient(135deg, #242541, #17283e 82%); }
 .loadout-card[data-equipped="true"] { box-shadow: inset 3px 0 #8fcac2; }
 .loadout-card header { display: flex; align-items: center; gap: 9px; }
@@ -1512,6 +1512,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 @media (max-width: 560px) {
   .tactical-broadcast .plan-jumps:not([hidden]):not([inert]) { display: flex; gap: 5px; grid-column: 1 / -1; }
   .plan-jumps button { width: 50%; min-height: 42px; }
+  .loadout-controls .lineup-choice { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .loadout-controls .lineup-choice select { width: 100%; max-width: 100%; }
 }
 @media (max-width: 530px) {
   .tactical-broadcast #match-screen { padding-bottom: 123px; }
