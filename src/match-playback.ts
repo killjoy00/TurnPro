@@ -6,7 +6,7 @@ import { athleteDirection, type AthletePose } from './basketball-art.ts'
 import { strideCycle, strideFrame, timedPath } from './replay-motion.ts'
 
 interface PlaybackFeedback {
-  impact(event: TurnEvent): boolean
+  impact(event: TurnEvent, actor?: AthleteSnapshot): boolean
   sound(cue: SoundCue): void
   drawPose?(canvas: HTMLCanvasElement, player: AthleteSnapshot, facing: number, pose: AthletePose, phase?: number): void
   readHolder?(athlete: AthleteSnapshot, endsChanged: boolean): void
@@ -560,7 +560,8 @@ export async function playResolution(
         } else await pause(420)
       }
 
-      if (!signal.aborted && !impactShown && feedback.impact(event)) {
+      const actor = event.ability && players.get(event.ability.athlete)
+      if (!signal.aborted && !impactShown && feedback.impact(event, actor)) {
         status.textContent = event.text
         if (broadcast && event.kind === 'score' && cue?.type === 'ball') {
           await courtSignal(cue.to, basketball ? 'rim' : 'goal')
