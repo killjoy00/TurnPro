@@ -69,11 +69,12 @@ test('an earned field lesson survives replay, pays once at the final, and preser
   const opposition = footballAI(set, 1, start.style)
   const first = football.resolveTurn(set, [orders, opposition])
   club = readClub(JSON.stringify(saveClubTurn(club, orders, first.match, 'power', opposition, first.events)))
-  assert.deepEqual(club.pending.focus, { id: 'fake-conversion', athlete: 'Reed' })
+  assert.deepEqual(club.pending.focus, { id: 'fake-conversion', athlete: 'Reed', athleteId: 'reed' })
   assert.equal(clubAthlete(club, 'reed').xp.football, 0)
   assert.deepEqual(openClubFixture(club).match, first.match)
   const invalid = structuredClone(club)
   invalid.pending.focus.athlete = 'Vale'
+  invalid.pending.focus.athleteId = 'vale'
   assert.throws(() => openClubFixture(readClub(JSON.stringify(invalid))), /does not match/)
   assert.throws(() => beginClubFixture(createClub('football'), 'wide-switch'), /for this sport/)
 

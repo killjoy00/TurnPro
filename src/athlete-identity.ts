@@ -44,7 +44,7 @@ export function appearanceFor(name: string, clubId?: string) {
   if (existing) return existing
   // Legacy fixtures already store names. A shared fallback gives every generated rival a stable profile.
   const seed = [...key].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261)
-  const design = !clubId && Object.hasOwn(designs, name) ? designs[name] : [
+  const design = (!clubId || clubId === name.toLowerCase()) && Object.hasOwn(designs, name) ? designs[name] : [
     seed % complexions.length, (seed >>> 5) % hairColors.length, hairShapes[(seed >>> 9) % hairShapes.length],
     .93 + ((seed >>> 14) % 14) / 100, .9 + ((seed >>> 19) % 21) / 100, (seed & 7) === 0,
   ] as const

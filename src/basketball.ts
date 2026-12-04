@@ -1,3 +1,5 @@
+import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -333,7 +335,7 @@ export function legalCommands(match: Match, id: string): Command[] {
 export function commandLabel(match: Match, command: Command): string {
   const rotation = match.rotation
   if (command.kind === 'substitute' && rotation) return `Sub in ${rotation.players[otherTeam(rotation.active)].name}`
-  const label = ACTIONS[command.kind].label
+  const label = masteryLabel(athleteById(match, command.athlete), command.kind, ACTIONS[command.kind].label)
   if (command.kind === 'drive') return command.target ? `Drive ${command.target}` : label
   if (command.kind === 'kickout') return `${label} ${athleteById(match, command.target).name}`
   if (command.kind === 'cut' || command.kind === 'cut-and-finish') return `${label} to ${cutTargets(match, athleteById(match, command.athlete).team)[command.target].name}`
@@ -526,10 +528,16 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
   return orient(match, athlete.team, athlete.home)
 }
 
+function advancedReach(player: Athlete, command?: Command) {
+  const ability = masteryOrder(player, command?.kind)
+  return ability?.signature === 'burst-cut' && command?.kind === 'cut' ? 5
+    : ability?.signature === 'weak-side-rotation' ? 4 : 0
+}
+
 export function projectAssignment(match: Match, player: Athlete, command?: Command): Point {
   const projected = { ...player }
   const target = command?.kind === 'pop-screen' ? popTarget(match, player) : assignment(match, player, command)
-  moveAthlete(projected, target, movementReach(match, player, Boolean(command), attackingMovement(command)) * (command ? 1 : 0.65),
+  moveAthlete(projected, target, (movementReach(match, player, Boolean(command), attackingMovement(command)) + advancedReach(player, command)) * (command ? 1 : 0.65),
     match.athletes, fullCourt(match) ? FULL_COURT.length : COURT.length)
   return projected.position
 }
@@ -692,6 +700,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('movement', `${screener.name} screens ${defender.name}, holding the defender in place and taking away their contest.`,
         { type: 'contact', athlete: screener.id, opponent: defender.id })
       creditPlay(events, 'support', screener)
+      creditStat(events, 'screens', screener)
     } else {
       emit('movement', `${screener.name} cannot get into screening position.`)
     }
@@ -729,10 +738,13 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const adjustment = screened.has(athlete.id) ? 0 : switches.has(athlete.id) ? 0.7 : command ? 1 : 0.65
     const from = athlete.position
     const maximum = rolls.has(athlete.id) ? screenRunReach(next, athlete, 'roll-screen')
-      : movementReach(next, athlete, Boolean(command), attackingMovement(command))
+      : movementReach(next, athlete, Boolean(command), attackingMovement(command)) + advancedReach(athlete, command)
     const traveled = moveAthlete(athlete, destinations.get(athlete.id)!, maximum * adjustment, next.athletes, length)
     if (traveled > 0) moves.push({ athlete: athlete.id, from, to: athlete.position })
     logAcceleration(events, athlete, attackingMovement(command), traveled)
+    if (traveled > 0 && advancedReach(athlete, command) && (command?.kind !== 'help' || driving)) {
+      logMasteryOrder(events, athlete, command?.kind)
+    }
     if (pops.has(athlete.id)) emit('movement', traveled >= 2
       ? `${athlete.name} pops toward the wing.` : `${athlete.name} cannot pop free of traffic.`)
     if (rolls.has(athlete.id)) {
@@ -874,7 +886,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         })
     })
     const passingLane = sealed ? lane.filter(defender => defender.id !== sealing.id) : lane
-    const chance = passCompletion(passer, range, passingLane, matched, coveredPress) - (lead && movement < 4 ? 10 : 0)
+    const mastered = masteryOrder(passer, lead ? 'lead' : 'pass')
+    const timing = mastered && (lead ? matched && passingLane.length <= 1 : range <= 18 && passingLane.length === 0)
+    const chance = Math.min(98, passCompletion(passer, range, passingLane, matched, coveredPress)
+      - (lead && movement < 4 ? 10 : 0) + (timing ? 9 : 0))
+    if (timing) logMasteryOrder(events, passer, lead ? 'lead' : 'pass')
     const passDetail = `${Math.round(chance)}% completion, ${passingLane.length} ${passingLane.length === 1 ? 'defender' : 'defenders'} in the lane${coveredPress ? ' · covered press' : ''}`
     if (random.next() * 100 < chance) {
       if (controlsTempo(passer, range, lane.length > 0)) efficientPassers.add(passer.id)
@@ -943,7 +959,10 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         type: 'ball', action: interceptor ? 'interception' : 'pass', from: passer.position,
         to: interceptor?.position ?? (full ? out : receiver.position), holder: interceptor?.id,
       })
-      if (interceptor) creditPlay(events, 'defense', interceptor)
+      if (interceptor) {
+        creditPlay(events, 'defense', interceptor)
+        creditStat(events, 'steals', interceptor)
+      }
       changePossession(!full ? 'After the turnover,' : interceptor ? 'After the interception,' : 'Pass out of bounds.', interceptor, out)
     }
   }
@@ -958,11 +977,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         text: `${shooter.name} scores ${shot.points} (${detail}).`,
         ...(onRoll ? { achievement: focusAchievement('roll-basket', shooter) } : {}) })
       creditPlay(events, 'scoring', shooter)
-      if (creator) creditPlay(events, 'creation', creator)
+      creditStat(events, 'shots', shooter)
+      creditStat(events, 'makes', shooter)
+      if (creator) {
+        creditPlay(events, 'creation', creator)
+        creditStat(events, 'assists', creator)
+      }
       changePossession('After the basket,')
       return
     }
     emit('ball', `${shooter.name} misses a ${shot.points}-point attempt (${detail}).`, flight)
+    creditStat(events, 'shots', shooter)
     if (creator) creditPlay(events, 'creation', creator)
     const position = stepToward(hoop, shooter.position, 2 + random.next() * 6)
     const distances = next.athletes.map(athlete => distance(athlete.position, position))
@@ -988,6 +1013,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         text: `${athlete.name} takes the ${offensive ? 'offensive' : 'defensive'} rebound.`,
       })
       creditPlay(events, offensive ? 'support' : 'defense', athlete)
+      creditStat(events, 'rebounds', athlete)
       if (offensive) {
         next.holder = athlete.id
         offensiveRebound = true
@@ -1028,6 +1054,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('turnover', `${defender.name} strips ${holder.name} on the drive (${Math.round(stripChance)}% turnover risk).`,
       { type: 'ball', action: 'strip', from: holder.position, to: defender.position, holder: defender.id })
     creditPlay(events, 'defense', defender)
+    creditStat(events, 'steals', defender)
     if (guardingDriver(defender)) contactReward = { id: defender.id, stamina: secondEffortRefund(events, defender) }
     changePossession('After the strip,', defender)
   } else {

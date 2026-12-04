@@ -1,3 +1,4 @@
+import type { MatchStats } from './match-stats.ts'
 import type { ContributionTotals } from './career-contributions.ts'
 import { tallyFixtureTurn } from './fixture-contributions.ts'
 import { creditFocus, isFocusForSport, type FocusId } from './match-focus.ts'
@@ -5,12 +6,12 @@ import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
-import { clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
+import { athleteIdentity, clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4, planTurnV5 as soccerV5 } from './soccer-opponent.ts'
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
-import { FIXTURE_START_V1, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7, OPPONENT_POLICY_V8, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
+import { FIXTURE_START_V1, FIXTURE_START_V2, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7, OPPONENT_POLICY_V8, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
 import { rivalSignature, TURN_LIMITS, type Fixture } from './league.ts'
 
@@ -35,11 +36,13 @@ function applyLineup(lineup: AthleteBuild[], sport: 'basketball' | 'soccer', mat
 
 function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boolean): FixtureStart {
   const { starters } = fixtureLineup(club, fixture)
-  const header = { version: FIXTURE_START_V1, opponentPolicy: OPPONENT_POLICY_V1, starters } as const
+  const identities = starters.map(id => structuredClone(athleteIdentity(clubAthlete(club, id))))
+  const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities'> = { version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
+    starters, ...(legacy ? {} : { identities }) }
   const lineup = starters.map((id, slot) => {
     const athlete = clubAthlete(club, id)
     const traits = legacy ? club.pending?.athletics?.[slot] ?? athlete.athletics : physicalProfile(athlete)
-    return ratings(athlete, fixture.sport, slot, traits)
+    return ratings(athlete, fixture.sport, slot, traits, legacy)
   })
   const { sport, seed, rival } = fixture
   const scouted = legacy ? undefined : rivalSignature(fixture)
@@ -88,6 +91,7 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
     start.match.rotation = { slot: bench.slot, players: [build(start.starters[bench.slot]), build(bench.reserve)],
       active: 0, turns: [0, 0], orders: [0, 0] }
     start.starters.push(bench.reserve)
+    start.identities?.push(structuredClone(athleteIdentity(clubAthlete(club, bench.reserve))))
   }
   return { ...started, pending: { rules, turns: [], start, opponentPlans: [], ...(focus ? { focus: { id: focus } } : {}) } }
 }
@@ -101,6 +105,7 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
   let match = structuredClone(initial)
   const history: LoggedTurn[] = []
   const contributions = new Map<string, ContributionTotals>()
+  const stats = start.version === FIXTURE_START_V2 ? new Map<string, MatchStats>() : undefined
   const opponentPlans: C[][] = []
   for (const [index, orders] of pending.turns.entries()) {
     const stored = pending.opponentPlans?.[index] as C[] | null | undefined
@@ -109,7 +114,7 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
     const reply = stored ?? opponent(match, 1)
     opponentPlans.push(reply.map(order => ({ ...order })))
     const next = resolve(match, [orders as C[], reply])
-    tallyFixtureTurn(contributions, start, match, next.events)
+    tallyFixtureTurn(contributions, start, match, next.events, stats)
     history.push({ turn: match.turn, score: next.match.score, events: next.events })
     match = next.match
   }
@@ -119,7 +124,7 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
       throw new Error('The match focus does not match the saved plays.')
     }
   }
-  return { match, history, opponentPlans, opponent, contributions }
+  return { match, history, opponentPlans, opponent, contributions, stats }
 }
 
 function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureStart) {
@@ -218,7 +223,7 @@ export function saveClubTurn(
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
   // Rebuild from the committed orders so resuming or retrying cannot duplicate match credit.
-  const { contributions } = replayFromStart(next.pending, pending.start)
+  const { contributions, stats } = replayFromStart(next.pending, pending.start)
   if (fixture.sport === 'basketball' && (match as basketball.Match).rotation) {
     const game = match as basketball.Match
     const rotation = game.rotation!
@@ -229,9 +234,9 @@ export function saveClubTurn(
         slot: i === 0 ? slot : 5, stamina: build.stamina, orders: rotation.orders[i],
       }] : [])
     })
-    return settleFixture(next, game.score, game.athletes, played, contributions)
+    return settleFixture(next, game.score, game.athletes, played, contributions, stats)
   }
-  if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match), contributions)
-  if (fixture.sport === 'football') return settleFixture(next, match.score, match.athletes, football.clubAppearances(match as football.Match), contributions)
-  return settleFixture(next, match.score, match.athletes, undefined, contributions)
+  if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match), contributions, stats)
+  if (fixture.sport === 'football') return settleFixture(next, match.score, match.athletes, football.clubAppearances(match as football.Match), contributions, stats)
+  return settleFixture(next, match.score, match.athletes, undefined, contributions, stats)
 }

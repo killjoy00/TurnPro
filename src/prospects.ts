@@ -37,7 +37,7 @@ export function prospectProfile(id: string): Profile | undefined {
   return PROSPECTS.find(candidate => candidate.id === id) ?? generatedProspect(id)
 }
 
-export function technicalCeiling(entry: Profile | undefined, sport: Sport, skill: TechnicalSkill) {
+export function technicalCeiling(entry: Pick<Profile, 'technicalPotential'> | undefined, sport: Sport, skill: TechnicalSkill) {
   return entry?.technicalPotential?.some(([game, drill]) => game === sport && drill === skill)
     ? PROSPECT_TECHNICAL_RANK : STANDARD_TECHNICAL_RANK
 }

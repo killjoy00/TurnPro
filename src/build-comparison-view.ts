@@ -1,3 +1,4 @@
+import { BRANCH_MASTERY, DRILLS, MASTERY_BRANCHES, SPECIALTY_NAMES, TECHNICAL_SKILLS, type Specialty, type TechnicalSkill } from './progression.ts'
 import {
   compareBuilds, comparisonPassives, comparisonSignatures, equippedLoadout, previewPositions, type Loadout,
 } from './build-comparison.ts'
@@ -51,6 +52,9 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
   const comparison = compareBuilds(club, id, sport, slot, loadout)
   const passiveOptions = comparisonPassives(player, sport)
   const signatures = comparisonSignatures(sport)
+  const trialJob = loadout.specialty ?? player.specialty
+  const branchChoices = MASTERY_BRANCHES[trialJob]
+  const coreRatings = [['Passing', 'passing'], ['Finishing', 'finishing'], ['Defense', 'defense']] as const
   const option = (key: string, label: string, selected: string | null) =>
     `<option value="${key}" ${key === selected ? 'selected' : ''}>${label}</option>`
   const changeList = (heading: string, changes: readonly { label: string; stamina: number }[]) =>
@@ -73,6 +77,19 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
         option(key, SIGNATURES[key].label + (player.learned[sport].includes(key) ? '' : ' · Lesson needed'), loadout.signature)).join('')}
     </select></label>
   </div>
+  <div class="build-controls projected-controls">
+    <label>Trial job <select id="build-job"><option value="">Keep ${player.specialty}</option>
+      ${SPECIALTY_NAMES.filter(job => job !== player.specialty).map(job => option(job, job, loadout.specialty ?? '')).join('')}</select></label>
+    <label>Trial branch <select id="build-branch"><option value="">Keep current branch</option>
+      ${branchChoices.map(branch => option(branch, TECHNIQUES[branch].label, loadout.branch ?? '')).join('')}</select></label>
+    <label>Trial drill <select id="build-drill"><option value="">No training</option>
+      ${TECHNICAL_SKILLS.map(skill => option(skill, DRILLS[sport][skill], loadout.drill ?? '')).join('')}</select></label>
+  </div>
+  ${loadout.specialty || loadout.branch || loadout.drill ? `<p class="build-forecast">${loadout.specialty ? `${trialJob} · ${comparison.jobEligible ? 'Eligible' : 'Requirements unmet'} · ` : ''}
+    ${loadout.branch ? `${TECHNIQUES[loadout.branch].label} · ${player.mastery[trialJob]}/${BRANCH_MASTERY} mastery for branch · ` : ''}
+    ${loadout.drill ? `${DRILLS[sport][loadout.drill]} ${player.technical[sport][loadout.drill]} → ${comparison.trialRank} · 1 camp session · ${comparison.drillEligible ? 'Available now' : 'Unavailable now'}` : ''}</p>` : ''}
+  <div class="build-rating-cards" aria-label="Projected ratings">${coreRatings.map(([label, rating]) =>
+    `<div><b>${label}</b><span>${comparison.currentRatings[rating]} <i aria-hidden="true">→</i> ${comparison.trialRatings[rating]}</span></div>`).join('')}</div>
   <div class="build-pair">${buildCard('Equipped', comparison.current, comparison, false)}${buildCard('Trial', comparison.candidate, comparison, true)}</div>
   <div class="build-orders" aria-label="Example match orders">
     <h5>Orders in example match situations</h5>
@@ -106,6 +123,9 @@ export function updateBuildDraft(club: Club, draft: BuildDraft, input: HTMLSelec
   switch (input.id) {
     case 'build-sport': return startBuildDraft(club, draft.id, input.value as Sport)
     case 'build-position': return { ...draft, slot: Number(input.value) }
+    case 'build-job': return { ...draft, loadout: { ...draft.loadout, specialty: input.value as Specialty || undefined, branch: undefined } }
+    case 'build-branch': return { ...draft, loadout: { ...draft.loadout, branch: input.value as Technique || undefined } }
+    case 'build-drill': return { ...draft, loadout: { ...draft.loadout, drill: input.value as TechnicalSkill || undefined } }
     case 'build-situation': return { ...draft, situation: Number(input.value) }
     case 'build-passive': return { ...draft, loadout: { ...draft.loadout, passive: input.value as Technique || null } }
     case 'build-signature': return { ...draft, loadout: { ...draft.loadout, signature: input.value as Signature || null } }

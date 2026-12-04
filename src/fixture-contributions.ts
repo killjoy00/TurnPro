@@ -1,3 +1,4 @@
+import type { MatchStats } from './match-stats.ts'
 import { addContribution, type ContributionTotals } from './career-contributions.ts'
 import * as basketball from './basketball.ts'
 import * as football from './football.ts'
@@ -23,7 +24,7 @@ function slotToRoster(start: FixtureStart, match: VersionedMatch) {
 }
 
 export function tallyFixtureTurn(totals: Map<string, ContributionTotals>, start: FixtureStart,
-  before: VersionedMatch, events: readonly TurnEvent[]) {
+  before: VersionedMatch, events: readonly TurnEvent[], stats?: Map<string, MatchStats>) {
   const lineup = slotToRoster(start, before)
   const rotation = start.sport === 'basketball' ? (before as basketball.Match).rotation : undefined
   let benchActive = Boolean(rotation?.active)
@@ -44,5 +45,12 @@ export function tallyFixtureTurn(totals: Map<string, ContributionTotals>, start:
     }
     for (const credit of event.contributions ?? []) tally(credit.athlete, credit.kind)
     if (event.ability) tally(event.ability.athlete, 'signatures')
+    if (stats) for (const credit of event.stats ?? []) {
+      const player = lineup.get(credit.athlete)
+      if (!player) continue
+      const counts = stats.get(player) ?? {}
+      counts[credit.stat] = (counts[credit.stat] ?? 0) + 1
+      stats.set(player, counts)
+    }
   }
 }

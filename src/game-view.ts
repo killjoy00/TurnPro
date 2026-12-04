@@ -250,13 +250,33 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   function clearImpact() {
     window.clearTimeout(impactTimer)
     impactLayer.replaceChildren()
+    markers.querySelector('.mastery-flash')?.classList.remove('mastery-flash')
     delete arena.dataset.impact
     delete scoreboard.dataset.scored
   }
 
   function showImpact(event: TurnEvent, score: [number, number], audioSignal: AbortSignal) {
-    const { kind } = event
-    if (kind !== 'score' && kind !== 'save' && kind !== 'turnover') return false
+    const { kind, ability } = event
+    if (kind !== 'score' && kind !== 'save' && kind !== 'turnover') {
+      if (!ability) return false
+      clearImpact()
+      const badge = document.createElement('strong')
+      badge.className = 'signature-impact'
+      badge.textContent = SIGNATURES[ability.signature].label
+      const marker = [...markers.querySelectorAll<HTMLElement>('[data-athlete]')]
+        .find(athlete => athlete.dataset.athlete === ability.athlete)
+      const athlete = match.athletes.find(player => player.id === ability.athlete)
+      if (athlete) {
+        const name = document.createElement('small')
+        name.textContent = athlete.name
+        badge.append(name)
+      }
+      impactLayer.append(badge)
+      marker?.classList.add('mastery-flash')
+      arena.dataset.impact = 'signature'
+      impactTimer = window.setTimeout(clearImpact, 800)
+      return false
+    }
     clearImpact()
     const badge = document.createElement('strong')
     const isHome = kind === 'score' && event.team === 0
@@ -1357,6 +1377,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) {
       const outcome = resolution.events.find(event => event.kind === 'score')
         ?? resolution.events.find(event => event.kind === 'save' || event.kind === 'turnover')
+        ?? resolution.events.find(event => event.ability)
       if (outcome) showImpact(outcome, match.score, signal)
       else playMatchSound('commit', sport.id, signal)
     }
