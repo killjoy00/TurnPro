@@ -104,7 +104,7 @@ const attackingRoles = {
   football: [0, 1, 7, 8, 9, 10],
 } as const
 const defensiveRoles = {
-  basketball: [2, 3, 4], soccer: [1, 2, 3, 4, 5], hockey: [3, 4, 8, 9],
+  basketball: [2, 3, 4], soccer: [0, 1, 2, 3, 4, 5], hockey: [3, 4, 8, 9, 10],
   football: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
 } as const
 const exchangeGroups: Record<Sport, readonly (readonly number[])[]> = {
@@ -131,10 +131,14 @@ function advancedFor(sport: Sport, job: Specialty, source: number): Signature | 
     SIGNATURES[signature].specialty === job && signatureAvailable(signature, sport))
 }
 
+function distributorRole(sport: Sport, role: string) {
+  return role === 'PG' || role === 'QB' || ['DM', 'CM', 'AM'].includes(role) || sport === 'hockey' && role === 'C'
+}
+
 function version2Build(rival: Rival, sport: Sport, source: number, job: Specialty, training: number, signature?: Signature): RivalBuild {
   const role = rivalRoles(sport, source)
   const keeper = role === 'GK'
-  const distributor = ['PG', 'QB', 'DM', 'CM', 'AM', 'C'].includes(role)
+  const distributor = distributorRole(sport, role)
   const scoring = inSlots(attackingRoles[sport], source)
   const defensive = inSlots(defensiveRoles[sport], source)
   const athletics = { ...UNTRAINED, [trait[job]]: training }
@@ -148,7 +152,7 @@ function version2Build(rival: Rival, sport: Sport, source: number, job: Specialt
   return {
     awareness: 6 + Number(distributor || job === 'Tactician') + Number(rival === 'Rovers' && source % 2 === 0),
     passing: pass, finishing: finish, defense: Number(defensive) + Number(job === 'Defender'),
-    keeping: keeper ? 8 + Number(rival === 'Rovers') : 0, athletics,
+    keeping: keeper ? 8 + Number(rival === 'Rovers') + training : 0, athletics,
     ...(job === 'Speedster' && !keeper ? { speedster: true as const } : {}),
     ...(job === 'Enforcer' && !keeper ? { enforcer: true as const } : {}),
     ...(technique ? { technique } : {}),
@@ -233,7 +237,8 @@ function slotFit(sport: Sport, slot: number, player: RivalPlayer): number {
   const build = player.build!
   const role = rivalRoles(sport, slot)
   let fit = 0
-  if (['PG', 'QB', 'DM', 'CM', 'AM', 'C'].includes(role) && (sport !== 'football' || slot === 0)) {
+  if (role === 'GK') return build.keeping * 3 + build.awareness
+  if (distributorRole(sport, role)) {
     fit = build.passing * 2 + build.awareness
   } else if (inSlots(defensiveRoles[sport], slot) && (!inSlots(attackingRoles[sport], slot) || slot > 2)) {
     fit = build.defense * 3 + (build.athletics?.strength ?? 0) * 2 + build.awareness
@@ -253,11 +258,10 @@ function developVersion2(previous: RivalRosters, season: number, form: (club: Ri
     const candidates = (sport: Sport, need: RivalNeed) => {
       const players = rivalLineup(next, club, sport)
       return needSlots(sport, need).map(slot => ({ slot, player: players[slot], entry: next.squads[club][sport][slot] }))
-        .filter(({ entry }) => academyEligible(sport, entry[0]))
     }
     const recruiting = played.filter(result => result.losses > result.wins
       && candidates(result.sport, developmentNeed(result)).some(({ entry }) =>
-        entry[0] !== signatures[club][result.sport]?.[0] && (!entry[2] || season - entry[2] >= 2)))
+        academyEligible(result.sport, entry[0]) && entry[0] !== signatures[club][result.sport]?.[0] && (!entry[2] || season - entry[2] >= 2)))
       .sort((a, b) => (b.losses - b.wins) - (a.losses - a.wins) || sports.indexOf(a.sport) - sports.indexOf(b.sport))[0]?.sport
     for (const result of played) {
       const { sport } = result
@@ -265,7 +269,7 @@ function developVersion2(previous: RivalRosters, season: number, form: (club: Ri
       const lineup = next.squads[club][sport]
       if (sport === recruiting) {
         const candidate = candidates(sport, need).filter(({ entry }) =>
-          entry[0] !== signatures[club][sport]?.[0] && (!entry[2] || season - entry[2] >= 2))
+          academyEligible(sport, entry[0]) && entry[0] !== signatures[club][sport]?.[0] && (!entry[2] || season - entry[2] >= 2))
           .sort((a, b) => a.entry[1] - b.entry[1] || slotFit(sport, a.slot, a.player) - slotFit(sport, b.slot, b.player) || a.slot - b.slot)[0]
         if (candidate) {
           const source = candidate.entry[0]
