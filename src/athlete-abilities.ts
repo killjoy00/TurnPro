@@ -6,6 +6,24 @@ import type { AthleteSnapshot, Technique, TurnEvent } from './match.ts'
 import { ADVANCED_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
 
 export const SIGNATURES = {
+  'field-vision': { label: 'Field vision', sports: ['soccer'], specialty: 'Playmaker', slot: 'Active',
+    detail: 'Thread the pass improves a timed through ball. Tempo control improves an unmarked switch to a wide runner.' },
+  'breakout-vision': { label: 'Breakout vision', sports: ['hockey'], specialty: 'Playmaker', slot: 'Active',
+    detail: 'Thread the pass improves a bank outlet to a matching boards run. Tempo control improves short, unobstructed direct passes.' },
+  'pocket-command': { label: 'Pocket command', sports: ['football'], specialty: 'Playmaker', slot: 'Active',
+    detail: 'Thread the pass improves a protected play-action throw against run fits. Tempo control improves a quick slant without matched coverage.' },
+  'scoring-instinct': { label: 'Scoring instinct', sports: ['basketball'], specialty: 'Finisher', slot: 'Active',
+    detail: 'Clean look improves open shots. Quick step extends an off-ball cut; traffic and close contests can stop either.' },
+  'sniper-instinct': { label: 'Sniper instinct', sports: ['hockey'], specialty: 'Finisher', slot: 'Active',
+    detail: 'Clean look improves an open shot. Quick step extends a back-post run for a feed; a defender covering the post can stop the one-timer.' },
+  'route-finisher': { label: 'Route finisher', sports: ['football'], specialty: 'Finisher', slot: 'Active',
+    detail: 'Clean look improves a matched slant without underneath coverage. Quick step improves a matched go route without deep coverage. Correct coverage counters both.' },
+  'paint-reader': { label: 'Paint reader', sports: ['basketball'], specialty: 'Defender', slot: 'Active',
+    detail: 'Read play extends a denial assignment. Anchor extends recovery to protect the paint; a different passing lane or a perimeter shot can counter these.' },
+  'last-line': { label: 'Last line', sports: ['soccer'], specialty: 'Defender', slot: 'Active',
+    detail: 'Read play extends a mark on a box runner. Anchor extends a press on the carrier. A change of target or quick outlet counters these assignments.' },
+  'gap-reader': { label: 'Gap reader', sports: ['football'], specialty: 'Defender', slot: 'Active',
+    detail: 'Read play strengthens correctly matched underneath coverage. Anchor strengthens a correctly filled run gap. Throw deep or run away from the gap to counter.' },
   'burst-cut': { label: 'Burst cut', sports: ['basketball'], specialty: 'Speedster', slot: 'Active',
     detail: 'Lane runner extends cuts into open space. First step improves a lead pass to a moving cutter. Defenders can occupy the landing spot.' },
   'weak-side-rotation': { label: 'Weak-side rotation', sports: ['basketball'], specialty: 'Tactician', slot: 'Active',
@@ -135,6 +153,15 @@ export const SIGNATURES = {
 export type Signature = keyof typeof SIGNATURES
 export type SignatureVariant = 'primary' | 'alternate' | 'both'
 export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique; alternate: Technique; moves: readonly [string, string] }>> = {
+  'field-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Thread the run', 'Switch the field'] },
+  'breakout-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Read the bank', 'Quick puck outlet'] },
+  'pocket-command': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Exploit the fake', 'Quick rhythm throw'] },
+  'scoring-instinct': { primary: 'clean-look', alternate: 'quick-step', moves: ['Set and score', 'Explosive cut'] },
+  'sniper-instinct': { primary: 'clean-look', alternate: 'quick-step', moves: ['Pick the corner', 'Back-post burst'] },
+  'route-finisher': { primary: 'clean-look', alternate: 'quick-step', moves: ['Win the slant', 'Win over the top'] },
+  'paint-reader': { primary: 'read-play', alternate: 'anchor', moves: ['Anticipate the lane', 'Anchor the paint'] },
+  'last-line': { primary: 'read-play', alternate: 'anchor', moves: ['Track the runner', 'Close the carrier'] },
+  'gap-reader': { primary: 'read-play', alternate: 'anchor', moves: ['Read underneath', 'Anchor the gap'] },
   'burst-cut': { primary: 'lane-runner', alternate: 'first-step', moves: ['Burst cut', 'Lead on the break'] },
   'weak-side-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to the drive', 'Deny the weak-side feed'] },
   'court-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Lead the cutter', 'Quick outlet'] },
@@ -152,6 +179,15 @@ export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique
   'box-rotation': { primary: 'cover-press', alternate: 'combination-play', moves: ['Rotate to either post', 'Rotate to the cutback spot'] },
 }
 const masteryOrders: Partial<Record<Signature, readonly [readonly string[], readonly string[]]>> = {
+  'field-vision': [["through"], ["switch-field"]],
+  'breakout-vision': [["wall-outlet"], ["pass"]],
+  'pocket-command': [["play-action"], ["quick-pass"]],
+  'scoring-instinct': [["shoot","catch-shoot"], ["cut"]],
+  'sniper-instinct': [["shoot"], ["back-post-run"]],
+  'route-finisher': [["slant"], ["go"]],
+  'paint-reader': [["deny"], ["protect"]],
+  'last-line': [["mark-runner"], ["press"]],
+  'gap-reader': [["cover-short"], ["fill"]],
   'burst-cut': [['cut'], ['lead']],
   'weak-side-rotation': [['help'], ['deny']],
   'court-vision': [['lead'], ['pass']],

@@ -542,7 +542,7 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
       const route = orders ? orders.get(runner.id) ?? undefined : undefined
       const spot = orders && !route ? stepToward(movement(match, runner, holder), attackGoal(match, holder.team), 1.5)
         : markSpot(match, holder, runner, route)
-      return stepToward(player.position, spot, speed)
+      return stepToward(player.position, spot, speed + (masteryOrder(player, 'mark-runner') ? 4 : 0))
     }
     case 'show-wide':
       return stepToward(player.position, wideTarget(player), speed)
@@ -628,12 +628,13 @@ export function passEstimate(match: Match, from: Footballer, target: Point, kind
   }
   const tempo = kind === 'pass' && defenders.length === 0 && range <= 16 && from.technique === 'tempo-control'
   const base = kind === 'switch-field' ? 98 : kind === 'cross' ? 90 : kind === 'through' ? 94 : 105
+  const mastery = masteryOrder(from, kind)?.signature === 'field-vision' && matched && defenders.length === 0 ? 8 : 0
   const chance = clamp(base - range * 0.55 - defenders.reduce((cost, defender) => cost + 13 + (defender.defense ?? 0) + (defender.technique === 'read-play' ? 3 : 0), 0)
     + (from.passing - 7) * 3 + ((from.awareness ?? 6) - 6) * 1.5
     + (defenders.length > 0 && from.technique === 'thread-pass' ? 12 : 0)
-    + (tempo ? 8 : 0) + combinationBonus(from, matched)
+    + (tempo ? 8 : 0) + combinationBonus(from, matched) + mastery
     - fatiguePenalty(from, 65, 0.35), 14, 98)
-  return { chance, defenders, range, tempo }
+  return { chance, defenders, range, tempo, mastery }
 }
 
 type Pass = Extract<Command, { kind: 'pass' | 'through' | 'cross' | 'switch-field' | 'cutback' }>
@@ -744,7 +745,8 @@ function resolvePass(
     distance(startPosition.position, target.position))
   const service = command.kind === 'cross' ? 'cross' : command.kind === 'cutback' || cutback ? 'cutback' : undefined
   const markers = match.rulesVersion === RULES_VERSION && service ? coveringRunners(match, target, orders, service) : []
-  const { chance, defenders, range, tempo } = passEstimate(match, holder, reception, command.kind, matched, markers)
+  const { chance, defenders, range, tempo, mastery } = passEstimate(match, holder, reception, command.kind, matched, markers)
+  if (mastery) logMasteryOrder(rewards.events, holder, command.kind)
   const coverage = defenders.length ? `${defenders.map(player => player.name).join(' and ')} in the lane` : 'clear lane'
   const detail = `${Math.round(range)} m, ${coverage}, ${Math.round(chance)}% completion`
   if (roll() < chance) {
@@ -801,7 +803,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     player.position = movement(match, initial, originalHolder, command, commands)
     const traveled = distance(initial.position, player.position)
     logAcceleration(events, initial, attackingMovement(command), traveled)
-    if (traveled && (command?.kind === 'press' || command?.kind === 'box-run')) logMasteryOrder(events, player, command.kind)
+    if (traveled && (command?.kind === 'press' || command?.kind === 'box-run' || command?.kind === 'mark-runner')) logMasteryOrder(events, player, command.kind)
     if (command?.kind === 'overlap') emit('movement', `${player.name} overlaps outside ${holder.name}.`)
     if (command?.kind === 'track-overlap') emit('movement', `${player.name} tracks ${athleteById(match, command.target).name} down the flank.`)
     if (command?.kind === 'box-run') {

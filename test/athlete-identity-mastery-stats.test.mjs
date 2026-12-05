@@ -45,14 +45,15 @@ test('a hypothetical job, branch or drill uses the real build trial without spen
   assert.deepEqual(club, start)
 })
 
-test('all six jobs have 10/15 progression and all twelve newer-job sport pairs have an advanced signature', () => {
+test('all six jobs have 10/15 progression and all 24 job and sport pairs have an advanced signature', () => {
   for (const job of SPECIALTY_NAMES) {
     assert.equal(masteryCap(job), 15)
     assert.ok(Object.keys(ADVANCED_SIGNATURES).some(key => SIGNATURES[key].specialty === job))
   }
-  for (const job of ['Speedster', 'Enforcer', 'Tactician']) {
+  for (const job of SPECIALTY_NAMES) {
     const covered = Object.keys(ADVANCED_SIGNATURES).filter(key => SIGNATURES[key].specialty === job)
       .flatMap(key => SIGNATURES[key].sports)
+    assert.equal(covered.length, 4)
     assert.deepEqual(new Set(covered), new Set(['basketball', 'soccer', 'hockey', 'football']))
   }
   const athlete = { signature: 'burst-cut', signatureVariant: 'primary' }
@@ -139,4 +140,88 @@ test('a rebound credit goes to the basketball reserve in the slot at the time of
   tallyFixtureTurn(new Map(), start, start.match, [rebound, { kind: 'movement', text: 'substitution',
     cue: { type: 'substitution', athletes: [] } }, rebound], stats)
   assert.deepEqual(stats, new Map([['vale', { rebounds: 1 }], ['rowan', { rebounds: 1 }]]))
+})
+
+test('new mastery paths expose one branch at ten and both at fifteen', () => {
+  const moves = [
+    ['field-vision', 'through', 'switch-field'], ['breakout-vision', 'wall-outlet', 'pass'],
+    ['pocket-command', 'play-action', 'quick-pass'], ['scoring-instinct', 'shoot', 'cut'],
+    ['sniper-instinct', 'shoot', 'back-post-run'], ['route-finisher', 'slant', 'go'],
+    ['paint-reader', 'deny', 'protect'], ['last-line', 'mark-runner', 'press'],
+    ['gap-reader', 'cover-short', 'fill'],
+  ]
+  for (const [signature, first, second] of moves) {
+    const athlete = { signature, signatureVariant: 'primary' }
+    assert.equal(masteryOrder(athlete, first).signature, signature)
+    assert.equal(masteryOrder(athlete, second), undefined)
+    athlete.signatureVariant = 'alternate'
+    assert.equal(masteryOrder(athlete, first), undefined)
+    assert.equal(masteryOrder(athlete, second).signature, signature)
+    athlete.signatureVariant = 'both'
+    assert.ok(masteryOrder(athlete, first))
+    assert.ok(masteryOrder(athlete, second))
+  }
+})
+
+test('basketball and hockey finishing mastery improves open shots but not contested shots', () => {
+  for (const [game, match, signature] of [
+    [basketball, basketball.createPickAndRollPractice(), 'scoring-instinct'],
+    [hockey, hockey.createBackPostPractice(), 'sniper-instinct'],
+  ]) {
+    const player = game.athleteById(match, match.holder)
+    const defenders = match.athletes.filter(a => a.team !== player.team)
+    const far = { x: player.position.x + 40, y: player.position.y + 20 }
+    defenders.forEach(a => { a.position = { ...far } })
+    player.shooting = 4
+    player.finishing = 4
+    const stat = shot => shot.chance ?? shot.onTarget
+    const baseline = stat(game.shotEstimate(match, player))
+    Object.assign(player, { signature, signatureVariant: 'primary' })
+    assert.ok(stat(game.shotEstimate(match, player)) > baseline, signature)
+    const marker = defenders.find(a => a.slot !== 5)
+    marker.position = { x: player.position.x + 1, y: player.position.y }
+    const contested = stat(game.shotEstimate(match, player))
+    delete player.signature
+    assert.equal(stat(game.shotEstimate(match, player)), contested)
+  }
+})
+
+test('soccer through-ball mastery rewards an actual matched run and respects the lane', () => {
+  const match = soccer.createBylinePractice()
+  const passer = soccer.athleteById(match, match.holder)
+  passer.position = { x: 35, y: 25 }
+  passer.passing = 5
+  const target = { x: 65, y: 25 }
+  const opponents = match.athletes.filter(a => a.team !== passer.team)
+  opponents.forEach(a => { a.position = { x: 45, y: 45 } })
+  const baseline = soccer.passEstimate(match, passer, target, 'through', true).chance
+  Object.assign(passer, { signature: 'field-vision', signatureVariant: 'primary' })
+  assert.ok(soccer.passEstimate(match, passer, target, 'through', true).chance > baseline)
+  assert.equal(soccer.passEstimate(match, passer, target, 'through', false).mastery, 0)
+  opponents[0].position = { x: 50, y: 25 }
+  assert.equal(soccer.passEstimate(match, passer, target, 'through', true).mastery, 0)
+})
+
+test('football route and pocket mastery can combine but aligned coverage stops them', () => {
+  const match = football.createMatch(19)
+  const receiver = match.athletes.find(p => p.id === '0-o-8')
+  const passer = match.athletes.find(p => p.id === match.holder)
+  passer.passing = 4
+  receiver.finishing = 4
+  const pass = { athlete: passer.id, kind: 'quick-pass', target: receiver.id }
+  const slant = { athlete: receiver.id, kind: 'slant' }
+  const normal = football.playEstimate(match, pass, [pass, slant])
+  Object.assign(passer, { signature: 'pocket-command', signatureVariant: 'alternate' })
+  Object.assign(receiver, { signature: 'route-finisher', signatureVariant: 'primary' })
+  const enhanced = football.playEstimate(match, pass, [pass, slant])
+  assert.ok(enhanced.chance > normal.chance)
+  assert.equal(enhanced.pocketMastery?.id, passer.id)
+  assert.equal(enhanced.routeMastery?.player.id, receiver.id)
+  const cover = match.athletes.filter(p => p.team === 1)
+    .map(p => ({ athlete: p.id, kind: 'cover-short' }))
+    .find(order => football.playEstimate(match, pass, [pass, slant], [order]).coverageDefender)
+  assert.ok(cover)
+  const covered = football.playEstimate(match, pass, [pass, slant], [cover])
+  assert.equal(covered.pocketMastery, undefined)
+  assert.equal(covered.routeMastery, undefined)
 })
