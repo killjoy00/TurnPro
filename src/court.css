@@ -729,7 +729,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   font-size: 1.75rem; font-style: normal; font-weight: 850; letter-spacing: -.04em;
   background: #1d516a; border-radius: 3px;
 }
-.tactical-broadcast .team-score.away .points { background: #60334a; }
+.tactical-broadcast .team-score.away .points { background: color-mix(in srgb, var(--visitor-kit, #9e5363) 58%, #181c31); }
+.tactical-broadcast .team-score.away .team-name b { color: var(--visitor-trim, #ffc3ad); }
 .tactical-broadcast .scoreboard[data-possession="0"] .home .team-badge,
 .tactical-broadcast .scoreboard[data-possession="1"] .away .team-badge {
   outline: 2px solid #ffd786; outline-offset: 2px;
@@ -1147,7 +1148,9 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   translate: -50% -50%; border: 1px solid #1b253a; background: #283c576d;
   border-radius: 50%; pointer-events: none;
 }
-.tactical-broadcast .court .marker.away .ground-marker { border-radius: 3px; background: #63364973; }
+.tactical-broadcast .court .marker.away .ground-marker {
+  border-radius: 3px; background: color-mix(in srgb, var(--visitor-kit, #633649) 54%, #1c25396b);
+}
 .tactical-broadcast .court .marker:is([aria-pressed="true"], :focus-visible) .ground-marker {
   border: 2px solid #d6fcff; background: #4e9fc4; box-shadow: 0 0 0 2px #233a53;
 }
@@ -1174,7 +1177,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   background: #213650; cursor: pointer;
 }
 .tactical-broadcast .surface-jersey.away {
-  color: #fff8e9; border-color: #ffb396; border-radius: 2px 2px 6px 6px; background: #71354f;
+  color: #fff8e9; border-color: var(--visitor-trim, #ffb396); border-radius: 2px 2px 6px 6px;
+  background: color-mix(in srgb, var(--visitor-kit, #71354f) 62%, #151e34);
 }
 .tactical-broadcast .surface-jersey.named { font-size: .73rem; border-color: #ffe195; }
 .tactical-broadcast .surface-jersey:hover { outline: 2px solid #fff4cd; }

@@ -1,14 +1,10 @@
 import { prospectSeason } from './prospects.ts'
+import { clubUniform, jerseyInk } from './club-uniforms.ts'
+import type { Sport } from './league.ts'
 
 type Color = readonly [number, number, number]
 
 const sourceComplexion: readonly Color[] = [[166, 108, 80], [185, 119, 95], [142, 94, 75]]
-const rivalKits: Readonly<Record<string, Color>> = {
-  Forge: [165, 70, 53],
-  Breakers: [133, 68, 120],
-  Rovers: [179, 112, 36],
-}
-const visitorKit: Color = [169, 86, 45]
 const featured: Readonly<Record<string, number>> = { reed: 0, vale: 1, okafor: 2 }
 
 type Hair = 'band' | 'undercut' | 'crop' | 'braids' | 'bob' | 'ponytail' | 'shaved' | 'buzz'
@@ -33,11 +29,19 @@ const cast: Readonly<Record<string, number>> = {
   blake: 7, diaz: 3, shaw: 5, mora: 1, chen: 4, santos: 0, adeyemi: 6, ito: 8, rowan: 2,
   imani: 3, cruz: 7, lin: 4, foster: 5, sato: 1, miles: 0,
 }
-const shells: Readonly<Record<string, Color>> = {
-  Forge: [176, 87, 58], Breakers: [82, 120, 176], Rovers: [164, 134, 73],
+const bodyCuts = {
+  balanced: { shoulders: 1, waist: 1, thighs: 1, stature: 1 },
+  rangy: { shoulders: .94, waist: .88, thighs: .91, stature: 1.075 },
+  stocky: { shoulders: 1.14, waist: 1.09, thighs: 1.12, stature: .94 },
+  compact: { shoulders: .91, waist: .94, thighs: 1.05, stature: .94 },
+  power: { shoulders: 1.19, waist: 1.02, thighs: 1.16, stature: 1.015 },
+} as const
+type BodyCut = keyof typeof bodyCuts
+const namedCuts: Readonly<Record<string, BodyCut>> = {
+  reed: 'balanced', vale: 'rangy', okafor: 'power', blake: 'stocky', diaz: 'rangy', shaw: 'power',
+  mora: 'compact', chen: 'balanced', santos: 'stocky', adeyemi: 'power', ito: 'compact', rowan: 'balanced',
 }
-const homeShell: Color = [204, 214, 207]
-const awayShell: Color = [177, 114, 81]
+const cuts = Object.keys(bodyCuts) as BodyCut[]
 
 export function spriteLook(name: string, id: string | undefined, away: boolean, rival?: string) {
   const key = id ?? name.toLowerCase()
@@ -51,23 +55,62 @@ export function spriteLook(name: string, id: string | undefined, away: boolean, 
     : !away && Object.hasOwn(cast, key) ? cast[key] : variation % ASSIGNED_PORTRAITS
   const traits = portrait === undefined ? undefined : portraits[portrait]
   const row = exemplar ?? Math.floor((portrait ?? 0) / 3)
+  const cut = !away && Object.hasOwn(namedCuts, key) ? namedCuts[key] : cuts[(seed >>> 13) % cuts.length]
+  const uniform = clubUniform(away, rival)
   return {
     row, portrait,
     skin: traits?.skin,
     hair: traits?.hair,
     hairStyle: traits?.style,
+    cut, fit: bodyCuts[cut], uniform,
     shoulders: traits?.shoulders ?? 1,
-    helmet: away ? (rival && Object.hasOwn(shells, rival) ? shells[rival] : awayShell) : homeShell,
-    kit: away ? (rival && Object.hasOwn(rivalKits, rival) ? rivalKits[rival] : visitorKit) : undefined,
-    width: traits ? .91 + ((seed >>> 16) % 8) * .024 : 1,
-    height: traits ? .92 + ((seed >>> 22) % 7) * .025 : 1,
+    helmet: uniform.helmet, kit: uniform.cloth,
+    width: traits ? .965 + ((seed >>> 16) % 6) * .017 : 1,
+    height: bodyCuts[cut].stature * (traits ? .97 + ((seed >>> 22) % 5) * .014 : 1),
   }
 }
 
 export type SpriteLook = ReturnType<typeof spriteLook>
 
-export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, keeper?: 'soccer' | 'hockey', shadeSkin = true) {
+export function fabricPixel(r: number, g: number, b: number) {
+  return g > r + 6 && b > r + 7 && b >= g * .85 && b < g * 1.5 + 10
+}
+
+function clothBounds(pixels: Uint8ClampedArray, width: number, height: number, sport: Sport | 'portrait', keeper?: 'soccer' | 'hockey') {
+  const rows: { y: number; lo: number; hi: number }[] = []
+  const start = sport === 'portrait' ? .52 : .285
+  const stop = sport === 'portrait' ? .96 : .66
+  for (let y = Math.floor(height * start); y < height * stop; y++) {
+    let lo = width, hi = 0, hits = 0
+    for (let x = Math.ceil(width * .13); x < width * .87; x++) {
+      const i = (y * width + x) * 4
+      if (pixels[i + 3] < 150) continue
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+      if (keeper === 'soccer' ? goldFabric(r, g, b) : fabricPixel(r, g, b)) {
+        lo = Math.min(lo, x)
+        hi = Math.max(hi, x)
+        hits++
+      }
+    }
+    if (hits >= height * .09 && hi > lo) rows.push({ y, lo, hi })
+  }
+  if (!rows.length) return { center: width / 2, span: height * .31, top: height * start, depth: height * (stop - start) }
+  const top = rows[0].y
+  const middle = rows.filter(row => row.y <= top + height * .2)
+  const center = middle.reduce((sum, row) => sum + (row.lo + row.hi) / 2, 0) / middle.length
+  const span = middle.map(row => row.hi - row.lo).sort((a, b) => a - b)[Math.floor(middle.length * .7)]
+  return { center, span: Math.max(height * .21, span), top, depth: Math.max(height * .19, Math.min(height * .31, rows.at(-1)!.y - top)) }
+}
+
+function goldFabric(r: number, g: number, b: number) {
+  return r > g + 10 && r > 75 && g > b + 21 && g / r > .62 && g - b > (r - g) * .84
+}
+
+export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, keeper?: 'soccer' | 'hockey', shadeSkin = true,
+  tile?: { width: number; height: number; sport: Sport | 'portrait' },
+) {
   const from = keeper ? sourceComplexion[0] : sourceComplexion[look.row]
+  const fabric = tile ? clothBounds(pixels, tile.width, tile.height, tile.sport, keeper) : undefined
   for (let pixel = 0; pixel < pixels.length; pixel += 4) {
     if (!pixels[pixel + 3]) continue
     const r = pixels[pixel], g = pixels[pixel + 1], b = pixels[pixel + 2]
@@ -75,13 +118,13 @@ export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, k
     let light = 0
     let coverage = 0
     // Teal fabric and neutral edges use separate colors in the source illustrations.
-    const gold = keeper === 'soccer' && r > g + 10 && r > 75 && g > b + 21 && g / r > .62 && g - b > (r - g) * .84
+    const gold = keeper === 'soccer' && goldFabric(r, g, b)
+    const teal = fabricPixel(r, g, b)
     if (gold) {
-      if (!look.kit) continue
-      base = [132, 94, 167]
+      base = look.uniform.name === 'Comets' ? [201, 139, 52] : [153, 78, 170]
       light = (r * .23 + g * .56 + b * .21 - 133) * .85
       coverage = Math.min(1, (g - b - 21) / 12)
-    } else if (look.kit && g > r + 6 && b > r + 7 && b >= g * .85 && b < g * 1.5 + 10) {
+    } else if (teal) {
       base = look.kit
       light = (r * .24 + g * .54 + b * .22 - 73) * .93
       coverage = Math.min(1, (Math.min(g, b) - r - 6) / 12)
@@ -93,9 +136,24 @@ export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, k
         coverage = Math.min(1, (r - g - 14) / 12, (g - b - 5) / 7)
       }
     }
+    if ((gold || teal) && tile && fabric) {
+      const x = pixel / 4 % tile.width, y = Math.floor(pixel / 4 / tile.width)
+      const u = .5 + (x - fabric.center) / fabric.span
+      const v = (y - fabric.top) / fabric.depth
+      base = jerseyInk(look.uniform, tile.sport, u, v, gold ? keeper : undefined)
+    }
     if (!base) continue
     for (let channel = 0; channel < 3; channel++) {
       pixels[pixel + channel] = pixels[pixel + channel] * (1 - coverage) + (base[channel] + light) * coverage
     }
   }
+}
+
+export function silhouetteWidth(look: SpriteLook, sport: Sport, y: number) {
+  const { fit } = look
+  const weight = (center: number, size: number) => Math.max(0, 1 - Math.abs(y - center) / size)
+  const padding = sport === 'football' || sport === 'hockey' ? .95 : 1
+  return 1 + (fit.shoulders * look.shoulders - 1) * weight(.385, .16) * padding
+    + (fit.waist - 1) * weight(.555, .1)
+    + (fit.thighs - 1) * weight(.675, .18)
 }

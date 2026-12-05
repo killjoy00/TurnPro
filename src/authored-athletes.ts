@@ -1,6 +1,6 @@
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
-import { paintSpriteColors, spriteLook, type SpriteLook } from './sprite-look.ts'
+import { paintSpriteColors, silhouetteWidth, spriteLook, type SpriteLook } from './sprite-look.ts'
 import { paintSportAction, sportActionArt } from './sport-action-art.ts'
 import { paintSpriteEquipment } from './sprite-equipment.ts'
 import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
@@ -21,6 +21,7 @@ const painted = new Map<string, HTMLCanvasElement>()
 const awaiting = new WeakMap<HTMLCanvasElement, HTMLImageElement>()
 
 export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
+  painted.clear()
   art = {
     ready: newAtlas(sources.ready),
     portraits: newAtlas(sources.portraits),
@@ -69,9 +70,7 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
   const left = sprite.col * width
   const top = sprite.row * size
   const equipment = sport === 'football' || sport === 'hockey' || Boolean(sport && look.hair)
-  const skin = sport ? look.skin : undefined
-  if (!skin && !look.kit && !equipment) return { image, left, top }
-  const key = [sprite.sheet, sprite.col, sprite.row, look.portrait, look.kit?.join(), equipment && look.helmet.join()].join('/')
+  const key = [sprite.sheet, sprite.col, sprite.row, look.portrait, look.uniform.name, sport && look.cut].join('/')
   let surface = painted.get(key)
   if (surface) {
     painted.delete(key)
@@ -82,18 +81,17 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
     const context = surface.getContext('2d', { willReadFrequently: true })!
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
-    paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport))
+    paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport), { width, height: size, sport: sport ?? 'portrait' })
     if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
-    if (sport && look.shoulders !== 1) {
+    if (sport && (look.cut !== 'balanced' || look.shoulders !== 1)) {
       const sculpt = document.createElement('canvas')
       sculpt.width = width
       sculpt.height = size
       const target = sculpt.getContext('2d')!
-      // Taper into the unchanged head and legs. The frame origin and ground anchor stay fixed.
+      // Local proportions taper into the head and lower legs. The feet keep their anchor.
       for (let y = 0; y < size; y += 2) {
-        const weight = Math.max(0, 1 - Math.abs(y / size - .45) / .16)
-        const span = width * (1 + (look.shoulders - 1) * weight)
+        const span = width * silhouetteWidth(look, sport, (y + 1) / size)
         target.drawImage(surface, 0, y, width, 2, (width - span) / 2, y, span, 2)
       }
       surface = sculpt
@@ -128,6 +126,7 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
   ctx.drawImage(portrait.image, portrait.left, portrait.top, 128, 128, 0, 0, 128, 128)
   canvas.dataset.art = 'illustrated'
   canvas.dataset.portrait = portraitKey(look)
+  canvas.dataset.uniform = look.uniform.name
   return true
 }
 
@@ -201,6 +200,8 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   canvas.dataset.sprite = sprite.sheet
   canvas.dataset.spriteFrame = String(sprite.col)
   canvas.dataset.portrait = portraitKey(look)
+  canvas.dataset.uniform = look.uniform.name
+  canvas.dataset.silhouette = look.cut
   if (sprite.height) canvas.dataset.stride = String(sprite.col)
   else delete canvas.dataset.stride
   return true

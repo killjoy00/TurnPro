@@ -1,6 +1,7 @@
 import { isVenueHost, VENUES } from './venue-profiles.ts'
 import type { Team as VenueHost } from './league.ts'
 import { drawClubCrest } from './club-crests.ts'
+import { clubUniform } from './club-uniforms.ts'
 import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
 import type { fixtureRecap } from './athlete-season.ts'
 import { paintFixtureRecap, renderFixtureRecap } from './fixture-recap-view.ts'
@@ -105,7 +106,7 @@ const summary = element('summary')
 const turns = element('turns')
 const canvas = element<HTMLCanvasElement>('court-lines')
 const context = canvas.getContext('2d')!
-const matchLayout = arena.closest('.match-layout')!
+const matchLayout = arena.closest<HTMLElement>('.match-layout')!
 const matchTools = element<HTMLDetailsElement>('match-tools')
 const compactView = element<HTMLButtonElement>('compact-view')
 const cameraFocus = element<HTMLButtonElement>('camera-focus')
@@ -349,6 +350,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let venueSurfaceSize = ''
   const categories = ['Drive', 'Move', 'Pass', 'Shoot', 'Support', 'Defend', 'Run', 'Kick', 'Routes', 'Protection', 'Coverage']
   const teams = teamNames(match)
+  const visitorUniform = clubUniform(true, teams[1])
+  matchLayout.style.setProperty('--visitor-kit', `rgb(${visitorUniform.cloth.join(' ')})`)
+  matchLayout.style.setProperty('--visitor-trim', `rgb(${visitorUniform.trim.join(' ')})`)
   const restartButton = element<HTMLButtonElement>('restart')
   const turnName = sport.turnName ?? 'Turn'
   restartButton.hidden = Boolean(season)
