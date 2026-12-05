@@ -96,6 +96,7 @@ function defaultWeights(sport: Sport, slot: number): Weights {
   if (sport === 'football') return slot === 0 ? { passing: 2, awareness: 1 }
     : slot >= 7 ? { finishing: 1, defense: 1, speed: 1 }
       : { defense: 1, strength: 1, contact: 1 }
+  if (sport === 'basketball' && role === 'C') return { defense: 1, strength: 1 }
   if (['PG', 'DM', 'CM', 'AM', 'C', 'Reserve C'].includes(role)) return { passing: 1, awareness: 1 }
   if (['PF', 'LB', 'CB', 'RB', 'LD', 'RD', 'Reserve LD', 'Reserve RD'].includes(role)) return { defense: 1, strength: 1 }
   return { finishing: 1, speed: 1 }
