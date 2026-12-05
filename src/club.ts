@@ -1,5 +1,6 @@
 import { consistentStatTotals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { initialIdentity, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
+import { developRivals, initialRivalRosters, validRivalRosters } from './rival-rosters.ts'
 import { contributionExperience, isContributionGoal, isContributionKind, type ContributionTotals } from './career-contributions.ts'
 import {
   athleteSeason, athleteSeasonLog, availableDevelopmentGoals, type AthleteAppearance, type CampMilestone, type GoalFocus, type MasteryMilestone,
@@ -20,7 +21,7 @@ import {
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
 import {
-  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
+  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, rivalSportForm, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
   type Fixture, type LeagueProgress, type Score, type SeasonMode, type SeasonRecord, type Sport,
 } from './league.ts'
 
@@ -188,7 +189,8 @@ function makeAthlete(entry: Profile): ClubAthlete {
 
 export function createClub(mode: SeasonMode): Club {
   return {
-    version: CLUB_VERSION, season: 1, history: [], recruitedSeason: 0, mode, league: { seedOffset: 0, otherResults: [] }, roster: profiles.map(makeAthlete),
+    version: CLUB_VERSION, season: 1, history: [], recruitedSeason: 0, mode,
+    league: { seedOffset: 0, otherResults: [], rivals: initialRivalRosters() }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -198,11 +200,13 @@ export function createClub(mode: SeasonMode): Club {
 export function nextSeason(club: Club, mode: SeasonMode): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
   const { calendar, honorLineups, athleteLog, ...previous } = club
+  const rivals = developRivals(club.league?.rivals ?? initialRivalRosters(), club.season + 1,
+    (rival, sport) => rivalSportForm(club, rival, sport))
   return {
     ...previous, mode, season: club.season + 1,
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
       ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}) }],
-    results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club) }, pending: null,
+    results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null,
     roster: club.roster.map(player => ({ ...player, fatigue: Math.max(0, player.fatigue - 30) })),
@@ -649,7 +653,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
   })
   let league = club.league
   if (league && fixture.stage === 'regular') {
-    const other = simulateRivals(fixture, {
+    const other = pending.start?.rival?.otherScore ?? simulateRivals(fixture, {
       rulesVersion: pending.rules, opponentPolicy: pending.start?.opponentPolicy ?? 1, alternateDefenses: league.alternateDefenses,
     })
     league = { ...league, otherResults: [...league.otherResults, other] }
@@ -757,6 +761,7 @@ function seasonValid(input: unknown, season: number, complete = false): input is
     || league.otherResults.length !== fixtures.slice(0, input.results.length).filter(fixture => fixture.stage === 'regular').length
     || input.results.length > regular + seasonSports(input.mode).length) return false
   const alternates = league.alternateDefenses
+  if (league.rivals !== undefined && !validRivalRosters(league.rivals, season)) return false
   if (alternates !== undefined && (!record(alternates) || Object.entries(alternates).some(([sport, teams]) =>
     !SPORTS.includes(sport as Sport) || !Array.isArray(teams) || new Set(teams).size !== teams.length
     || teams.some(team => !RIVALS.some(base => base.rival === team))))) return false

@@ -67,10 +67,13 @@ for (const sport of SPORTS) {
     legacyStart.opponentPolicy = 1
     legacyStart.version = 1
     delete legacyStart.identities
+    delete legacyStart.rival
+    delete legacyStart.match.rivalLineups
     for (const player of legacyStart.match.club?.lineup ?? []) delete player.clubId
     delete legacyStart.match.awaySignature
     for (const player of legacyStart.match.athletes) {
       delete player.clubId
+      delete player.rivalId
       if (player.team === 1) delete player.signature
     }
     assert.deepEqual(upgraded.pending.start, legacyStart)

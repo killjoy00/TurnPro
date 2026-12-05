@@ -3,12 +3,13 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
-import { createClub, settleFixture, trainTechnical } from '../src/club.ts'
+import { createClub, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const visuals = process.env.TURN_PRO_VISUAL_DIR
 if (visuals) await mkdir(visuals, { recursive: true })
-const capture = (page, name) => visuals && page.screenshot({ path: join(visuals, `scouting-${name}.png`) })
+const capture = (target, name) => visuals && target.screenshot({ path: join(visuals, `scouting-${name}.png`),
+  style: '.career-nav { position: static; }' })
 const section = (page, name) => page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name, exact: true }).click()
 const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
 const errors = []
@@ -61,12 +62,34 @@ try {
     const report = desktop.getByRole('region', { name: 'Forge scouting report' })
     assert.match(await report.innerText(), new RegExp(system))
     assert.match(await report.innerText(), response)
+    assert.equal(await report.locator('.scout-threats canvas[data-hub-art]').count(), 3)
+    if (sport === 'football') {
+      await report.getByText('Opponent lineup · 22 athletes', { exact: true }).click()
+      assert.match(await report.locator('.scout-roster').innerText(), /#8 Quinn\s+Offense · QB · Playmaker · Hot read/)
+      assert.match(await report.locator('.scout-roster').innerText(), /#94 Pike\s+Defense · DE/)
+      await capture(report, 'football-lineup')
+    }
   }
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
   phone.on('pageerror', error => errors.push(error.message))
-  await openClub(phone, createClub('hockey'))
+  const first = createClub('hockey')
+  while (nextFixture(first)) {
+    const fixture = nextFixture(first)
+    first.results.push([1, 0])
+    if (fixture.stage === 'regular') first.league.otherResults.push([0, 0])
+  }
+  await openClub(phone, nextSeason(first, 'hockey'))
   const report = phone.getByRole('region', { name: 'Forge scouting report' })
+  await report.getByText('Offseason roster changes', { exact: true }).tap()
+  assert.match(await report.locator('.scout-changes').innerText(), /joined from the academy/)
+  assert.match(await report.locator('.scout-changes').innerText(), /developed .* to rank 1/)
+  await report.getByText('Opponent lineup · 11 athletes', { exact: true }).tap()
+  assert.match(await report.locator('.scout-roster').innerText(), /Line 2/)
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(report, 'offseason-hockey-roster-phone')
+
+  await openClub(phone, createClub('hockey'))
   assert.match(await report.innerText(), /Aggressive forecheck/)
   assert.match(await report.innerText(), /bank pass with Show at the boards/)
   const focus = phone.getByRole('combobox', { name: 'Match focus' })
@@ -77,8 +100,11 @@ try {
   await capture(phone, 'hockey-phone')
   await report.getByRole('button', { name: 'Set focus · Beat the forecheck' }).tap()
   assert.equal(await focus.inputValue(), 'bank-breakout')
+  const scouted = await report.locator('.scout-threats article').evaluateAll(items => items.map(item => item.dataset.rivalId))
   await phone.getByRole('button', { name: 'Play fixture' }).tap()
-  assert.equal((await save(phone)).pending.focus.id, 'bank-breakout')
+  const { pending } = await save(phone)
+  assert.equal(pending.focus.id, 'bank-breakout')
+  assert.ok(scouted.every(id => pending.start.rival.lineup.some(player => player.rivalId === id)))
   await phone.reload()
   await phone.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.match(await phone.locator('#match-focus').innerText(), /Beat the forecheck/)
@@ -89,4 +115,4 @@ try {
 } finally {
   await browser.close()
 }
-console.log('Skill potential through recruitment and third-rank training, four-sport scouting, and touch focus and resume passed.')
+console.log('Recruitment and training, four-sport scouting, offseason changes, and touch focus and resume passed.')

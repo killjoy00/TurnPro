@@ -1,4 +1,5 @@
 import { validIdentity, type AthleteIdentity } from './athlete-profile.ts'
+import { rivalAttributes, validFixtureRival, type FixtureRival, type RivalPlayer } from './rival-rosters.ts'
 import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
 import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
@@ -33,6 +34,7 @@ type SportStart =
 export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1 | typeof FIXTURE_START_V2
   identities?: AthleteIdentity[]
+  rival?: FixtureRival
   opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
     | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8
   starters: string[]
@@ -110,6 +112,18 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     && value.identities.length === starters.length && value.identities.every(validIdentity) ? value.identities : undefined
   if (value.version === FIXTURE_START_V2 && !identities) return false
   const sport = fixture.sport
+  const opponent = value.rival
+  if (opponent !== undefined && (value.version !== FIXTURE_START_V2 || !validFixtureRival(opponent, fixture.rival, sport)
+    || (fixture.stage === 'regular') !== (opponent.otherScore !== undefined))) return false
+  const opponentLineup = (opponent as FixtureRival | undefined)?.lineup
+  const lineup = match.rivalLineups
+  if (opponentLineup && (sport === 'hockey' || sport === 'football')) {
+    if (!Array.isArray(lineup) || lineup.length !== 2 || lineup[0] !== null || !Array.isArray(lineup[1])
+      || lineup[1].length !== opponentLineup.length
+      || lineup[1].some((player, index) => !record(player)
+        || player.signature !== opponentLineup[index].signature
+        || Object.entries(opponentLineup[index]).some(([key, data]) => data !== player[key]))) return false
+  } else if (lineup !== undefined) return false
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === FULL_COURT_RULES_VERSION)
@@ -143,6 +157,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       if (!athlete(player, id, team, sport, starter, identity) || (sport !== 'basketball' && player.slot !== slot)) return false
       const expectedId = starter && (identity || prospectSeason(starter)) ? starter : undefined
       if (player.clubId !== expectedId) return false
+      const rival = team === 1 ? opponentLineup?.[sport === 'football' ? 11 + slot : rosterSlot] : undefined
+      if (rival ? !rivalSnapshotMatches(player, rival) : player.rivalId !== undefined) return false
       switch (sport) {
         case 'basketball': return point(player.home) && number(player.speed, 0, 30) && number(player.strength, 0, 30)
           && number(player.passing, 0, 30) && number(player.shooting, 0, 30)
@@ -178,6 +194,16 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && clubLineup(match.club, starters, 'football', identities) && values(match.energy, 2, team => record(team)
         && values(team.o, 11, stamina => number(stamina)) && values(team.d, 11, stamina => number(stamina)))
   }
+}
+
+function rivalSnapshotMatches(snapshot: Record<string, unknown>, player: RivalPlayer): boolean {
+  const expected = rivalAttributes(player)
+  const { athletics } = expected
+  return snapshot.rivalId === expected.rivalId && snapshot.name === expected.name && snapshot.number === expected.number
+    && snapshot.role === player.role && snapshot.signature === expected.signature
+    && (athletics ? record(snapshot.athletics)
+      && Object.entries(athletics).every(([trait, rating]) => rating === (snapshot.athletics as Record<string, unknown>)[trait])
+      : snapshot.athletics === undefined)
 }
 
 export function fixtureAthleteName(start: FixtureStart, slot: number): string | undefined {

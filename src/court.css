@@ -1440,6 +1440,22 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .scout-response { margin: 8px 0; border-left: 2px solid #78b7ab; padding: 0 9px; }
 .scout-response p { margin-block: 4px 7px; }
 .scout-signature summary { cursor: pointer; }
+.scout-lineup { margin-top: 12px; padding-top: 10px; border-top: 1px solid #40617a; }
+.scout-lineup h5 { margin: 0 0 7px; color: #d7f4f0; font-size: .91rem; }
+.scout-threats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); gap: 6px; }
+.scout-threats article {
+  display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: start; gap: 7px;
+  padding: 7px; border: 1px solid #40617a; border-radius: 5px; background: #132a3e;
+}
+.scout-threats canvas { width: 42px; height: 42px; border: 1px solid #648497; border-radius: 4px; }
+.scout-threats b, .scout-threats small, .scout-threats span, .scout-roster span { display: block; }
+.scout-threats small, .scout-roster span { color: var(--hub-muted); font-size: .79rem; }
+.scout-threats span { margin-top: 3px; color: #bcece4; font-size: .79rem; font-weight: 700; }
+.scout-lineup details { margin-top: 8px; }
+.scout-lineup summary { cursor: pointer; color: #dbefef; padding-block: 4px; }
+.scout-roster ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(167px, 100%), 1fr)); gap: 5px; padding: 0; }
+.scout-roster li { list-style: none; background: #132a3e; border-radius: 4px; padding: 6px 7px; }
+.scout-changes ul { padding-inline-start: 19px; color: var(--hub-muted); font-size: .85rem; }
 .fixture-spotlight .basketball-rotation { padding: 8px 0 0; }
 .fixture-spotlight .basketball-rotation summary { cursor: pointer; color: #e9f4f4; }
 .season-scorecard, .scout-skills { display: grid; gap: 6px; margin: 8px 0; }

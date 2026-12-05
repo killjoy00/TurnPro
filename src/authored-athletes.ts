@@ -163,7 +163,7 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
 export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, athlete: AthleteSnapshot,
   facing: number, pose: AthletePose, phase: number, rival?: string): boolean {
   if (!art) return false
-  const look = spriteLook(athlete.name, athlete.clubId, athlete.team === 1, rival)
+  const look = spriteLook(athlete.name, athlete.clubId ?? athlete.rivalId, athlete.team === 1, rival)
   const sprite = poseFrame(sport, look.row, facing, pose, phase, athlete.role === 'GK')
   if (!available(canvas, art[sprite.sheet], () => drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase, rival))) return false
   const source = frame(sprite, look, sport)

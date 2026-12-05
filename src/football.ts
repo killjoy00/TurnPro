@@ -1,4 +1,5 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
 import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { hasSignatureMove } from './athlete-abilities.ts'
@@ -84,6 +85,7 @@ export interface Match extends MatchSnapshot {
   athletes: Player[]
   energy: [{ o: number[]; d: number[] }, { o: number[]; d: number[] }]
   club?: { lineup: readonly AthleteBuild[]; orders: number[] }
+  rivalLineups?: RivalMatchLineups
 }
 
 export type Play =
@@ -158,13 +160,15 @@ export function downLabel(match: Match): string {
 function align(match: Match) {
   match.athletes = ([0, 1] as const).flatMap(team => {
     const unit = team === match.offense ? 'o' : 'd'
-    const signature = team === 1 && unit === 'o' ? match.awaySignature : undefined
-    return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset, lane], slot) => ({
+    const rivals = match.rivalLineups?.[team]
+    const signature = !rivals && team === 1 && unit === 'o' ? match.awaySignature : undefined
+    return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset], slot) => ({
       id: `${team}-${unit}-${slot}`, team, number, role, slot, name: team === 0 ? home : away,
       position: unit === 'o' ? orient(match, clamp(match.yard + offset, -8, 108), formationLane(match, slot))
         : orient(match, clamp(match.yard + defensiveDepth(match, team, slot, offset), -8, 108), defensiveLane(match, team, slot)),
       ...(team === 0 ? match.club?.lineup[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : signature && RIVAL_SIGNATURE_SLOTS[signature] === slot ? { signature } : undefined),
+      ...(rivals ? rivalAttributes(rivals[unit === 'o' ? slot : 11 + slot]) : {}),
       stamina: team === 0 && match.club ? match.energy[0].o[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : match.energy[team][unit][slot],
     }))
@@ -224,12 +228,15 @@ function startDrive(match: Match, team: Team, yard: number) {
   match.sticks = Math.min(100, match.yard + 10)
 }
 
-export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature): Match {
+export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature,
+  rivalLineups?: RivalMatchLineups,
+): Match {
   const unit = () => Array<number>(11).fill(100)
   const match: Match = {
     rulesVersion: RULES_VERSION, randomState: seed >>> 0, seed: seed >>> 0, turn: 1,
     score: [0, 0], teams: ['Comets', 'Sentinels'], openingTeam, holder: '', athletes: [],
     ...(awaySignature ? { awaySignature } : {}),
+    ...(rivalLineups ? { rivalLineups } : {}),
     offense: openingTeam, yard: 25, sticks: 35, down: 1,
     energy: [{ o: unit(), d: unit() }, { o: unit(), d: unit() }],
   }
@@ -374,6 +381,13 @@ function routeReach(kind: Play['kind'], route: Command['kind'] | undefined, rece
     + footballPace(receiver, attacksRoute(kind, route) ? 'route' : undefined, kind !== 'hot-read' && (route === 'slant' || route === 'go' || (kind === 'cross-pass' && route === 'shallow-cross')))
 }
 
+// Persistent-roster fixtures opt into the shared trained-speed rule. Older
+// snapshots and stock matches keep their historical sweep outcomes.
+function sweepPace(match: Match, runner: Player, openEdge: boolean): number {
+  return footballPace(runner, openEdge ? 'carry' : undefined)
+    + (match.rivalLineups ? runner.athletics?.speed ?? 0 : 0)
+}
+
 const CROSS_LANE = 16
 const FLAT_LANE = 44
 
@@ -419,7 +433,7 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
     case 'inside': return orient(match, Math.min(103, match.yard + 8), laneFor(order.kind))
     case 'sweep-left': case 'sweep-right': {
       const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
-      return orient(match, Math.min(103, match.yard + 8 + footballPace(runner, 'carry')), laneFor(order.kind))
+      return orient(match, Math.min(103, match.yard + 8 + sweepPace(match, runner, true)), laneFor(order.kind))
     }
     case 'pick-up-left': return orient(match, Math.max(-5, match.yard - 3), 16)
     case 'pick-up-right': return orient(match, Math.max(-5, match.yard - 3), 39)
@@ -562,7 +576,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const schemeYards = scheme === 'box' ? (isSweep ? 2 : -2) : scheme === 'two-high' && !isSweep ? 1 : 0
   const openEdge = isSweep && !runFits.length
   const sweepMastery = openEdge && masteryOrder(runner, play.kind) ? runner : undefined
-  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) + (sweepMastery ? 3 : 0) : 0
+  const burst = isSweep ? sweepPace(match, runner, openEdge) + (sweepMastery ? 3 : 0) : 0
   const runStop = runFits.filter(fit => canUseSecondEffort(fit.player))
     .sort((a, b) => a.gap - b.gap || a.player.slot - b.player.slot)[0]?.player
   return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + schemeYards + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),

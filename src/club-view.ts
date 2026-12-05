@@ -25,6 +25,7 @@ import { SHAPE_NAMES } from './soccer.ts'
 import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
+import { rivalTrainingTrait, type RivalPlayer } from './rival-rosters.ts'
 import type { Technique } from './match.ts'
 import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
 
@@ -416,6 +417,28 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ? `<p class="club-readiness"><b>Avg stamina ${averageStamina}</b> · ${tired} of ${startingStamina.length} starters below 65</p>` : ''
     const campBalance = fixture ? `<p class="camp-balance">Week ${fixture.week} camp · ${campLeft} of ${CAMP_SESSIONS} sessions left</p>` : ''
     const formText = ({ wins, draws, losses }: NonNullable<NonNullable<typeof scout>['form']>) => `${wins}W · ${draws}D · ${losses}L`
+    const scoutRole = (player: RivalPlayer, slot = scout?.lineup?.findIndex(entry => player.rivalId === entry.rivalId) ?? -1) => {
+      if (fixture?.sport === 'hockey' && slot >= 0 && slot < 10) return `Line ${slot < 5 ? 1 : 2} · ${player.role}`
+      if (fixture?.sport === 'football') return `${slot < 11 ? 'Offense' : 'Defense'} · ${player.role}`
+      return player.role
+    }
+    const opposition = (players: RivalPlayer[]) => players.map(player => `<li><b>#${player.number} ${player.name}</b>
+      <span>${scoutRole(player)} · ${player.specialty}${player.signature ? ` · ${SIGNATURES[player.signature].label}` : ''}</span></li>`).join('')
+    const rivalPlayers = fixture && scout?.lineup && scout.threats ? `<div class="scout-lineup">
+      <h5>Players to watch</h5>
+      <div class="scout-threats">${scout.threats.map(player => `<article data-rival-id="${player.rivalId}">
+        <canvas data-rival-portrait="${player.rivalId}" data-name="${player.name}" data-rival="${fixture.rival}" aria-hidden="true"></canvas>
+        <div><b>${player.name}</b><small>${scoutRole(player)} · ${player.specialty}</small>
+        ${player.signature ? `<span>${SIGNATURES[player.signature].label}</span>` : ''}
+        ${player.training ? `<small>+${player.training} ${ATHLETIC_TRAITS[rivalTrainingTrait(player)].name}</small>` : ''}</div>
+      </article>`).join('')}</div>
+      ${scout.arrivals?.length || scout.changes?.length ? `<details class="scout-changes"><summary>Offseason roster changes</summary><ul>
+        ${scout.arrivals?.map(player => `<li>${player.name} joined from the academy · ${scoutRole(player)} · ${player.specialty}</li>`).join('') ?? ''}
+        ${scout.changes?.map(({ player, trained, previous }) => `<li>${player.name}${trained ? ` developed ${ATHLETIC_TRAITS[rivalTrainingTrait(player)].name.toLowerCase()} to rank ${player.training}` : ''}
+          ${previous ? ` · From ${scoutRole(previous.player, previous.slot)} to ${scoutRole(player)}` : ''}</li>`).join('') ?? ''}
+      </ul></details>` : ''}
+      <details class="scout-roster"><summary>Opponent lineup · ${scout.lineup.length} athletes</summary><ul>${opposition(scout.lineup)}</ul></details>
+    </div>` : ''
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
@@ -430,6 +453,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${scout.signature ? `<details class="scout-signature"><summary>Rival signature · ${SIGNATURES[scout.signature].label}</summary>
         <p>${SIGNATURES[scout.signature].detail}</p>
         ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
+      ${rivalPlayers}
     </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
       <h3>${club.pending ? 'Fixture in progress' : fixture ? 'Match preparation' : 'Season results'}</h3>

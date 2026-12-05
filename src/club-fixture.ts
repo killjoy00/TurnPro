@@ -1,4 +1,5 @@
 import type { MatchStats } from './match-stats.ts'
+import { applyRivalLineup, initialRivalRosters, rivalLineup, type FixtureRival, type RivalMatchLineups } from './rival-rosters.ts'
 import type { ContributionTotals } from './career-contributions.ts'
 import { tallyFixtureTurn } from './fixture-contributions.ts'
 import { creditFocus, isFocusForSport, type FocusId } from './match-focus.ts'
@@ -13,7 +14,7 @@ import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, t
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 import { FIXTURE_START_V1, FIXTURE_START_V2, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7, OPPONENT_POLICY_V8, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
-import { rivalSignature, TURN_LIMITS, type Fixture } from './league.ts'
+import { rivalSignature, simulateRivals, TURN_LIMITS, type Fixture } from './league.ts'
 
 const RULES: Record<Sport, number> = {
   basketball: basketball.RULES_VERSION, soccer: soccer.RULES_VERSION,
@@ -37,8 +38,13 @@ function applyLineup(lineup: AthleteBuild[], sport: 'basketball' | 'soccer', mat
 function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boolean): FixtureStart {
   const { starters } = fixtureLineup(club, fixture)
   const identities = starters.map(id => structuredClone(athleteIdentity(clubAthlete(club, id))))
-  const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities'> = { version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
-    starters, ...(legacy ? {} : { identities }) }
+  const roster = !legacy && club.league?.rivals ? rivalLineup(club.league.rivals, fixture.rival, fixture.sport) : undefined
+  const opponent: FixtureRival | undefined = roster && { version: 1, lineup: roster }
+  const rivalLineups: RivalMatchLineups | undefined = roster ? [null, roster] : undefined
+  const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities' | 'rival'> = {
+    version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
+    starters, ...(legacy ? {} : { identities }), ...(opponent ? { rival: opponent } : {}),
+  }
   const lineup = starters.map((id, slot) => {
     const athlete = clubAthlete(club, id)
     const traits = legacy ? club.pending?.athletics?.[slot] ?? athlete.athletics : physicalProfile(athlete)
@@ -50,7 +56,8 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     const match = basketball.fullCourtRules(rules)
       ? basketball.createMatch(seed, 0, rules) : basketball.createHalfCourtMatch(seed, 0, rules)
     applyLineup(lineup, sport, match, rival)
-    if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
+    if (roster) applyRivalLineup(match, 1, roster)
+    else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : rules === basketball.RULES_VERSION ? OPPONENT_POLICY_V7
       : basketball.fullCourt(match) ? OPPONENT_POLICY_V3 : OPPONENT_POLICY_V2
     return { ...header, sport, match, opponentPolicy, defense: fixture.basketball }
@@ -59,16 +66,17 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     const match = soccer.createMatch(seed, 0, 3, fixture.soccer)
     match.rulesVersion = rules
     applyLineup(lineup, sport, match, rival)
-    if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
+    if (roster) applyRivalLineup(match, 1, roster)
+    else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : rules === soccer.RULES_VERSION ? OPPONENT_POLICY_V8 : OPPONENT_POLICY_V5
     return { ...header, sport, match, opponentPolicy }
   }
   if (sport === 'hockey') {
-    const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined)
+    const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined, rivalLineups)
     match.teams = ['Comets', rival]
     return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V6, style: fixture.hockey }
   }
-  const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined)
+  const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined, rivalLineups)
   match.rulesVersion = rules
   match.teams = ['Comets', rival]
   return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : OPPONENT_POLICY_V4, style: fixture.football }
@@ -81,8 +89,14 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
   if (!fixture) throw new Error('This season is complete.')
   if (focus !== undefined && !isFocusForSport(focus, fixture.sport)) throw new Error('Choose a focus for this sport.')
   const rules = RULES[fixture.sport]
-  const started = startFixture(club, rules)
+  const league = club.league && !club.league.rivals ? { ...club.league, rivals: initialRivalRosters() } : club.league
+  const started = startFixture({ ...club, league }, rules)
   const start = captureStart(started, fixture, rules, false)
+  if (start.rival && fixture.stage === 'regular') {
+    start.rival.otherScore = simulateRivals(fixture, {
+      rulesVersion: rules, opponentPolicy: start.opponentPolicy, alternateDefenses: league?.alternateDefenses, rivals: league?.rivals,
+    })
+  }
   if (bench) {
     if (start.sport !== 'basketball' || !Number.isInteger(bench.slot) || bench.slot < 0 || bench.slot >= 5
       || start.starters.includes(bench.reserve) || (club.priority && club.priority.fixture > club.results.length

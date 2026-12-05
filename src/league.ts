@@ -1,4 +1,5 @@
 import type { AthleteSeasonLog } from './athlete-season.ts'
+import { applyRivalLineup, rivalLineup, type RivalMatchLineups, type RivalRosters } from './rival-rosters.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
@@ -86,6 +87,7 @@ export interface LeagueProgress {
   seedOffset: number
   otherResults: Score[]
   alternateDefenses?: AlternateDefenses
+  rivals?: RivalRosters
 }
 
 export interface SeasonRecord {
@@ -149,14 +151,23 @@ export function rivalPair(fixture: Fixture): readonly [Rival, Rival] {
   return [home.rival, away.rival]
 }
 
-export function simulateRivals(fixture: Fixture, options?: { rulesVersion: number; opponentPolicy?: number; alternateDefenses?: AlternateDefenses }): Score {
+export function simulateRivals(fixture: Fixture, options?: {
+  rulesVersion: number; opponentPolicy?: number; alternateDefenses?: AlternateDefenses; rivals?: RivalRosters
+}): Score {
   const [home, away] = rivalPair(fixture).map(team => rivalDefenses(team, options?.alternateDefenses))
+  const lineups: RivalMatchLineups | undefined = options?.rivals ? [
+    rivalLineup(options.rivals, home.rival, fixture.sport), rivalLineup(options.rivals, away.rival, fixture.sport),
+  ] : undefined
   const seed = (fixture.seed + 4127) >>> 0
   const openingTeam = (seed % 2) as 0 | 1
   if (fixture.sport === 'basketball') {
     const rules = options?.rulesVersion ?? basketball.RULES_VERSION
     let match = basketball.fullCourtRules(rules)
       ? basketball.createMatch(seed, openingTeam, rules) : basketball.createHalfCourtMatch(seed, openingTeam, rules)
+    if (lineups) {
+      applyRivalLineup(match, 0, lineups[0]!)
+      applyRivalLineup(match, 1, lineups[1]!)
+    }
     const plan = rules === basketball.RULES_VERSION ? basketballAI : basketballV3
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
@@ -166,19 +177,23 @@ export function simulateRivals(fixture: Fixture, options?: { rulesVersion: numbe
     return match.score
   }
   if (fixture.sport === 'hockey') {
-    let match = hockey.createMatch(seed, openingTeam)
+    let match = hockey.createMatch(seed, openingTeam, undefined, undefined, lineups)
     const plan = options?.opponentPolicy === 1 ? hockeyV1 : options?.opponentPolicy === 4 ? hockeyV4 : hockeyAI
     while (!hockey.finished(match)) match = hockey.resolveTurn(match, [plan(match, 0, home.hockey), plan(match, 1, away.hockey)]).match
     return match.score
   }
   if (fixture.sport === 'football') {
-    let match = football.createMatch(seed, openingTeam)
+    let match = football.createMatch(seed, openingTeam, undefined, undefined, lineups)
     if (options) match.rulesVersion = options.rulesVersion
     const plan = options?.opponentPolicy === 1 ? footballV1 : footballAI
     while (!football.finished(match)) match = football.resolveTurn(match, [plan(match, 0, home.football), plan(match, 1, away.football)]).match
     return match.score
   }
   let match = soccer.createMatch(seed, openingTeam, 3, away.soccer)
+  if (lineups) {
+    applyRivalLineup(match, 0, lineups[0]!)
+    applyRivalLineup(match, 1, lineups[1]!)
+  }
   if (options) match.rulesVersion = options.rulesVersion
   match.shapes[0] = home.soccer
   const plan = options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2
