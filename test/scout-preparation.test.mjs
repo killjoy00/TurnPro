@@ -27,7 +27,7 @@ test('scouted selection is explicit, legal, and captured in the next fixture', (
   const fixture = nextFixture(club)
   const target = scoutingTarget(fixture, club)
   for (const athlete of club.roster) {
-    if (target.slots.some(slot => club.lineups.basketball[slot] === athlete.id)) athlete.fatigue = 95
+    if (target.slots.some(slot => club.lineups.basketball[slot] === athlete.id)) athlete.fatigue = 65
   }
   const original = structuredClone(club)
   const recommendation = recommendLineup(fixture, club)
