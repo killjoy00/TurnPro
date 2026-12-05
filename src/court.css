@@ -786,10 +786,35 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .basketball.full-court .marker.away .jersey-tag { background: #71354f; border-color: #ffb396; color: #fff8e9; }
 .basketball.full-court .marker .ball { top: 71%; right: 22%; width: 11px; height: 11px; }
 .basketball.full-court .marker:is([data-direction="3"], [data-direction="4"], [data-direction="5"]) .ball { right: auto; left: 22%; }
-.tactical-broadcast .resolved-ball,
+.tactical-broadcast.basketball .resolved-ball,
 .basketball.full-court .marker .ball {
   background: #ffa146;
   border: 1px solid #472642; box-shadow: inset -2px -2px #d66234, 0 1px 2px #080c1177; border-radius: 50%;
+}
+.tactical-broadcast .resolved-ball::after { content: ''; position: absolute; pointer-events: none; }
+.tactical-broadcast.basketball .resolved-ball::after {
+  inset: 1px 2px; border-inline: 1px solid #7a3929; border-radius: 50%; rotate: 28deg;
+}
+.tactical-broadcast.soccer .resolved-ball {
+  width: 13px; height: 13px; border: 1px solid #25343f;
+  background: radial-gradient(circle at 34% 25%, #fffefa 30%, #becadc 91%);
+}
+.tactical-broadcast.soccer .resolved-ball::after {
+  inset: 2px; background: #30404f;
+  clip-path: polygon(50% 0, 96% 33%, 79% 92%, 21% 92%, 4% 33%);
+}
+.tactical-broadcast.hockey .resolved-ball {
+  width: 13px; height: 8px; border: 1px solid #c9e7f5;
+  background: linear-gradient(#637b93 0 23%, #27334a 30% 63%, #0b1322 72%);
+}
+.tactical-broadcast.football .resolved-ball {
+  width: 17px; height: 10px; border: 1px solid #462923; border-radius: 50%;
+  background: linear-gradient(90deg, #793a27 4%, #f0d6a6 18% 26%, #b9663d 28% 70%, #f0d6a6 72% 80%, #713724 92%);
+}
+.tactical-broadcast.football .resolved-ball::after {
+  left: 29%; top: 36%; width: 42%; height: 2px;
+  background: repeating-linear-gradient(90deg, #fff6e4 0 1px, #dbc19e 1px 2px);
+  border-radius: 2px;
 }
 .basketball.full-court .court-choice {
   min-width: 28px; min-height: 28px; border-radius: 50%;
@@ -1190,6 +1215,17 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .court .court-signal { z-index: 520; }
 .tactical-broadcast .court .court-call { z-index: 530; }
 .tactical-broadcast .court .resolved-ball { z-index: 510; }
+.replay-touch {
+  position: absolute; z-index: 515; width: 29px; height: 12px; translate: -50% -50%;
+  pointer-events: none; border: 2px solid #ffe7a9; border-radius: 50%;
+  background: #ffe49e25; box-shadow: 0 0 5px #141e32b3;
+}
+.replay-touch[data-contact="trap"] { height: 9px; border-radius: 35%; border-color: #ddedaf; background: #ccf1a524; }
+.replay-touch[data-contact="stick"] { width: 25px; height: 8px; border-color: #d5f2ff; background: #98dfff35; }
+.replay-touch[data-contact="glove"] { width: 35px; border-color: #ffe997; background: #e9f9b539; }
+.replay-touch[data-contact="exchange"] {
+  width: 19px; height: 15px; border-radius: 3px 8px 3px 8px; border-color: #f4deb0; rotate: 20deg;
+}
 .flight-shadow, .scoring-contact {
   position: absolute; translate: -50% -50%; pointer-events: none;
 }

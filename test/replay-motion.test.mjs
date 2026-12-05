@@ -2,7 +2,7 @@ import { actionArtAt, sportActionArt } from '../src/sport-action-art.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { replaySubjects } from '../src/match-camera.ts'
-import { actionPose, flightFrames, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
+import { actionPose, actionTiming, flightFrames, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
 
 test('a drive reuses the exact waypoint order and distributes time by path distance', () => {
   const path = [{ x: 3, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 11 }]
@@ -53,10 +53,15 @@ test('focus replay follows the resolved defender and the rebound beyond the shot
 
 
 test('sport-specific action art has different body movement and retains the same foot anchor', () => {
-  const actions = [sportActionArt('basketball', 'shoot', false), sportActionArt('soccer', 'catch', false),
-    sportActionArt('hockey', 'catch', true), sportActionArt('football', 'catch', false)]
+  const actions = [
+    ['basketball', 'shoot'], ['basketball', 'catch'], ['basketball', 'brace'], ['basketball', 'recoil'],
+    ['soccer', 'catch'], ['soccer', 'pass'], ['soccer', 'catch', true],
+    ['hockey', 'pass'], ['hockey', 'catch'], ['hockey', 'catch', true],
+    ['football', 'catch'], ['football', 'brace'], ['football', 'pass'], ['football', 'handoff'], ['football', 'take-handoff'],
+  ].map(([sport, pose, keeper]) => sportActionArt(sport, pose, Boolean(keeper)))
   const contact = 131 / 144
-  assert.equal(new Set(actions).size, 4)
+  assert.ok(actions.every(Boolean))
+  assert.equal(new Set(actions).size, actions.length)
   for (const action of actions) {
     for (let frame = 0; frame <= 10; frame++) {
       const foot = actionArtAt(action, frame, contact)
@@ -71,4 +76,15 @@ test('sport-specific action art has different body movement and retains the same
   }
   assert.ok(actionArtAt('jump-release', 5, .35).y < .35)
   assert.ok(actionArtAt('pad-save', 5, .74).width > 1.2)
+  assert.ok(actionArtAt('handoff-tuck', 5, .56).width < actionArtAt('handoff-reach', 5, .56).width)
+  assert.ok(actionArtAt('screen-brace', 5, .35).width > actionArtAt('contact-recoil', 5, .35).width)
+})
+
+test('a first-time strike skips the full setup but keeps a release and follow-through', () => {
+  const normal = actionTiming('soccer', 'shoot')
+  const quick = actionTiming('soccer', 'shoot', true)
+  assert.ok(quick.windup < normal.windup && quick.release > 0 && quick.recovery > 0)
+  assert.ok(actionTiming('football', 'pass').windup > actionTiming('hockey', 'pass').windup)
+  assert.equal(actionTiming('football', 'take-handoff').windup, 0)
+  assert.equal(actionTiming('soccer', 'run'), undefined)
 })
