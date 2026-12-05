@@ -25,6 +25,7 @@ import { SHAPE_NAMES } from './soccer.ts'
 import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
+import { applyScoutRecommendation, recommendLineup, scoutingTarget } from './scout-preparation.ts'
 import { rivalTrainingTrait, type RivalPlayer } from './rival-rosters.ts'
 import type { Technique } from './match.ts'
 import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
@@ -296,6 +297,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
       : 'Season complete'
     const scout = fixture && scoutFixture(fixture, club, club.season, club.history.at(-1), club.pending?.start)
+    const scoutTarget = fixture && scoutingTarget(fixture, club)
+    const scoutChange = fixture && editable && recommendLineup(fixture, club)
     const series = finalSeries(club, club.season)
     const honors = athleteHonors([...club.history, club], athlete)
     const startingStamina = fixture && rotation && !club.pending ? rotation.starters
@@ -439,6 +442,15 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       </ul></details>` : ''}
       <details class="scout-roster"><summary>Opponent lineup · ${scout.lineup.length} athletes</summary><ul>${opposition(scout.lineup)}</ul></details>
     </div>` : ''
+    const scoutSelection = fixture && scoutTarget && !club.pending ? `<div class="scout-response scout-selection">
+      <b>Lineup preparation</b><p>${scoutTarget.reason}</p>
+      ${scoutChange ? `<p><b>${profile(scoutChange.athlete).name}</b> for ${profile(scoutChange.current).name} · ${ROLES[fixture.sport][scoutChange.slot]}
+        ${scoutChange.fromSlot >= 0 ? ` · Swap from ${ROLES[fixture.sport][scoutChange.fromSlot]}` : ' · Bring in from the bench'}</p>
+        <button type="button" class="top-action" data-scout-athlete="${scoutChange.athlete}" data-scout-slot="${scoutChange.slot}">Apply lineup change${scoutChange.focus && scoutChange.focus !== selectedFocus ? ' and match focus' : ''}</button>`
+        : `<p class="muted">${club.priority ? 'Your fixture rest priority is protected.' : 'No clear improvement over the current lineup for this matchup.'}</p>`}
+      ${editable && scoutTarget.focus && scoutTarget.focus !== selectedFocus && scoutTarget.focus !== scout?.focus
+        ? `<button type="button" class="top-action" data-scout-focus="${scoutTarget.focus}">Set focus · ${MATCH_FOCUSES[scoutTarget.focus].label}</button>` : ''}
+    </div>` : ''
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
@@ -453,6 +465,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${scout.signature ? `<details class="scout-signature"><summary>Rival signature · ${SIGNATURES[scout.signature].label}</summary>
         <p>${SIGNATURES[scout.signature].detail}</p>
         ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
+      ${scoutSelection}
       ${rivalPlayers}
     </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
@@ -704,6 +717,24 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority]')) return
     const data = button.dataset
+    if (data.scoutAthlete && data.scoutSlot !== undefined) {
+      try {
+        const club = controller.getClub()!
+        const fixture = nextFixture(club)
+        if (!fixture) throw new Error('No upcoming fixture.')
+        const recommendation = recommendLineup(fixture, club)
+        const next = applyScoutRecommendation(club, fixture, Number(data.scoutSlot), data.scoutAthlete)
+        controller.update(next)
+        if (recommendation?.focus) chosenFocus = recommendation.focus
+        benchChoice = undefined
+        message = `${profile(data.scoutAthlete).name} selected for ${ROLES[fixture.sport][Number(data.scoutSlot)]}.`
+      } catch (error) {
+        message = error instanceof Error ? error.message : 'Could not apply the lineup recommendation.'
+      }
+      render()
+      container.querySelector<HTMLElement>('#rival-scout-heading')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     if (data.scoutFocus) {
       const field = container.querySelector<HTMLSelectElement>('#fixture-focus')
       if (field && Array.from(field.options).some(option => option.value === data.scoutFocus)) {
