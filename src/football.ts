@@ -381,6 +381,13 @@ function routeReach(kind: Play['kind'], route: Command['kind'] | undefined, rece
     + footballPace(receiver, attacksRoute(kind, route) ? 'route' : undefined, kind !== 'hot-read' && (route === 'slant' || route === 'go' || (kind === 'cross-pass' && route === 'shallow-cross')))
 }
 
+// Persistent-roster fixtures opt into the shared trained-speed rule. Older
+// snapshots and stock matches keep their historical sweep outcomes.
+function sweepPace(match: Match, runner: Player, openEdge: boolean): number {
+  return footballPace(runner, openEdge ? 'carry' : undefined)
+    + (match.rivalLineups ? runner.athletics?.speed ?? 0 : 0)
+}
+
 const CROSS_LANE = 16
 const FLAT_LANE = 44
 
@@ -426,7 +433,7 @@ export function commandTarget(match: Match, order: Command, plan: readonly Comma
     case 'inside': return orient(match, Math.min(103, match.yard + 8), laneFor(order.kind))
     case 'sweep-left': case 'sweep-right': {
       const runner = findAthlete(match.athletes, `${match.offense}-o-1`)
-      return orient(match, Math.min(103, match.yard + 8 + footballPace(runner, 'carry')), laneFor(order.kind))
+      return orient(match, Math.min(103, match.yard + 8 + sweepPace(match, runner, true)), laneFor(order.kind))
     }
     case 'pick-up-left': return orient(match, Math.max(-5, match.yard - 3), 16)
     case 'pick-up-right': return orient(match, Math.max(-5, match.yard - 3), 39)
@@ -569,7 +576,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const schemeYards = scheme === 'box' ? (isSweep ? 2 : -2) : scheme === 'two-high' && !isSweep ? 1 : 0
   const openEdge = isSweep && !runFits.length
   const sweepMastery = openEdge && masteryOrder(runner, play.kind) ? runner : undefined
-  const burst = isSweep ? footballPace(runner, openEdge ? 'carry' : undefined) + (sweepMastery ? 3 : 0) : 0
+  const burst = isSweep ? sweepPace(match, runner, openEdge) + (sweepMastery ? 3 : 0) : 0
   const runStop = runFits.filter(fit => canUseSecondEffort(fit.player))
     .sort((a, b) => a.gap - b.gap || a.player.slot - b.player.slot)[0]?.player
   return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + schemeYards + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
