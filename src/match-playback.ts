@@ -4,6 +4,7 @@ import type { Point } from './math.ts'
 import type { SoundCue } from './match-sound.ts'
 import { athleteDirection, type AthletePose } from './basketball-art.ts'
 import { actionTiming, flightFrames, strideCycle, strideFrame, timedPath } from './replay-motion.ts'
+import { celebrationDurations } from './celebration-art.ts'
 import { paintScoringContact } from './scoring-art.ts'
 
 interface PlaybackFeedback {
@@ -45,6 +46,8 @@ export async function playResolution(
     for (const marker of markers.values()) {
       marker.classList.remove('revealed', 'running', 'dribbling', 'screening', 'throwing', 'shooting', 'bracing')
       delete marker.dataset.pose
+      delete marker.dataset.celebration
+      marker.querySelector('canvas[data-celebration-frame]')?.removeAttribute('data-celebration-frame')
     }
     board.classList.remove('playing', 'dribble-active')
     ball.remove()
@@ -120,7 +123,8 @@ export async function playResolution(
         cancelAnimationFrame(nextFrame)
       }
       if (signal.aborted) return
-      if (moving) start(elapsed => strideFrame(elapsed, cycle, pose === 'dribble'))
+      if (pose === 'celebrate') start(elapsed => Math.min(10, Math.floor(elapsed * 11 / celebrationDurations[sport])))
+      else if (moving) start(elapsed => strideFrame(elapsed, cycle, pose === 'dribble'))
       else if (timing) start(elapsed => Math.min(7, 4 + Math.floor(elapsed / timing.release)))
       else render(0)
       await task()
@@ -207,19 +211,21 @@ export async function playResolution(
     if (!player || player.team !== team || !marker || !point || !canvas) return
     const height = canvas.getBoundingClientRect().height
     const lift = Math.min(16, height * (basketball ? .16 : hockey ? .055 : .19))
-    const duration = basketball ? 390 : 560
+    const duration = celebrationDurations[sport]
     marker.dataset.celebration = sport
     try {
-      await Promise.all([
-        animate(canvas, [
-          { transform: 'translateY(0) scale(1, 1)' },
-          { transform: 'translateY(1px) scale(1.035, .94)', offset: .17 },
-          { transform: `translateY(-${lift}px) scale(.98, 1.035)`, offset: .43 },
-          { transform: 'translateY(0) scale(1.04, .96)', offset: .72 },
-          { transform: 'translateY(0) scale(1, 1)' },
-        ], duration, 'ease-in-out'),
-        courtSignal(point, 'possession', basketball ? 'Scored' : 'Celebration', player.name),
-      ])
+      await inPose(id, 'celebrate', async () => {
+        await Promise.all([
+          animate(canvas, [
+            { transform: 'translateY(0) scale(1, 1)' },
+            { transform: 'translateY(1px) scale(1.035, .94)', offset: .17 },
+            { transform: `translateY(-${lift}px) scale(.98, 1.035)`, offset: .43 },
+            { transform: 'translateY(0) scale(1.04, .96)', offset: .72 },
+            { transform: 'translateY(0) scale(1, 1)' },
+          ], duration, 'ease-in-out'),
+          courtSignal(point, 'possession', basketball ? 'Scored' : 'Celebration', player.name),
+        ])
+      }, 0)
     } finally {
       delete marker.dataset.celebration
     }
@@ -683,7 +689,7 @@ export async function playResolution(
           await playerTravel
           if (signal.aborted) return
           if (broadcast && hard && (event.kind === 'score' || event.kind === 'save')) {
-            impactShown = feedback.impact(event)
+            impactShown = feedback.impact(event, event.kind === 'score' && sender ? players.get(sender) : undefined)
             status.textContent = event.text
             if (event.kind === 'score') arrival = football ? pause(395)
               : Promise.all([courtSignal(cue.to, basketball ? 'rim' : 'goal'), scoringContact(cue.to)])
@@ -730,7 +736,8 @@ export async function playResolution(
         } else await pause(420)
       }
 
-      const actor = event.ability && players.get(event.ability.athlete)
+      const actor = event.ability ? players.get(event.ability.athlete)
+        : football && event.kind === 'score' && event.points === 7 && footballScorer ? players.get(footballScorer) : undefined
       if (!signal.aborted && !impactShown && feedback.impact(event, actor)) {
         status.textContent = event.text
         if (broadcast && event.kind === 'score' && cue?.type === 'ball') {

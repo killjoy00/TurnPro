@@ -2,6 +2,7 @@ import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
 import { paintSpriteColors, silhouetteWidth, spriteLook, type SpriteLook } from './sprite-look.ts'
 import { paintSportAction, sportActionArt } from './sport-action-art.ts'
+import { paintCelebration } from './celebration-art.ts'
 import { paintSpriteEquipment } from './sprite-equipment.ts'
 import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
@@ -131,6 +132,9 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
 }
 
 function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
+  if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
+    ? { sheet: 'hockey', col: 3, row, width: 240 }
+    : { sheet: 'ready', col: sportColumn[sport], row }
   const moving = pose === 'run' || pose === 'dribble' && phase > 0
   if (moving) {
     const col = (pose === 'dribble' ? phase - 1 : phase) % STRIDE_FRAMES
@@ -187,7 +191,13 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const motion = actionPose(pose, phase)
   ctx.transform(1, 0, motion.lean, motion.height, 0, 0)
   const style = sportActionArt(sport, pose, Boolean(sprite.keeper))
-  if (style && phase > 0 && phase < 10) {
+  delete canvas.dataset.celebrationFrame
+  if (pose === 'celebrate' && !sprite.keeper) {
+    if (sport === 'hockey' && sprite.sheet === 'ready') ctx.drawImage(source.image, -cellWidth / 2, -FEET, cellWidth, CELL)
+    else paintCelebration(ctx, source.image, sport, look, cellWidth, FEET, phase)
+    canvas.dataset.celebrationFrame = String(phase)
+    delete canvas.dataset.actionArt
+  } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],
       [-cellWidth / 2, -FEET, cellWidth, CELL], style, phase)
     canvas.dataset.actionArt = style

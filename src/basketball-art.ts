@@ -3,7 +3,7 @@ import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
 
-export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch' | 'handoff' | 'take-handoff' | 'kick'
+export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'catch' | 'handoff' | 'take-handoff' | 'kick' | 'celebrate'
 
 const ink = '#201e35'
 const uniforms = [
