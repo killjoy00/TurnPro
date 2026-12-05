@@ -464,6 +464,9 @@ interface PlayEstimate {
   handoff?: Player
   coverKind?: 'cover-short' | 'cover-deep'
   sweepMastery?: Player
+  pocketMastery?: Player
+  routeMastery?: { player: Player; kind: 'slant' | 'go' }
+  gapMastery?: Player[]
   chance: number
   yards: number
   sack: number
@@ -518,7 +521,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       .sort((a, b) => Math.abs(defensiveLane(match, a.team, a.slot) - lane) - Math.abs(defensiveLane(match, b.team, b.slot) - lane))[0]
     const coverKind = shortCoverage ? 'cover-short' : 'cover-deep'
     const handoff = coverageDefender && masteryOrder(coverageDefender, coverKind) ? coverageDefender : undefined
-    const doubleMove = deep && route === 'go' && masteryOrder(receiver, route) && !coverageDefender ? receiver : undefined
+    const doubleMove = deep && route === 'go' && masteryOrder(receiver, route)?.signature === 'double-move' && !coverageDefender ? receiver : undefined
     const assignedCoverage = cover.reduce((sum, defender) => {
       const technique = defender.technique === 'read-play' ? 0.4 : 0
       return sum + (coveringLane(defender) ? (flat ? 1.45 : 1) : flat ? 0 : 0.5) + (defender.defense ?? 0) * 0.1 + technique + (defender === handoff ? 0.65 : 0)
@@ -534,13 +537,18 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
     const talent = ((passer.passing ?? 7) - 7) * 2 + ((passer.awareness ?? 7) - 7) * 1.7 + ((receiver.finishing ?? 7) - 7) * 1.5
     const quickTempo = !deep && !fake && coverage === 0 && passer.technique === 'tempo-control'
     const underneathWindow = comeback ? Math.min(2, count(defense, 'cover-deep')) * 6 : 0
+    const pocketMastery = masteryOrder(passer, play.kind)?.signature === 'pocket-command'
+      && pressure === 0 && !coverageDefender && (fake ? runFits > 0 : matched) ? passer : undefined
+    const routeMastery = (route === 'slant' && play.kind === 'quick-pass' || route === 'go' && deep)
+      && !coverageDefender && masteryOrder(receiver, route)?.signature === 'route-finisher' ? { player: receiver, kind: route } : undefined
     const matchup = (coverage > 0 && passer.technique === 'thread-pass' ? 7 : 0)
-      + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0)
+      + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0) + (pocketMastery ? 8 : 0) + (routeMastery ? 7 : 0)
     return {
       chance: flat && !availableOutlet ? 0 : Math.round(clamp((deep ? 56 : fake ? 61 : hot ? 67 : crossPass ? 72 : flat ? 77 : 74) + (fit ? 13 : 0) + deception + underneathWindow - pressure * 9 - coverage * 12 - fatigue + talent + matchup
         + FORMATIONS[match.formation ?? 'balanced'].pass + combinationBonus(passer, matched) + shellAdjustment
         - (coveredPress ? COVER_PRESS_BONUS : 0), 20, 94)),
       ...(matched ? { matched } : {}), tempo: quickTempo, yards: routeReach(play.kind, route, receiver) + (doubleMove ? 4 : 0),
+      ...(pocketMastery ? { pocketMastery } : {}), ...(routeMastery ? { routeMastery } : {}),
       ...(doubleMove ? { doubleMove } : {}), ...(handoff ? { handoff, coverKind } : {}), sack: clamp((deep || fake ? 7 : 3) + pressure * 7 - blocks * 2, 2, 35),
       pick: clamp((comeback ? 9 : deep ? 15 : fake ? 11 : 7) + coverage * 14 + pressure * 5, 4, 52),
       ...(pickup ? { pickup } : {}), ...(coverageDefender ? { coverageDefender } : {}), ...(flat && !availableOutlet ? { outletUnavailable: true } : {}),
@@ -561,9 +569,10 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   })
   const runFits = fills.filter(fit => fit.matched)
   const primaryFit = [...runFits].sort((a, b) => a.gap - b.gap || Number(b.advanced) - Number(a.advanced) || a.player.slot - b.player.slot)[0]?.player
+  const gapMastery = runFits.filter(fit => !fit.advanced && masteryOrder(fit.player, 'fill')?.signature === 'gap-reader').map(fit => fit.player)
   const gap = fills.reduce((sum, { player, advanced, matched }) => sum + (matched
     ? 2.8 + (player.defense ?? 0) * 0.3 + (contactBonus(player) + closeDownBonus(player) + (player.contact ?? 0)) * 0.6
-      + (player.technique === 'read-play' ? 0.8 : 0) + (advanced ? 2 : 0) : advanced ? 0 : 0.6), 0)
+      + (player.technique === 'read-play' ? 0.8 : 0) + (advanced ? 2 : 0) + (gapMastery.includes(player) ? 2 : 0) : advanced ? 0 : 0.6), 0)
   const lead = offense.filter(order => order.kind === 'run-block').reduce((sum, order) => {
     const blocker = findAthlete(match.athletes, order.athlete)
     return sum + (Math.abs(formationLane(match, blocker.slot) - lane) <= 11 ? 1.8 : 0.9)
@@ -585,6 +594,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       scheme === 'box' ? (isSweep ? 'edge outside the box' : 'stacked front closes the inside gap')
         : schemeYards ? 'light box under two-high' : '',
     ].filter(Boolean),
+    ...(gapMastery.length ? { gapMastery } : {}),
     ...(runStop ? { runStop: runStop.id } : {}),
     ...(sweepMastery ? { sweepMastery } : {}),
     ...(primaryFit ? { runFit: primaryFit } : {}),
@@ -607,6 +617,9 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   if (estimate.doubleMove) logMasteryOrder(events, estimate.doubleMove, 'go')
   if (estimate.handoff) logMasteryOrder(events, estimate.handoff, estimate.coverKind)
   if (estimate.sweepMastery) logMasteryOrder(events, estimate.sweepMastery, play.kind)
+  if (estimate.pocketMastery) logMasteryOrder(events, estimate.pocketMastery, play.kind)
+  if (estimate.routeMastery) logMasteryOrder(events, estimate.routeMastery.player, estimate.routeMastery.kind)
+  for (const defender of estimate.gapMastery ?? []) logMasteryOrder(events, defender, 'fill')
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   if (match.formation) emit('plan', `${names[attack]} line up in ${FORMATIONS[match.formation].name}.`)

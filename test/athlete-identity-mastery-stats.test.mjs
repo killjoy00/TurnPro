@@ -45,14 +45,15 @@ test('a hypothetical job, branch or drill uses the real build trial without spen
   assert.deepEqual(club, start)
 })
 
-test('all six jobs have 10/15 progression and all twelve newer-job sport pairs have an advanced signature', () => {
+test('all six jobs have 10/15 progression and all 24 job and sport pairs have an advanced signature', () => {
   for (const job of SPECIALTY_NAMES) {
     assert.equal(masteryCap(job), 15)
     assert.ok(Object.keys(ADVANCED_SIGNATURES).some(key => SIGNATURES[key].specialty === job))
   }
-  for (const job of ['Speedster', 'Enforcer', 'Tactician']) {
+  for (const job of SPECIALTY_NAMES) {
     const covered = Object.keys(ADVANCED_SIGNATURES).filter(key => SIGNATURES[key].specialty === job)
       .flatMap(key => SIGNATURES[key].sports)
+    assert.equal(covered.length, 4)
     assert.deepEqual(new Set(covered), new Set(['basketball', 'soccer', 'hockey', 'football']))
   }
   const athlete = { signature: 'burst-cut', signatureVariant: 'primary' }

@@ -359,7 +359,8 @@ export function shotEstimate(match: Match, athlete: Athlete, screened: ReadonlyS
   }, 0)
   const fatigue = fatiguePenalty(athlete, 65, 0.35)
   const cleanLook = athlete.technique === 'clean-look' && pressure === 0 ? 8 : 0
-  const chance = clamp(87 - range * 1.55 + (athlete.shooting - 6) * 4 - pressure - fatigue + cleanLook, 7, 94)
+  const mastery = pressure === 0 && masteryOrder(athlete, 'shoot')?.signature === 'scoring-instinct' ? 7 : 0
+  const chance = clamp(87 - range * 1.55 + (athlete.shooting - 6) * 4 - pressure - fatigue + cleanLook + mastery, 7, 94)
   return { points, chance: Math.round(chance), pressure, range }
 }
 
@@ -531,7 +532,7 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
 function advancedReach(player: Athlete, command?: Command) {
   const ability = masteryOrder(player, command?.kind)
   return ability?.signature === 'burst-cut' && command?.kind === 'cut' ? 5
-    : ability?.signature === 'weak-side-rotation' ? 4 : 0
+    : ability?.signature === 'weak-side-rotation' || ability?.signature === 'paint-reader' || ability?.signature === 'scoring-instinct' && command?.kind === 'cut' ? 4 : 0
 }
 
 export function projectAssignment(match: Match, player: Athlete, command?: Command): Point {
@@ -969,6 +970,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
 
   function takeShot(shooter: Athlete, onRoll = false, excluded: ReadonlySet<string> = screened) {
     const shot = shotEstimate(next, shooter, excluded)
+    if (!shot.pressure && masteryOrder(shooter, 'shoot')?.signature === 'scoring-instinct') logMasteryOrder(events, shooter, 'shoot')
     const detail = `${shot.chance}% chance, ${Math.round(shot.range)} ft, ${shot.pressure ? 'contested' : 'open'}`
     const flight: PlayCue = { type: 'ball', action: 'shot', from: shooter.position, to: hoop }
     if (random.next() * 100 < shot.chance) {

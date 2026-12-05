@@ -431,8 +431,9 @@ export function shotEstimate(match: Match, player: Skater, screened = false, one
   const range = distance(player.position, goal)
   const pressure = nearby(match, player, 5).filter(defender => defender.slot !== 5).length
   const keeper = bySlot(match, otherTeam(player.team), 5)
+  const mastery = pressure === 0 && masteryOrder(player, 'shoot')?.signature === 'sniper-instinct' ? 7 : 0
   const onTarget = clamp(92 - range * 1.4 - pressure * 9 + (player.finishing - 6) * 4
-    - fatiguePenalty(player, 70, 0.25) + (pressure === 0 && player.technique === 'clean-look' ? 8 : 0), 15, 94)
+    - fatiguePenalty(player, 70, 0.25) + (pressure === 0 && player.technique === 'clean-look' ? 8 : 0) + mastery, 15, 94)
   const save = clamp(58 + range * 0.37 - Math.abs(keeper.position.y - MID) - (screened ? 23 : 0)
     - (oneTimer ? 15 : 0) + ((keeper.keeping ?? 8) - 8) * 3 + (keeper.technique === 'read-play' ? 8 : 0), 25, 90)
   return { range, pressure, onTarget, save, goal: Math.round(onTarget * (100 - save) / 100) }
@@ -535,11 +536,13 @@ function passEstimate(match: Match, player: Skater, receiver: Skater, banked: bo
     : distance(player.position, receiver.position)
   const read = ((player.awareness ?? 7) - 7) * 2 + (blockers.length && player.technique === 'thread-pass' ? 8 : 0)
   const tempo = !banked && blockers.length === 0 && range <= 18 && player.technique === 'tempo-control'
+  const mastery = masteryOrder(player, banked ? 'wall-outlet' : 'pass')?.signature === 'breakout-vision'
+    && blockers.length === 0 && (banked ? matched : range <= 18) ? 8 : 0
   const chance = clamp(106 - range * 0.7 - (banked ? 5 : 0)
     - blockers.reduce((cost, defender) => cost + 15 + (defender.defense ?? 0) + (defender.technique === 'read-play' ? 4 : 0), 0)
     + (player.passing - 7) * 2 + read
-    + (tempo ? 8 : 0) + combinationBonus(player, matched), 22, 98)
-  return { chance, tempo }
+    + (tempo ? 8 : 0) + combinationBonus(player, matched) + mastery, 22, 98)
+  return { chance, tempo, mastery }
 }
 
 export function passChance(match: Match, player: Skater, receiver: Skater, banked = false): number {
@@ -639,6 +642,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const screen = next.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
       && screensGoal(next, shooter, player.position))
     const shot = shotEstimate(next, shooter, Boolean(screen), oneTimer)
+    if (!shot.pressure && masteryOrder(shooter, 'shoot')?.signature === 'sniper-instinct') logMasteryOrder(events, shooter, 'shoot')
     const keeper = bySlot(next, otherTeam(shooter.team), 5)
     const detail = `${shot.goal}% goal chance${screen ? ` · ${screen.name} screens ${keeper.name}` : ''}`
     let impact: Point
@@ -720,7 +724,8 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     }
     const finish = orders.get(receiver.id)?.kind
     const matched = banked && boardRun(finish) && distance(athleteById(match, receiver.id).position, receiver.position) >= 3
-    const { chance, tempo } = passEstimate(next, carrier, receiver, banked, matched)
+    const { chance, tempo, mastery } = passEstimate(next, carrier, receiver, banked, matched)
+    if (mastery) logMasteryOrder(events, carrier, order.kind)
     if (roll() < chance) {
       if (tempo) efficientPasser = carrier.id
       next.holder = receiver.id
