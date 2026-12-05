@@ -26,6 +26,7 @@ import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
 import { applyScoutRecommendation, recommendLineup, scoutingTarget } from './scout-preparation.ts'
+import { teamCombinations } from './team-building.ts'
 import { rivalTrainingTrait, type RivalPlayer } from './rival-rosters.ts'
 import type { Technique } from './match.ts'
 import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
@@ -451,6 +452,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${editable && scoutTarget.focus && scoutTarget.focus !== selectedFocus && scoutTarget.focus !== scout?.focus
         ? `<button type="button" class="top-action" data-scout-focus="${scoutTarget.focus}">Set focus · ${MATCH_FOCUSES[scoutTarget.focus].label}</button>` : ''}
     </div>` : ''
+    const combinations = fixture && !club.pending ? teamCombinations(club, fixture) : []
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
@@ -466,6 +468,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <p>${SIGNATURES[scout.signature].detail}</p>
         ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
       ${scoutSelection}
+      ${combinations.length ? `<details class="scout-signature"><summary>Complementary team combinations</summary><p class="muted">Pairs use actual lineup assignments, trained ratings, equipped techniques and stamina. Execute the two compatible orders together when the match situation permits.</p>${combinations.map(pair => `<div class="scout-response"><b>${pair.title}</b><p>${pair.first.name} (${pair.first.position}) · ${pair.orders[0]}<br>${pair.second.name} (${pair.second.position}) · ${pair.orders[1]}</p>${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
       ${rivalPlayers}
     </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
