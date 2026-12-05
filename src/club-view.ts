@@ -26,7 +26,7 @@ import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
 import type { Technique } from './match.ts'
-import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
+import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
 
 export interface ClubView {
   getClub(): Club | null
@@ -47,7 +47,6 @@ export interface ClubView {
   importSave(file: File): Promise<void>
 }
 
-const SPORT: Record<Sport, string> = { basketball: 'Basketball', soccer: 'Soccer', hockey: 'Ice hockey', football: 'American football' }
 const TRAITS = Object.keys(ATHLETIC_TRAITS) as AthleticTrait[]
 const competition = (game: Fixture) => game.stage === 'cup' ? 'Cup' : game.stage === 'final' ? 'Club final'
   : game.rival === 'Forge' ? 'League rivalry' : 'League'
@@ -65,12 +64,14 @@ function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
     <br>${remaining} of ${legs} ${legs === 1 ? 'leg' : 'legs'} left · A tied series goes to ${tiebreak}. ${stakes}</p>`
 }
 
-export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal, initialDraft?: BuildDraft) {
+export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal, initialDraft?: BuildDraft,
+  initialHistory?: { id: string; sport: Sport },
+) {
   const startingTab = (club: Club | null) => club ? (nextFixture(club)?.sport ?? seasonSports(club.mode)[0]) : 'basketball'
   let lineupSport: Sport = startingTab(controller.getClub())
-  let athleteSport: Sport = initialDraft?.sport ?? lineupSport
-  let section: ClubSection = initialDraft ? 'athlete' : 'overview'
-  let athlete = initialDraft?.id ?? 'reed'
+  let athleteSport: Sport = initialDraft?.sport ?? initialHistory?.sport ?? lineupSport
+  let section: ClubSection = initialDraft || initialHistory ? 'athlete' : 'overview'
+  let athlete = initialDraft?.id ?? initialHistory?.id ?? 'reed'
   let message = ''
   let choosingSeason = false
   let benchChoice: BasketballBenchChoice | undefined
@@ -78,7 +79,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let lastDrillSport: Sport | undefined
   let buildDraft = initialDraft
   let compareOpen = Boolean(initialDraft)
-  let seasonLogOpen = false
+  let seasonLogOpen = Boolean(initialHistory)
 
   function showSection(next: ClubSection) {
     section = next

@@ -2,6 +2,8 @@ import { isVenueHost, VENUES } from './venue-profiles.ts'
 import type { Team as VenueHost } from './league.ts'
 import { drawClubCrest } from './club-crests.ts'
 import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
+import type { fixtureRecap } from './athlete-season.ts'
+import { paintFixtureRecap, renderFixtureRecap } from './fixture-recap-view.ts'
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { FOCUS_XP, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
 import {
@@ -141,7 +143,7 @@ export interface FixtureFeedback {
   milestones: readonly string[]
   focus?: MatchFocus
   reward?: string
-  matchContributions?: readonly string[]
+  recap?: ReturnType<typeof fixtureRecap>
 }
 
 export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
@@ -149,6 +151,7 @@ export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   history: LoggedTurn[]
   venueHost: VenueHost
   focus?: MatchFocus
+  reviewAthlete(id: string): void
   opponent(match: S, team: Team): C[]
   saveTurn(orders: readonly C[], match: S, formation: Formation | undefined, opponent: readonly C[],
     events: readonly TurnEvent[]): FixtureFeedback
@@ -997,15 +1000,14 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       checklist.hidden = true
       actions.innerHTML = season
         ? `<p class="instructions">Fixture recorded. Return to the club to prepare for the next match.</p>
-          ${feedback.matchContributions?.length ? `<details class="match-contributions" open>
-          <summary>On-field development</summary><ul>
-          ${feedback.matchContributions.map(contribution => `<li>${contribution}</li>`).join('')}</ul></details>` : ''}
+          ${feedback.recap?.length ? renderFixtureRecap(sport.id, feedback.recap) : ''}
           ${feedback.milestones.length ? `<details class="technical-options">
           <summary>Mastery milestones · ${feedback.milestones.length}</summary><ul>
           ${feedback.milestones.map(milestone => `<li>${milestone}</li>`).join('')}</ul></details>` : ''}`
         : sport.trialAthlete ? '<p class="instructions">Build trial complete. Return to the athlete sheet to try the same situation with the other build.</p>'
         : guidedMatch ? '<div class="guided-result"><p class="instructions">Match complete. Start a club season to train athletes and play fixtures that count toward the league.</p><button type="button" class="top-action" data-guided-club>Open club season</button></div>'
           : local ? renderLocalReveal() : '<p class="instructions">Review the play-by-play or start a new match.</p>'
+      if (feedback.recap?.length) paintFixtureRecap(actions)
       commit.disabled = true
       note.textContent = ''
       return
@@ -1125,6 +1127,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   actions.addEventListener('click', event => {
     const target = event.target as Element
+    const review = target.closest<HTMLButtonElement>('[data-review-athlete]')
+    if (review?.dataset.reviewAthlete && season) {
+      season.reviewAthlete(review.dataset.reviewAthlete)
+      return
+    }
     if (target.closest('[data-guided-club]')) {
       element('club-nav').click()
       return

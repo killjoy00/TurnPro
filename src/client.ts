@@ -1,5 +1,4 @@
-import { athleteSeason } from './athlete-season.ts'
-import { contributionExperience, recordedContributions } from './career-contributions.ts'
+import { fixtureRecap } from './athlete-season.ts'
 import { installAuthoredAthletes } from './authored-athletes.ts'
 import readyArt from './art/ready.webp'
 import basketballArt from './art/basketball.webp'
@@ -29,7 +28,7 @@ import { mountGame, type LocalMatch, type SeasonMatch, type SportView } from './
 import { DEFENSE_NAMES, planTurn as basketballAI, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI } from './soccer-opponent.ts'
 import { drawBasketball, drawFootball, drawHockey, drawSoccer } from './surfaces.ts'
-import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, learnSignature, MAX_CLUB_SAVE_SIZE, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club } from './club.ts'
+import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, learnSignature, MAX_CLUB_SAVE_SIZE, nextFixture, profile, readClub, recruit, setFixturePriority, setStarter, specialize, train, trainTechnical, type Club, type Sport } from './club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { BRANCH_MASTERY, DRILLS, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
@@ -715,23 +714,14 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       return milestones
     })
     if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
-    const matchContributions = next.athleteLog?.games.at(-1)?.flatMap(([id, , , , , counts]) => {
-      if (!counts) return []
-      const entries = recordedContributions(counts)
-      const progress = next.athleteLog?.goals?.[id] && athleteSeason(next, next.season, id).progress
-      const prior = progress && athleteSeason(previous, previous.season, id).progress
-      const completed = progress && prior && progress.count >= progress.target && prior.count < prior.target
-      if (!entries.length && !completed) return []
-      const credit = contributionExperience(counts) > 1 ? ' · +1 contribution XP' : ''
-      return [`${profile(id).name} · ${entries.map(play => `${play.label} ${play.count}`).join(' · ')}${credit}${completed ? ' · Development goal complete' : ''}`]
-    })
-    return { milestones, focus: earned, reward, matchContributions }
+    return { milestones, focus: earned, reward, recap: fixtureRecap(previous, next, next.season, session.sport) }
   }
   const savedFocus = active.pending?.focus
-  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus })
-  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, saveTurn, focus: savedFocus })
-  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, saveTurn, focus: savedFocus })
-  else if (session.sport === 'football') mountFootball(route.signal, { ...session, saveTurn, focus: savedFocus })
+  const reviewAthlete = (id: string) => showClub({ id, sport: session.sport })
+  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
+  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
+  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
+  else if (session.sport === 'football') mountFootball(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 
@@ -756,7 +746,7 @@ function practiceBuild(draft: BuildDraft, equipped: boolean) {
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 
-function showClub() {
+function showClub(history?: { id: string; sport: Sport }) {
   const initialDraft = screen === 'trial' ? returningBuild : undefined
   returningBuild = undefined
   changeScreen('club')
@@ -790,8 +780,9 @@ function showClub() {
       const raw = await file.text()
       if (!signal.aborted) updateClub(verifyClub(readClub(raw)))
     },
-  }, signal, initialDraft)
-  if (initialDraft) clubScreen.querySelector<HTMLElement>('#club-builds summary')?.focus()
+  }, signal, initialDraft, history)
+  if (history) clubScreen.querySelector<HTMLElement>('#club-athlete-season > summary')?.focus()
+  else if (initialDraft) clubScreen.querySelector<HTMLElement>('#club-builds summary')?.focus()
   else clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
 }
 

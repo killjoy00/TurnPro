@@ -79,6 +79,8 @@ try {
     globalThis.ballTrails = 0
     globalThis.livePoses = new Set()
     globalThis.courtSignals = new Set()
+    globalThis.scoringSurfaces = new Set()
+    globalThis.flightShadows = 0
     globalThis.lastImpactLabel = ''
     globalThis.authoredActions = new Set()
     globalThis.footballStrides = new Set()
@@ -108,6 +110,8 @@ try {
           if (!(node instanceof Element)) continue
           if (node.matches('.ball-trail')) globalThis.ballTrails++
           if (node.matches('.court-signal')) globalThis.courtSignals.add(node.dataset.cue)
+          if (node.matches('.scoring-contact')) globalThis.scoringSurfaces.add(node.dataset.surface)
+          if (node.matches('.flight-shadow')) globalThis.flightShadows++
         }
         if (change.target.id === 'match-impact') {
           const banner = [...change.addedNodes].find(node => node.nodeName === 'STRONG')
@@ -145,6 +149,12 @@ try {
     if (sport.sport === 'soccer' || sport.sport === 'hockey') {
       await page.waitForFunction(() => globalThis.courtSignals.has('goal'))
     }
+    if (sport.sport !== 'football') {
+      const surface = sport.sport === 'basketball' ? 'rim' : sport.sport === 'soccer' ? 'pitch-net' : 'ice-net'
+      assert.ok(await page.evaluate(key => globalThis.scoringSurfaces.has(key), surface))
+      await capture(page, `deck-${sport.sport}-scoring-contact`)
+    }
+    if (sport.sport === 'basketball') assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
     if (sport.sport === 'hockey') {
       assert.ok(await page.evaluate(() => globalThis.authoredActions.has('hockey/3')))
     }
@@ -163,7 +173,7 @@ try {
       await capture(page, 'deck-football-replay-ball-spotted')
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
-    assert.equal(await page.locator('.resolved-ball, .ball-trail, .markers.playing').count(), 0)
+    assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact, .markers.playing').count(), 0)
     assert.equal(await camera.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }
@@ -193,6 +203,7 @@ try {
   await page.getByRole('button', { name: 'Commit snap' }).click()
   await page.locator('#skip-playback').waitFor({ state: 'visible' })
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
+  assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
   assert.deepEqual(await page.evaluate(() => ['football/2', 'football/3', 'football/4'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
@@ -249,7 +260,7 @@ try {
   assert.equal(await page.locator('#skip-playback').isVisible(), false)
   assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
   assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)
-  assert.equal(await page.locator('.resolved-ball, .ball-trail').count(), 0)
+  assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact').count(), 0)
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])

@@ -58,10 +58,11 @@ export function consistentStatTotals(totals: MatchStats) {
   return Object.entries(pairs).every(([result, attempts]) => (totals[result as Stat] ?? 0) <= (totals[attempts] ?? 0))
 }
 
-export function statRows(sport: Sport, totals: MatchStats) {
-  return SPORT_STATS[sport].filter(stat => !Object.values(pairs).includes(stat)).map(stat => {
+export function statRows(sport: Sport, totals: MatchStats, showZeroes = true) {
+  return SPORT_STATS[sport].flatMap(stat => {
     const attempts = pairs[stat]
-    return { label: attempts ? `${labels[stat]} / ${labels[attempts].toLowerCase()}` : labels[stat],
-      value: attempts ? `${totals[stat] ?? 0} / ${totals[attempts] ?? 0}` : String(totals[stat] ?? 0) }
+    if (Object.values(pairs).includes(stat) || (!showZeroes && !totals[stat] && !(attempts && totals[attempts]))) return []
+    return [{ label: attempts ? `${labels[stat]} / ${labels[attempts].toLowerCase()}` : labels[stat],
+      value: attempts ? `${totals[stat] ?? 0} / ${totals[attempts] ?? 0}` : String(totals[stat] ?? 0) }]
   })
 }

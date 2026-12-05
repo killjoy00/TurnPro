@@ -2,7 +2,7 @@ import { actionArtAt, sportActionArt } from '../src/sport-action-art.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { replaySubjects } from '../src/match-camera.ts'
-import { actionPose, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
+import { actionPose, flightFrames, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
 
 test('a drive reuses the exact waypoint order and distributes time by path distance', () => {
   const path = [{ x: 3, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 11 }]
@@ -11,6 +11,15 @@ test('a drive reuses the exact waypoint order and distributes time by path dista
   assert.deepEqual(timed.waypoints.map(({ point }) => point), path)
   assert.deepEqual(timed.waypoints.map(({ offset }) => offset), [0, .25, 1])
   assert.deepEqual(timedPath([path[0]]).waypoints, [{ point: path[0], offset: 0 }])
+})
+
+test('an airborne replay preserves its world endpoints and the receiver contact height', () => {
+  const from = { x: 24, y: 17 }
+  const to = { x: 52, y: 9 }
+  const frames = flightFrames(from, to, 18, 27, 12)
+  assert.deepEqual(frames[0], { point: from, offset: 0, lift: 18 })
+  assert.deepEqual(frames[4], { point: { x: 38, y: 13 }, offset: .5, lift: 42 })
+  assert.deepEqual(frames.at(-1), { point: to, offset: 1, lift: 12 })
 })
 
 test('stride sampling spans all authored frames and keeps stationary ball carriers separate', () => {
