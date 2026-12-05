@@ -185,7 +185,7 @@ try {
     }[sport]
     assert.match(observed.ball.fill, expectedBall)
     assert.equal(observed.ball.width > observed.ball.height, sport === 'football' || sport === 'hockey')
-    assert.equal(await page.locator('[data-action-art], .crease-spray, .flight-shadow, .scoring-contact, .replay-touch').count(), 0)
+    assert.equal(await page.locator('[data-action-art], [data-celebration], .crease-spray, .flight-shadow, .scoring-contact, .replay-touch').count(), 0)
     assert.deepEqual(errors, [])
     const video = page.video()
     await page.context().close()

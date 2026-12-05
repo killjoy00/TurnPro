@@ -1723,3 +1723,40 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   to { transform: scale(1.55); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mastery-flash::after { animation: none; } }
+
+
+/* A scoring surge lives at the edge of the venue, not over the tactical field. */
+.tactical-broadcast .court:is([data-impact="score"], [data-impact="away"]) .match-impact::before {
+  display: block;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  background: none;
+  mask-image: none;
+  box-shadow: inset 0 0 24px 3px var(--sport-glow-faint);
+  border: 2px solid var(--sport-glow);
+  border-radius: inherit;
+  animation: crowd-surge .8s ease-out both;
+}
+.tactical-broadcast .court[data-impact="away"] .match-impact::before {
+  border-color: #ffba9d;
+  box-shadow: inset 0 0 22px 3px #ffa78245;
+}
+.tactical-broadcast .court:is([data-impact="score"], [data-impact="away"]) .match-impact strong {
+  border-left-width: 4px;
+  background: linear-gradient(110deg, #234355, #142735 78%);
+}
+.tactical-broadcast .marker[data-celebration] :is(.hooper, .field-athlete) {
+  transform-origin: center bottom;
+}
+@keyframes crowd-surge {
+  0% { opacity: 0; }
+  24% { opacity: .85; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tactical-broadcast .court:is([data-impact="score"], [data-impact="away"]) .match-impact::before {
+    display: none;
+    animation: none;
+  }
+}
