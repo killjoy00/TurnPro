@@ -293,7 +293,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       renderScore(score)
       scoreboard.dataset.scored = isHome ? 'home' : 'away'
     }
-    playMatchSound(kind === 'score' ? 'score' : 'stop', sport.id, audioSignal, isHome)
+    playMatchSound(kind === 'score' ? 'score' : kind === 'save' ? 'save' : 'stop', sport.id, audioSignal, isHome)
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
