@@ -1,7 +1,42 @@
 import type { AthletePose } from './basketball-art.ts'
 import { clamp, distance, type Point } from './math.ts'
+import type { Sport } from './league.ts'
 
 export const STRIDE_FRAMES = 12
+
+type Timing = { windup: number; release: number; recovery: number }
+const pauses: Record<Sport, Partial<Record<AthletePose, Timing>>> = {
+  basketball: {
+    shoot: { windup: 120, release: 45, recovery: 104 },
+    catch: { windup: 0, release: 30, recovery: 74 },
+    brace: { windup: 0, release: 48, recovery: 92 },
+    recoil: { windup: 0, release: 38, recovery: 108 },
+  },
+  soccer: {
+    pass: { windup: 108, release: 41, recovery: 102 },
+    shoot: { windup: 125, release: 42, recovery: 110 },
+    catch: { windup: 0, release: 33, recovery: 72 },
+  },
+  hockey: {
+    pass: { windup: 65, release: 35, recovery: 85 },
+    shoot: { windup: 94, release: 33, recovery: 96 },
+    catch: { windup: 0, release: 30, recovery: 77 },
+  },
+  football: {
+    pass: { windup: 138, release: 38, recovery: 100 },
+    catch: { windup: 0, release: 39, recovery: 85 },
+    brace: { windup: 0, release: 41, recovery: 82 },
+    handoff: { windup: 70, release: 32, recovery: 85 },
+    'take-handoff': { windup: 0, release: 28, recovery: 62 },
+  },
+}
+
+export function actionTiming(sport: Sport, pose: AthletePose, firstTime = false): Timing | undefined {
+  if (firstTime && pose === 'shoot') return { windup: 36, release: 30, recovery: 78 }
+  const timing = pauses[sport][pose]
+  if (timing) return timing
+  if (pose === 'pass' || pose === 'kick') return { windup: 84, release: 47, recovery: 92 }
+}
 
 export function flightFrames(from: Point, to: Point, launch: number, peak: number, landing: number) {
   // The ground path stays on the resolver's segment. Lift is a separate screen-space layer.
