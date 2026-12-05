@@ -45,6 +45,7 @@ export interface Appearance {
 
 export interface AthleteSnapshot {
   clubId?: string
+  rivalId?: string
   id: string
   team: Team
   number: string

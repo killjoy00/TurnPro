@@ -6,6 +6,7 @@ import { rivalDefenses, rivalSignature, rivalSportForm, seasonSchedule, type Fix
 import type { FixtureStart } from './fixture-start.ts'
 import type { Signature } from './athlete-abilities.ts'
 import type { FocusId } from './match-focus.ts'
+import { initialRivalRosters, rivalLineup, type RivalPlayer } from './rival-rosters.ts'
 
 type System<T extends Sport = Sport> = Pick<Fixture, T>
 
@@ -95,9 +96,22 @@ export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: num
   const priorForm = prior?.league ? rivalSportForm(prior, rival, sport) : undefined
   const previousLabel = prior && defenseLabel(sport, rivalDefenses(rival, prior.league?.alternateDefenses))
   const changed = previousLabel !== undefined && previousLabel !== label
-  const signature = capturedSignature(fixture, start)
+  const lineup = start ? start.rival?.lineup : record.league
+    ? rivalLineup(record.league.rivals ?? initialRivalRosters(), rival, sport) : undefined
+  const signature = lineup ? lineup.find(player => player.signature)?.signature : capturedSignature(fixture, start)
   const meeting = lastMeeting(record, season, fixture) ?? (prior && lastMeeting(prior, season - 1, fixture))
+  const previous = prior?.league?.rivals ? rivalLineup(prior.league.rivals, rival, sport) : undefined
+  const previousById = new Map(previous?.map((player, slot) => [player.rivalId, { player, slot }]))
+  const arrivals = lineup?.filter(player => player.joined > 1 && player.joined === season)
+  const changes = lineup?.flatMap((player, slot) => {
+    const old = previousById.get(player.rivalId)
+    return old && (old.player.training < player.training || old.slot !== slot)
+      ? [{ player, trained: player.training > old.player.training, previous: old.slot !== slot ? old : undefined }] : []
+  })
+  const priority = (player: RivalPlayer) => Number(Boolean(player.signature)) * 10 + player.training
+  const threats = lineup && [...lineup].sort((a, b) => priority(b) - priority(a)).slice(0, 3)
 
   return { label, ...opponentRead(sport, system), form, priorForm, previousLabel, changed, meeting, signature,
+    lineup, threats, arrivals, changes,
     signatureResponse: signature ? SIGNATURE_RESPONSES[signature]?.[sport] : undefined }
 }

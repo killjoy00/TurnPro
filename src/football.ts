@@ -1,4 +1,5 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
 import { creditStat } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { hasSignatureMove } from './athlete-abilities.ts'
@@ -84,6 +85,7 @@ export interface Match extends MatchSnapshot {
   athletes: Player[]
   energy: [{ o: number[]; d: number[] }, { o: number[]; d: number[] }]
   club?: { lineup: readonly AthleteBuild[]; orders: number[] }
+  rivalLineups?: RivalMatchLineups
 }
 
 export type Play =
@@ -158,13 +160,15 @@ export function downLabel(match: Match): string {
 function align(match: Match) {
   match.athletes = ([0, 1] as const).flatMap(team => {
     const unit = team === match.offense ? 'o' : 'd'
-    const signature = team === 1 && unit === 'o' ? match.awaySignature : undefined
-    return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset, lane], slot) => ({
+    const rivals = match.rivalLineups?.[team]
+    const signature = !rivals && team === 1 && unit === 'o' ? match.awaySignature : undefined
+    return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset], slot) => ({
       id: `${team}-${unit}-${slot}`, team, number, role, slot, name: team === 0 ? home : away,
       position: unit === 'o' ? orient(match, clamp(match.yard + offset, -8, 108), formationLane(match, slot))
         : orient(match, clamp(match.yard + defensiveDepth(match, team, slot, offset), -8, 108), defensiveLane(match, team, slot)),
       ...(team === 0 ? match.club?.lineup[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : signature && RIVAL_SIGNATURE_SLOTS[signature] === slot ? { signature } : undefined),
+      ...(rivals ? rivalAttributes(rivals[unit === 'o' ? slot : 11 + slot]) : {}),
       stamina: team === 0 && match.club ? match.energy[0].o[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : match.energy[team][unit][slot],
     }))
@@ -224,12 +228,15 @@ function startDrive(match: Match, team: Team, yard: number) {
   match.sticks = Math.min(100, match.yard + 10)
 }
 
-export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature): Match {
+export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature,
+  rivalLineups?: RivalMatchLineups,
+): Match {
   const unit = () => Array<number>(11).fill(100)
   const match: Match = {
     rulesVersion: RULES_VERSION, randomState: seed >>> 0, seed: seed >>> 0, turn: 1,
     score: [0, 0], teams: ['Comets', 'Sentinels'], openingTeam, holder: '', athletes: [],
     ...(awaySignature ? { awaySignature } : {}),
+    ...(rivalLineups ? { rivalLineups } : {}),
     offense: openingTeam, yard: 25, sticks: 35, down: 1,
     energy: [{ o: unit(), d: unit() }, { o: unit(), d: unit() }],
   }

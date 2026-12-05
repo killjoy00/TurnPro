@@ -116,6 +116,9 @@ test('settlement plays the other league match with both clubs’ scouted systems
     const otherScore = state => {
       const active = beginClubFixture(state)
       // Keep the existing golden scores tied to the rules and opponents they were recorded under.
+      delete active.pending.start.rival
+      delete active.pending.start.match.rivalLineups
+      for (const player of active.pending.start.match.athletes.filter(player => player.team === 1)) delete player.rivalId
       if (sport === 'football') {
         active.pending.rules = FORMATION_RULES_VERSION
         active.pending.start.match.rulesVersion = FORMATION_RULES_VERSION

@@ -58,6 +58,12 @@ export function paintClubHub(root: HTMLElement) {
     const info = profile(portrait.dataset.clubPortrait!)
     drawAthletePortrait(portrait, info.name, false, info.id)
   }
+  for (const portrait of root.querySelectorAll<HTMLCanvasElement>('canvas[data-rival-portrait]:not([data-hub-art])')) {
+    if (portrait.closest('[hidden]')) continue
+    portrait.dataset.hubArt = ''
+    const { name, rivalPortrait, rival } = portrait.dataset
+    drawAthletePortrait(portrait, name!, true, rivalPortrait, rival)
+  }
   for (const emblem of root.querySelectorAll<HTMLCanvasElement>('canvas[data-job-mark]:not([data-hub-art])')) {
     if (emblem.closest('[hidden]')) continue
     emblem.dataset.hubArt = ''
