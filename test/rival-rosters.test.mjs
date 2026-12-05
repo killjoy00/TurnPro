@@ -122,3 +122,46 @@ test('a pre-roster fixture stays playable and picks up persistent opponents at t
   assert.equal(finished.league.rivals, undefined)
   assert.ok(reload(beginClubFixture(finished)).pending.start.rival.lineup.length)
 })
+
+test('football trained speed is counted once regardless of athlete identity, with legacy sweeps unchanged', () => {
+  const { match } = openClubFixture(beginClubFixture(createClub('football')))
+  assert.ok(match.rivalLineups)
+  assert.equal(match.offense, 0)
+  const pass = { athlete: '0-o-0', kind: 'quick-pass', target: '0-o-7' }
+  const route = { athlete: '0-o-7', kind: 'slant' }
+  const sweep = { athlete: '0-o-0', kind: 'sweep-left' }
+  const identity = away(match)[0].rivalId
+  const inspect = (speed, rivalId, legacy = false) => {
+    const next = structuredClone(match)
+    if (legacy) delete next.rivalLineups
+    for (const player of next.athletes.filter(p => p.id === route.athlete || p.id === '0-o-1')) {
+      player.athletics = { speed, strength: 0, endurance: 0, composure: 0 }
+      player.stamina = 100
+      player.finishing = 7
+      delete player.speedster
+      delete player.enforcer
+      delete player.signature
+      delete player.technique
+      delete player.footwork
+      delete player.rivalId
+      if (rivalId) player.rivalId = rivalId
+    }
+    return {
+      routeYards: football.playEstimate(next, pass, [pass, route]).yards,
+      routePreview: football.commandTarget(next, pass, [pass, route]).x,
+      sweepYards: football.playEstimate(next, sweep, [sweep]).yards,
+      sweepPreview: football.commandTarget(next, sweep, [sweep]).x,
+    }
+  }
+  for (const speed of [0, 1, 2]) {
+    assert.deepEqual(inspect(speed, identity), inspect(speed, undefined))
+    const stock = inspect(0, undefined)
+    const trained = inspect(speed, undefined)
+    for (const key of Object.keys(stock)) assert.equal(trained[key] - stock[key], speed, key)
+    const old = inspect(speed, undefined, true)
+    assert.equal(old.routeYards, trained.routeYards)
+    assert.equal(old.routePreview, trained.routePreview)
+    assert.equal(old.sweepYards, stock.sweepYards)
+    assert.equal(old.sweepPreview, stock.sweepPreview)
+  }
+})
