@@ -1,4 +1,4 @@
-import { consistentStatTotals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
+import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { initialIdentity, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { developRivals, initialRivalRosters, validRivalRosters } from './rival-rosters.ts'
 import { contributionExperience, isContributionGoal, isContributionKind, type ContributionTotals } from './career-contributions.ts'
@@ -591,21 +591,41 @@ export function startFixture(club: Club, rules: number): Club {
   return { ...club, pending: { rules, turns: [] } }
 }
 
+export function availableAthleteGoals(club: Club, id: string): GoalFocus[] {
+  const player = clubAthlete(club, id)
+  const choices = availableDevelopmentGoals(club, club.season, player.specialty)
+  const scheduled = availableDevelopmentGoals(club, club.season)
+  for (const sport of SPORTS) {
+    if (!scheduled.includes(sport)) continue
+    choices.push(...positionStatGoals(sport, club.lineups[sport].indexOf(id)))
+  }
+  return [...new Set(choices)]
+}
+
+export function developmentPositionAdvice(club: Club, id: string, focus: GoalFocus) {
+  const stat = parseStatGoal(focus)
+  if (!stat) return
+  const slot = club.lineups[stat.sport].indexOf(id)
+  const roles = [...new Set(ROLES[stat.sport].filter((_, i) => goalFitsPosition(stat.sport, stat.stat, i)))]
+  if (!roles.length) return
+  return { slot, fits: goalFitsPosition(stat.sport, stat.stat, slot), roles }
+}
+
 export function setDevelopmentGoal(club: Club, id: string, focus: GoalFocus | null): Club {
   openWeek(club)
-  const player = clubAthlete(club, id)
+  clubAthlete(club, id)
   const existing = athleteSeason(club, club.season, id)
   if (existing.goal?.focus === focus || !existing.goal && focus === null) return club
   if (existing.progress && existing.progress.count >= existing.progress.target) {
     throw new Error('This athlete completed their development goal for the season.')
   }
-  if (focus !== null && !availableDevelopmentGoals(club, club.season, player.specialty).includes(focus)) {
+  if (focus !== null && !availableAthleteGoals(club, id).includes(focus)) {
     throw new Error('There are not enough scheduled fixtures left for this goal.')
   }
   const log = athleteSeasonLog(club)
   const goals = { ...log.goals }
   if (focus === null) delete goals[id]
-  else goals[id] = { focus, from: club.results.length }
+  else goals[id] = { focus, from: club.results.length, ...(developmentPositionAdvice(club, id, focus) ? { positionAware: true as const } : {}) }
   return { ...club, athleteLog: { ...log, goals } }
 }
 
@@ -719,6 +739,7 @@ function validAthleteSeasonLog(state: SeasonRecord, season: number, rosterIds: R
   const sports = seasonSports(state.mode)
   if (log.goals !== undefined && (!record(log.goals) || Object.entries(log.goals).some(([id, goal]) =>
     !seasonAthlete(id) || !record(goal) || !integer(goal.from, log.from, state.results.length)
+    || (goal.positionAware !== undefined && (goal.positionAware !== true || !parseStatGoal(goal.focus)))
     || (goal.focus === 'multi-sport' ? sports.length < 2 : !isContributionGoal(goal.focus) && !sports.includes(parseStatGoal(goal.focus)?.sport ?? goal.focus as Sport))))) return false
 
   if (log.camp === undefined) return true
