@@ -98,7 +98,8 @@ export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: num
   const changed = previousLabel !== undefined && previousLabel !== label
   const lineup = start ? start.rival?.lineup : record.league
     ? rivalLineup(record.league.rivals ?? initialRivalRosters(), rival, sport) : undefined
-  const signature = lineup ? lineup.find(player => player.signature)?.signature : capturedSignature(fixture, start)
+  const primary = capturedSignature(fixture, start)
+  const signature = lineup ? lineup.find(player => primary && player.signature === primary)?.signature ?? lineup.find(player => player.signature)?.signature : primary
   const meeting = lastMeeting(record, season, fixture) ?? (prior && lastMeeting(prior, season - 1, fixture))
   const previous = prior?.league?.rivals ? rivalLineup(prior.league.rivals, rival, sport) : undefined
   const previousById = new Map(previous?.map((player, slot) => [player.rivalId, { player, slot }]))
@@ -109,9 +110,10 @@ export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: num
       ? [{ player, trained: player.training > old.player.training, previous: old.slot !== slot ? old : undefined }] : []
   })
   const priority = (player: RivalPlayer) => Number(Boolean(player.signature)) * 10 + player.training
+    + (player.build ? Math.max(player.build.passing, player.build.finishing, player.build.keeping) / 10 + player.build.defense / 4 : 0)
   const threats = lineup && [...lineup].sort((a, b) => priority(b) - priority(a)).slice(0, 3)
 
   return { label, ...opponentRead(sport, system), form, priorForm, previousLabel, changed, meeting, signature,
-    lineup, threats, arrivals, changes,
+    lineup, threats, arrivals, changes, need: start ? undefined : record.league?.rivals?.needs?.[rival]?.[sport],
     signatureResponse: signature ? SIGNATURE_RESPONSES[signature]?.[sport] : undefined }
 }

@@ -60,6 +60,7 @@ test('offseason development follows form by sport and keeps signed rookies throu
 
 test('saved offseason history and pending rival lineups retain athlete changes and the simulation result', () => {
   const first = createClub('hockey')
+  first.league.rivals = initialRivalRosters()
   while (nextFixture(first)) {
     const fixture = nextFixture(first)
     first.results.push([1, 0])
@@ -77,7 +78,11 @@ test('saved offseason history and pending rival lineups retain athlete changes a
   const changed = hockey.resolveTurn(match, [[], plan])
   assert.equal(changed.match.lines[1], 1)
   assert.deepEqual(ids(away(changed.match)), ids(report.lineup.slice(5)))
-  assert.equal(away(changed.match).find(player => player.rivalId === report.arrivals[0].rivalId).athletics.speed, 1)
+  for (const player of away(changed.match)) {
+    const scouted = report.lineup.find(entry => entry.rivalId === player.rivalId)
+    assert.deepEqual(player.athletics, scouted.build.athletics)
+    assert.equal(player.passing, scouted.build.passing)
+  }
   const saved = saveClubTurn(active, [], changed.match, undefined, plan)
   const snapshot = saved.pending.start.rival
   assert.deepEqual(snapshot.otherScore, simulateRivals(fixture, { rulesVersion: saved.pending.rules,
@@ -110,7 +115,9 @@ test('football opens with the scouted defense and switches to the scouted offens
 })
 
 test('a pre-roster fixture stays playable and picks up persistent opponents at the next kickoff', () => {
-  const club = beginClubFixture(createClub('basketball'))
+  const old = createClub('basketball')
+  old.league.rivals = initialRivalRosters()
+  const club = beginClubFixture(old)
   delete club.league.rivals
   delete club.pending.start.rival
   for (const player of away(club.pending.start.match)) delete player.rivalId

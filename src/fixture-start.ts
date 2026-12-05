@@ -1,5 +1,5 @@
 import { validIdentity, type AthleteIdentity } from './athlete-profile.ts'
-import { rivalAttributes, validFixtureRival, type FixtureRival, type RivalPlayer } from './rival-rosters.ts'
+import { rivalAttributes, sameRivalData, validFixtureRival, type FixtureRival, type RivalPlayer } from './rival-rosters.ts'
 import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
 import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
@@ -120,9 +120,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   if (opponentLineup && (sport === 'hockey' || sport === 'football')) {
     if (!Array.isArray(lineup) || lineup.length !== 2 || lineup[0] !== null || !Array.isArray(lineup[1])
       || lineup[1].length !== opponentLineup.length
-      || lineup[1].some((player, index) => !record(player)
-        || player.signature !== opponentLineup[index].signature
-        || Object.entries(opponentLineup[index]).some(([key, data]) => data !== player[key]))) return false
+      || lineup[1].some((player, index) => !sameRivalData(player, opponentLineup[index]))) return false
   } else if (lineup !== undefined) return false
   if (value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
@@ -201,6 +199,7 @@ function rivalSnapshotMatches(snapshot: Record<string, unknown>, player: RivalPl
   const { athletics } = expected
   return snapshot.rivalId === expected.rivalId && snapshot.name === expected.name && snapshot.number === expected.number
     && snapshot.role === player.role && snapshot.signature === expected.signature
+    && (!player.build || Object.entries(expected).every(([key, value]) => sameRivalData(value, snapshot[key])))
     && (athletics ? record(snapshot.athletics)
       && Object.entries(athletics).every(([trait, rating]) => rating === (snapshot.athletics as Record<string, unknown>)[trait])
       : snapshot.athletics === undefined)

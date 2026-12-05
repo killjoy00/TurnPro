@@ -39,7 +39,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   const { starters } = fixtureLineup(club, fixture)
   const identities = starters.map(id => structuredClone(athleteIdentity(clubAthlete(club, id))))
   const roster = !legacy && club.league?.rivals ? rivalLineup(club.league.rivals, fixture.rival, fixture.sport) : undefined
-  const opponent: FixtureRival | undefined = roster && { version: 1, lineup: roster }
+  const opponent: FixtureRival | undefined = roster && { version: club.league!.rivals!.version, lineup: roster }
   const rivalLineups: RivalMatchLineups | undefined = roster ? [null, roster] : undefined
   const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities' | 'rival'> = {
     version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
@@ -89,7 +89,7 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
   if (!fixture) throw new Error('This season is complete.')
   if (focus !== undefined && !isFocusForSport(focus, fixture.sport)) throw new Error('Choose a focus for this sport.')
   const rules = RULES[fixture.sport]
-  const league = club.league && !club.league.rivals ? { ...club.league, rivals: initialRivalRosters() } : club.league
+  const league = club.league && !club.league.rivals ? { ...club.league, rivals: initialRivalRosters(2) } : club.league
   const started = startFixture({ ...club, league }, rules)
   const start = captureStart(started, fixture, rules, false)
   if (start.rival && fixture.stage === 'regular') {

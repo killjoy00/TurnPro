@@ -21,7 +21,7 @@ import {
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
 import {
-  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, rivalSportForm, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
+  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, rivalSportPerformance, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
   type Fixture, type LeagueProgress, type Score, type SeasonMode, type SeasonRecord, type Sport,
 } from './league.ts'
 
@@ -190,7 +190,7 @@ function makeAthlete(entry: Profile): ClubAthlete {
 export function createClub(mode: SeasonMode): Club {
   return {
     version: CLUB_VERSION, season: 1, history: [], recruitedSeason: 0, mode,
-    league: { seedOffset: 0, otherResults: [], rivals: initialRivalRosters() }, roster: profiles.map(makeAthlete),
+    league: { seedOffset: 0, otherResults: [], rivals: initialRivalRosters(2) }, roster: profiles.map(makeAthlete),
     lineups: structuredClone(DEFAULT_LINEUPS),
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null, results: [], pending: null,
@@ -200,8 +200,8 @@ export function createClub(mode: SeasonMode): Club {
 export function nextSeason(club: Club, mode: SeasonMode): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
   const { calendar, honorLineups, athleteLog, ...previous } = club
-  const rivals = developRivals(club.league?.rivals ?? initialRivalRosters(), club.season + 1,
-    (rival, sport) => rivalSportForm(club, rival, sport))
+  const rivals = developRivals({ ...(club.league?.rivals ?? initialRivalRosters()), version: 2 }, club.season + 1,
+    (rival, sport) => rivalSportPerformance(club, rival, sport))
   return {
     ...previous, mode, season: club.season + 1,
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
