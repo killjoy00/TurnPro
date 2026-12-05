@@ -539,7 +539,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
     const underneathWindow = comeback ? Math.min(2, count(defense, 'cover-deep')) * 6 : 0
     const pocketMastery = masteryOrder(passer, play.kind)?.signature === 'pocket-command'
       && pressure === 0 && !coverageDefender && (fake ? runFits > 0 : matched) ? passer : undefined
-    const routeMastery = (route === 'slant' && play.kind === 'quick-pass' || route === 'go' && deep)
+    const routeMastery: PlayEstimate['routeMastery'] = (route === 'slant' && play.kind === 'quick-pass' || route === 'go' && deep)
       && !coverageDefender && masteryOrder(receiver, route)?.signature === 'route-finisher' ? { player: receiver, kind: route } : undefined
     const matchup = (coverage > 0 && passer.technique === 'thread-pass' ? 7 : 0)
       + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0) + (pocketMastery ? 8 : 0) + (routeMastery ? 7 : 0)
