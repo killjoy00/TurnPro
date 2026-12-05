@@ -38,7 +38,7 @@ const positionStats: Record<Sport, readonly (readonly Stat[])[]> = {
   football: [['completions', 'interceptions'], ['pickups', 'touchdowns', 'stops', 'catches', 'interceptions', 'sacks'], ['sacks', 'stops'], ['stops', 'sacks'], ['stops', 'interceptions', 'sacks'], ['stops', 'sacks'], ['sacks', 'stops'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'stops', 'interceptions', 'sacks']],
 }
 export function positionStatGoals(sport: Sport, slot: number): StatGoal[] {
-  return (positionStats[sport][slot] ?? []).map(stat => `stat/${sport}/${stat}`)
+  return (positionStats[sport][slot] ?? []).map<StatGoal>(stat => `stat/${sport}/${stat}`)
 }
 export function goalFitsPosition(sport: Sport, stat: Stat, slot: number): boolean {
   return positionStats[sport][slot]?.includes(stat) ?? false
