@@ -196,6 +196,35 @@ export async function playResolution(
     }
   }
 
+  // Celebration is presentation-only: the actor stays at the recorded spot and
+  // the sprite returns to its neutral transform before the next restart.
+  async function celebrate(id: string | undefined, team: number) {
+    if (!id || signal.aborted || !broadcast) return
+    const player = players.get(id)
+    const marker = markers.get(id)
+    const point = positions.get(id)
+    const canvas = marker?.querySelector<HTMLCanvasElement>('.hooper, .field-athlete')
+    if (!player || player.team !== team || !marker || !point || !canvas) return
+    const height = canvas.getBoundingClientRect().height
+    const lift = Math.min(16, height * (basketball ? .16 : hockey ? .055 : .19))
+    const duration = basketball ? 390 : 560
+    marker.dataset.celebration = sport
+    try {
+      await Promise.all([
+        animate(canvas, [
+          { transform: 'translateY(0) scale(1, 1)' },
+          { transform: 'translateY(1px) scale(1.035, .94)', offset: .17 },
+          { transform: `translateY(-${lift}px) scale(.98, 1.035)`, offset: .43 },
+          { transform: 'translateY(0) scale(1.04, .96)', offset: .72 },
+          { transform: 'translateY(0) scale(1, 1)' },
+        ], duration, 'ease-in-out'),
+        courtSignal(point, 'possession', basketball ? 'Scored' : 'Celebration', player.name),
+      ])
+    } finally {
+      delete marker.dataset.celebration
+    }
+  }
+
   async function iceSpray(point: Point, from: Point) {
     const spray = document.createElement('span')
     spray.className = 'crease-spray'
@@ -534,6 +563,7 @@ export async function playResolution(
     } else await pause(broadcast ? 245 : 390)
     for (const marker of markers.values()) marker.classList.remove('revealed')
 
+    let footballScorer: string | undefined
     for (const event of events) {
       if (signal.aborted) break
       const cue = event.cue
@@ -573,6 +603,7 @@ export async function playResolution(
         const role = cue.action === 'kick' && football ? 'kick' : hard ? 'shoot'
           : handoff ? 'handoff' : thrown ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
         const move = cue.receive
+        if (football) footballScorer = move?.athlete
         const receiver = move && markers.get(move.athlete)
         const catchReceiver = cue.holder ? markers.get(cue.holder) : undefined
         const senderHeight = source?.querySelector('canvas')?.getBoundingClientRect().height ?? 50
@@ -610,11 +641,13 @@ export async function playResolution(
               ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             const name = players.get(cue.holder)?.name
+            feedback.sound('receive')
             await inPose(cue.holder, 'catch', async () => {
               await Promise.all([receiveBall(landing), courtSignal(cue.to, 'possession', title, name)])
             }, incoming)
           } else if (cue.action === 'pass' && cue.holder && cue.holder !== sender) {
             const kind = football || basketball ? 'gather' : hockey ? 'stick' : 'trap'
+            feedback.sound('receive')
             await inPose(cue.holder, 'catch', async () => {
               await Promise.all([receiveBall(landing), touch(cue.to, kind)])
             }, incoming)
@@ -630,6 +663,7 @@ export async function playResolution(
             const from = points[index - 1]
             const to = points[index]
             const bank = broadcast && hockey && cue.via && index === 2
+            if (bank) feedback.sound('board')
             const throwBall = airborne ? flyBall(from, to, duration, launch, peak, landing)
               : simpleArc ? animate(ball, flightFrames(from, to, 0, 15, 0).map(({ point, offset, lift }) =>
                 ({ ...location(point), offset, translate: ballLift(lift) })), duration, 'linear')
@@ -641,6 +675,7 @@ export async function playResolution(
             if (broadcast && handoff && move && index === 1 && !signal.aborted) {
               holder = move.athlete
               updateHolder(holder)
+              feedback.sound('exchange')
               await inPose(holder, 'take-handoff', () => touch(to, 'exchange', 118), travelDirection(to, from))
             }
           }
@@ -661,7 +696,8 @@ export async function playResolution(
         else await release()
         if (signal.aborted) break
         await Promise.all([arrival, broadcast && hockey && cue.via && cue.action === 'pass'
-          ? courtSignal(cue.via, 'restart', 'Off the boards') : undefined])
+          ? courtSignal(cue.via, 'restart', 'Off the boards') : undefined,
+          broadcast && event.kind === 'score' ? celebrate(sender, event.team) : undefined])
         ball.style.removeProperty('translate')
         ball.style.removeProperty('rotate')
         ballAt = cue.to
@@ -699,6 +735,8 @@ export async function playResolution(
         status.textContent = event.text
         if (broadcast && event.kind === 'score' && cue?.type === 'ball') {
           await courtSignal(cue.to, basketball ? 'rim' : 'goal')
+        } else if (football && broadcast && event.kind === 'score' && event.points === 7) {
+          await Promise.all([pause(575), celebrate(footballScorer, event.team)])
         } else if (!broadcast || !cue || cue.type !== 'ball' || !cue.holder) {
           await pause(event.kind === 'score' ? 575 : 290)
         }
