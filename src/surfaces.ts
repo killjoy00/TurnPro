@@ -161,6 +161,50 @@ export function drawBasketball(context: CanvasRenderingContext2D, match: Basketb
   context.restore()
 }
 
+function mapleCourt(context: CanvasRenderingContext2D, width: number, length: number) {
+  context.save()
+  context.beginPath()
+  context.rect(0, 0, width, length)
+  context.clip()
+  context.fillStyle = '#d2af7c'
+  context.fillRect(0, 0, width, length)
+  const maple = ['#f0d8ad', '#e8cca0', '#ebd0a4', '#e2c59a', '#e9d2ab', '#f2dbb6', '#dfc296']
+  const pitch = .65
+  for (let row = 0; row * pitch < width; row++) {
+    const x = row * pitch
+    let start = -(row * 37 % 79) / 10
+    for (let board = 0; start < length; board++) {
+      const seed = Math.imul((row + 1) ^ 71, Math.imul(board + 3, 0x27d4eb2d)) >>> 0
+      const span = 5.7 + (seed % 39) * .095
+      context.fillStyle = maple[(seed >>> 16) % maple.length]
+      context.fillRect(x, start, pitch - .028, span - .035)
+      const grain = x + .13 + ((seed >>> 9) % 5) * .07
+      const offset = ((seed >>> 12) % 22) / 10
+      context.strokeStyle = '#976b3b26'
+      context.lineWidth = .045
+      context.beginPath()
+      context.moveTo(grain, start + offset)
+      context.bezierCurveTo(grain + .11, start + offset + .86, grain - .095, start + span * .6, grain + .045, start + span - .45)
+      context.stroke()
+      if (seed % 4 === 1) {
+        context.strokeStyle = '#fff9da65'
+        context.beginPath()
+        context.moveTo(x + .1, start + .12)
+        context.lineTo(x + .13, start + span * .64)
+        context.stroke()
+      }
+      start += span
+    }
+  }
+  const light = context.createRadialGradient(width * .42, length * .42, 2, width * .52, length * .45, length * .61)
+  light.addColorStop(0, '#fff7db69')
+  light.addColorStop(.65, '#ffefd32c')
+  light.addColorStop(1, '#6c481e24')
+  context.fillStyle = light
+  context.fillRect(0, 0, width, length)
+  context.restore()
+}
+
 function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   const { length, width } = FULL_COURT
   const center = { x: width / 2, y: length / 2 }
@@ -170,32 +214,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   context.fillRect(-3.45, -3.45, width + 6.9, length + 6.9)
   context.fillStyle = venue.shell
   context.fillRect(-3.08, -3.08, width + 6.16, length + 6.16)
-  context.fillStyle = '#eed3a0'
-  context.fillRect(0, 0, width, length)
-
-  const maple = ['#f5d9a9', '#ecd09b', '#f0d3a1', '#e7c890', '#efd5aa', '#f6dfb7']
-  for (let row = 0; row < 51; row++) {
-    const x = row * .99
-    const jointOffset = (row * 37 % 79) / 10
-    for (let board = -1; board <= 12; board++) {
-      const y = jointOffset + board * 8.1
-      const widthOfBoard = Math.min(y + 8.08, length) - Math.max(0, y)
-      if (widthOfBoard <= 0) continue
-      context.fillStyle = maple[((row * 13 + board * 19 + row * board) % maple.length + maple.length) % maple.length]
-      context.fillRect(x, Math.max(0, y), .965, widthOfBoard)
-    }
-  }
-  context.save()
-  context.beginPath()
-  context.rect(0, 0, width, length)
-  context.clip()
-  const light = context.createRadialGradient(21, length * .42, 2, 26, length * .45, 57)
-  light.addColorStop(0, '#fff7db55')
-  light.addColorStop(.7, '#fff7db00')
-  light.addColorStop(1, '#5f361224')
-  context.fillStyle = light
-  context.fillRect(0, 0, width, length)
-  context.restore()
+  mapleCourt(context, width, length)
   context.strokeStyle = '#3c455a'
   context.lineWidth = .26
   context.strokeRect(.13, .13, width - .26, length - .26)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { spriteLook, paintSpriteColors } from '../src/sprite-look.ts'
+import { spriteLook, paintSpriteColors, silhouetteWidth } from '../src/sprite-look.ts'
+import { CLUB_UNIFORMS, jerseyInk } from '../src/club-uniforms.ts'
 import { paintSpriteEquipment } from '../src/sprite-equipment.ts'
 import { prospectClass } from '../src/prospects.ts'
 import { closeUp, projectCamera, replaySubjects } from '../src/match-camera.ts'
@@ -51,6 +52,44 @@ test('football helmet paint separates rival shells and preserves the stripe, sho
   assert.deepEqual(pixel(forge, 76, 32), pixel(breakers, 76, 32))
   assert.deepEqual(pixel(forge, 76, 63), original)
   assert.deepEqual(pixel(forge, 61, 32), [0, 0, 0, 0])
+})
+
+test('each club gets distinct jersey artwork and the texture preserves non-fabric pixels', () => {
+  const colors = Object.values(CLUB_UNIFORMS)
+  assert.equal(new Set(colors.map(kit => kit.pattern)).size, 4)
+  const source = new Uint8ClampedArray(72 * 72 * 4)
+  for (let y = 22; y < 45; y++) {
+    for (let x = 22; x < 50; x++) source.set([35, 94, 105, 255], (72 * y + x) * 4)
+  }
+  source.set([172, 113, 79, 255, 231, 231, 223, 255, 32, 79, 84, 0], 0)
+  const rendered = colors.map(kit => {
+    const image = source.slice()
+    const player = spriteLook('Vale', 'vale', kit.name !== 'Comets', kit.name)
+    paintSpriteColors(image, player, undefined, false, { width: 72, height: 72, sport: 'soccer' })
+    assert.deepEqual(image.slice(0, 12), source.slice(0, 12))
+    const material = new Set()
+    for (let y = 22; y < 45; y++) for (let x = 22; x < 50; x++) {
+      material.add(image.slice((72 * y + x) * 4, (72 * y + x) * 4 + 3).join(','))
+    }
+    assert.equal(material.size, 3, kit.name)
+    return [...material].join('/')
+  })
+  assert.equal(new Set(rendered).size, 4)
+  assert.deepEqual(jerseyInk(CLUB_UNIFORMS.Forge, 'football', .89, .28), CLUB_UNIFORMS.Forge.trim)
+  assert.deepEqual(jerseyInk(CLUB_UNIFORMS.Rovers, 'hockey', .55, .81), CLUB_UNIFORMS.Rovers.trim)
+})
+
+test('athlete silhouettes have different shoulder and hip cuts with the same foot anchor', () => {
+  const vale = spriteLook('Vale', 'vale', false)
+  const okafor = spriteLook('Okafor', 'okafor', false)
+  assert.ok(vale.height > okafor.height)
+  assert.ok(silhouetteWidth(okafor, 'basketball', .385) > silhouetteWidth(vale, 'basketball', .385))
+  assert.ok(silhouetteWidth(okafor, 'hockey', .675) > silhouetteWidth(vale, 'hockey', .675))
+  for (const look of [vale, okafor]) {
+    assert.equal(silhouetteWidth(look, 'football', 131 / 144), 1)
+  }
+  const home = spriteLook('Quinn', undefined, true, 'Forge')
+  assert.equal(home.cut, spriteLook('Quinn', undefined, true, 'Breakers').cut)
 })
 
 test('whole-play framing covers both soccer cutback legs, a hockey board bounce, and a basketball drive', () => {

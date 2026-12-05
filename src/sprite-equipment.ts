@@ -58,6 +58,30 @@ function tint(pixels: Uint8ClampedArray, i: number, color: readonly number[], mi
   for (let c = 0; c < 3; c++) pixels[i + c] = pixels[i + c] * (1 - mix) + (color[c] + light) * mix
 }
 
+function hairShape(bitmap: ImageData, x: number, y: number, scale: number, face: Face, look: SpriteLook) {
+  if (!look.hair || (look.hairStyle !== 'braids' && look.hairStyle !== 'ponytail')) return
+  const { data, width, height } = bitmap
+  const braided = look.hairStyle === 'braids'
+  const sides = face === 'side' ? [-1] : [-1, 1]
+  for (const direction of sides) {
+    for (let step = 0; step <= (braided ? 8 : 6); step++) {
+      const cx = x + direction * (9 + (face === 'side' ? step * .85 : step * .27)) * scale
+      const cy = y + (8 + step * 1.58) * scale
+      const radius = (braided ? 2.45 - step * .13 : 3.3 - step * .28) * scale
+      for (let py = Math.max(0, Math.floor(cy - radius)); py <= Math.min(height - 1, Math.ceil(cy + radius)); py++) {
+        for (let px = Math.max(0, Math.floor(cx - radius)); px <= Math.min(width - 1, Math.ceil(cx + radius)); px++) {
+          const i = (py * width + px) * 4
+          const alpha = Math.min(1, radius + .33 - Math.hypot(px - cx, py - cy))
+          if (alpha <= 0 || data[i + 3] >= 140) continue
+          const light = px < cx && braided && step % 2 === 0 ? 12 : -5
+          tint(data, i, look.hair, 1, light)
+          data[i + 3] = Math.max(data[i + 3], alpha * 230)
+        }
+      }
+    }
+  }
+}
+
 export function paintSpriteEquipment(bitmap: ImageData, sport: Sport, sprite: Tile, look: SpriteLook) {
   const { data: pixels, width, height } = bitmap
   const place = headPlace(sport, sprite, width, height)
@@ -66,6 +90,7 @@ export function paintSpriteEquipment(bitmap: ImageData, sport: Sport, sprite: Ti
   const x = Math.round(place.x)
   const y = topOfHead(pixels, width, height, x)
   if (y !== undefined) {
+    if (!helmet) hairShape(bitmap, x, y, scale, place.face, look)
     const radius = Math.round((helmet ? 13.5 : 11.5) * scale)
     const cap = Math.round((helmet ? 15 : 10) * scale)
     for (let dy = 0; dy <= cap; dy++) {
@@ -79,10 +104,11 @@ export function paintSpriteEquipment(bitmap: ImageData, sport: Sport, sprite: Ti
         if (helmet) {
           const stripe = Math.abs(dx + (place.face === 'side' ? dy * .29 - cap * .26 : 0)) < 1.8 * scale
           if (sport === 'football' && high - low < 56 && value >= 82) {
-            const paint = stripe ? bandWhite : look.helmet
+            const sideStripe = look.uniform.pattern === 'wave' && Math.abs(dx) > radius * .57 && dy > cap * .38 && dy < cap * .59
+            const paint = stripe ? bandWhite : sideStripe ? look.uniform.trim : look.helmet
             tint(pixels, i, paint, .78, (value - 180) * .65)
           } else if (sport === 'hockey' && value > 43 && dy < cap * .65 && stripe) {
-            tint(pixels, i, look.helmet, .62, (value - 130) * .55)
+            tint(pixels, i, look.uniform.trim, .69, (value - 130) * .55)
           }
         } else if (look.hair && value < 100 && r >= b && g >= b * .82) {
           const band = (look.hairStyle === 'band' || look.hairStyle === 'ponytail') && dy >= cap * .48 && dy <= cap * .8
@@ -102,7 +128,7 @@ export function paintSpriteEquipment(bitmap: ImageData, sport: Sport, sprite: Ti
       const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
       if (pixels[i + 3] > 120 && g > 124 && Math.max(r, g, b) - Math.min(r, g, b) < 64 &&
           ((x + y * .6) / scale) % 15 < 4) {
-        tint(pixels, i, look.kit ?? bandTeal, .6, (g - 173) * .54)
+        tint(pixels, i, look.uniform.trim, .7, (g - 173) * .54)
       }
     }
   }
