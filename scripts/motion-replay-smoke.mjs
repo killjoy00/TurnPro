@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
+import * as soccer from '../src/soccer.ts'
 import { createClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
@@ -40,20 +41,42 @@ function awayFootballPossession() {
   return fixture
 }
 
+function soccerKeeperSave() {
+  for (let offset = 0; offset < 50; offset++) {
+    const club = createClub('soccer')
+    club.league.seedOffset = offset * 257
+    const fixture = beginClubFixture(club)
+    const start = fixture.pending.start.match
+    soccer.athleteById(start, start.holder).position = { x: 94, y: 34 }
+    const { match, opponent } = openClubFixture(fixture)
+    const result = soccer.resolveTurn(match, [[{ athlete: match.holder, kind: 'shoot' }], opponent(match, 1)])
+    if (result.events.some(event => event.kind === 'save')) return fixture
+  }
+  throw new Error('Expected a soccer keeper save.')
+}
+
 const scenarios = [
-  { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out', actionArt: 'jump-release', outcome: /Vale catches and shoots/ },
-  { name: 'soccer-cross-and-first-touch', sport: 'soccer', drill: 'Practice a cross', actionArt: 'first-touch',
-    outcome: /Adeyemi meets the cross and shoots/, airborne: true, strideFrames: 3 },
-  { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback', actionArt: 'first-touch', outcome: /Adeyemi meets the cutback and shoots/ },
-  { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', outcome: /banks the puck along the boards/ },
-  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch', actionArt: 'pad-save', outcome: /stops the shot and leaves a rebound/ },
-  { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0], actionArt: 'secure-catch', outcome: /finds Vale|Vale catches/ },
-  { name: 'football-away-handoff', sport: 'football', saved: awayFootballPossession, strideTeams: [1], pose: 'handoff', outcome: /Park gains/ },
+  { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out',
+    art: ['screen-brace', 'contact-recoil', 'court-gather', 'jump-release'], touch: 'gather', outcome: /Vale catches and shoots/ },
+  { name: 'soccer-cross-and-first-touch', sport: 'soccer', drill: 'Practice a cross', art: ['first-touch', 'cross-swing'],
+    touch: 'trap', outcome: /Adeyemi meets the cross and shoots/, airborne: true, strideFrames: 3 },
+  { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback',
+    art: ['first-touch'], touch: 'trap', outcome: /Adeyemi meets the cutback and shoots/ },
+  { name: 'soccer-keeper-save', sport: 'soccer', saved: soccerKeeperSave, shoot: true, pose: 'catch',
+    art: ['keeper-gather'], touch: 'glove', strideFrames: 3, outcome: /saves Reed's shot and holds it/ },
+  { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', art: ['stick-release', 'puck-cushion'],
+    touch: 'stick', outcome: /banks the puck along the boards/ },
+  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch',
+    art: ['pad-save', 'stick-release'], outcome: /stops the shot and leaves a rebound/ },
+  { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0],
+    art: ['set-pads', 'throw-release', 'secure-catch'], touch: 'gather', outcome: /finds Vale|Vale catches/ },
+  { name: 'football-away-handoff', sport: 'football', saved: awayFootballPossession, strideTeams: [1], pose: 'handoff',
+    art: ['handoff-reach', 'handoff-tuck'], touch: 'exchange', outcome: /Park gains/ },
 ]
 
 const browser = await chromium.launch()
 try {
-  for (const { name, sport, drill, saved, shoot, outcome, actionArt, strideTeams = [0, 1], strideFrames = 5, pose = 'pass',
+  for (const { name, sport, drill, saved, shoot, outcome, art, touch, strideTeams = [0, 1], strideFrames = 5, pose = 'pass',
     airborne = sport === 'basketball' || sport === 'football' && pose === 'pass' } of scenarios) {
     const page = await browser.newPage({ viewport: size, reducedMotion: 'no-preference',
       ...(captureDir ? { recordVideo: { dir: captureDir, size } } : {}) })
@@ -64,12 +87,29 @@ try {
       globalThis.replayPoses = new Set()
       globalThis.replayActionArt = new Set()
       globalThis.replayContact = new Set()
+      globalThis.replayTouches = new Map()
+      globalThis.replayBall = undefined
       const observer = new MutationObserver(changes => {
         for (const { target, attributeName, addedNodes } of changes) {
           for (const node of addedNodes) {
             if (!(node instanceof Element)) continue
             if (node.matches('.flight-shadow')) globalThis.replayContact.add('airborne')
             if (node.matches('.crease-spray')) globalThis.replayContact.add('ice')
+            if (node.matches('.resolved-ball')) {
+              const style = getComputedStyle(node)
+              globalThis.replayBall = { width: parseFloat(style.width), height: parseFloat(style.height),
+                fill: `${style.backgroundColor} ${style.backgroundImage}` }
+            }
+            if (node.matches('.replay-touch')) {
+              const contact = node.dataset.contact
+              globalThis.replayContact.add(contact)
+              const ball = node.parentElement?.querySelector('.resolved-ball')
+              const carrier = node.parentElement?.querySelector('[data-carrier]')
+              globalThis.replayTouches.set(contact, {
+                aligned: node.style.left === ball?.style.left && node.style.top === ball?.style.top,
+                actor: carrier?.dataset.athlete, pose: carrier?.dataset.pose,
+              })
+            }
           }
           if (attributeName === 'data-stride' && target.dataset.stride !== undefined) {
             const marker = target.closest('[data-athlete]')
@@ -95,7 +135,8 @@ try {
       await page.reload()
       await page.getByRole('button', { name: 'Continue saved fixture' }).click()
       if (shoot) {
-        await page.getByRole('button', { name: 'Shoot plays' }).click()
+        const shooting = page.getByRole('button', { name: 'Shoot plays' })
+        if (await shooting.count()) await shooting.click()
         await page.locator('#actions [data-kind="shoot"]').click()
       }
     } else {
@@ -124,16 +165,27 @@ try {
       poses: [...globalThis.replayPoses],
       art: [...globalThis.replayActionArt],
       contact: [...globalThis.replayContact],
+      touches: Object.fromEntries(globalThis.replayTouches),
+      ball: globalThis.replayBall,
     }))
     assert.ok(observed.strides.some(([, frames]) => frames >= strideFrames), `${name}: ${JSON.stringify(observed)}`)
     for (const team of strideTeams) {
       assert.ok(observed.strides.some(([id, frames]) => id.startsWith(`${team}-`) && frames > 1), `${name}: team ${team}`)
     }
     assert.ok(observed.poses.includes(pose), name)
-    if (actionArt) assert.ok(observed.art.includes(actionArt), `${name}: ${JSON.stringify(observed)}`)
+    assert.ok(art.every(action => observed.art.includes(action)), `${name}: ${JSON.stringify(observed)}`)
+    if (touch) assert.ok(observed.touches[touch]?.aligned, name)
+    if (touch === 'exchange') {
+      assert.deepEqual(observed.touches.exchange, { aligned: true, actor: '1-o-1', pose: 'take-handoff' })
+    }
     if (sport === 'hockey') assert.ok(observed.contact.includes('ice'), name)
     assert.equal(observed.contact.includes('airborne'), airborne, name)
-    assert.equal(await page.locator('[data-action-art], .crease-spray, .flight-shadow, .scoring-contact').count(), 0)
+    const expectedBall = {
+      basketball: /255, 161, 70/, soccer: /255, 254, 250/, hockey: /99, 123, 147/, football: /121, 58, 39/,
+    }[sport]
+    assert.match(observed.ball.fill, expectedBall)
+    assert.equal(observed.ball.width > observed.ball.height, sport === 'football' || sport === 'hockey')
+    assert.equal(await page.locator('[data-action-art], .crease-spray, .flight-shadow, .scoring-contact, .replay-touch').count(), 0)
     assert.deepEqual(errors, [])
     const video = page.video()
     await page.context().close()

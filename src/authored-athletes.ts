@@ -147,8 +147,8 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
     const col = drawing === 'catch' || drawing === 'recoil' ? 1 : drawing === 'pass' || drawing === 'shoot' ? 2 : facing >= 5 ? 3 : 0
     return { sheet: 'keepers', col, row: sport === 'hockey' ? 1 : 0, width: 192, keeper: sport }
   }
-  if (sport === 'football' && (drawing === 'kick' || drawing === 'handoff')) {
-    return { sheet: 'football-contact', col: drawing === 'handoff' ? 0 : 1, row }
+  if (sport === 'football' && (drawing === 'kick' || drawing === 'handoff' || drawing === 'take-handoff')) {
+    return { sheet: 'football-contact', col: drawing === 'kick' ? 1 : 0, row }
   }
   let action: number | undefined
   if (drawing === 'pass') action = 2

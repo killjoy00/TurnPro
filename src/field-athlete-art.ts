@@ -65,7 +65,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   const release = pose === 'pass' || pose === 'shoot'
   const kick = sport === 'soccer' && release || pads && pose === 'kick'
   const stickSwing = skate && release
-  const handoff = pads && pose === 'handoff'
+  const handoff = pads && (pose === 'handoff' || pose === 'take-handoff')
   const reach = !kick && (release || pose === 'catch' || handoff)
   const lean = pose === 'recoil' ? -8 : release ? 8 : moving || skate ? 6 : 2
   const stride = moving ? Math.sin(phase * Math.PI / 3) * (skate ? 18 : 14) : 3
