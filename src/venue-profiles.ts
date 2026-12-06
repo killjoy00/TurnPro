@@ -41,3 +41,12 @@ export const VENUES = {
 export function isVenueHost(value: string): value is Team {
   return Object.hasOwn(VENUES, value)
 }
+
+
+// Shared by the cached venue illustration and its live spectator overlay.
+export const VENUE_STANDS: Record<Sport,{sides:number;ends:number;setback:number}> = {
+  basketball:{sides:13,ends:13,setback:4.2},
+  soccer:{sides:14,ends:14,setback:4},
+  hockey:{sides:13,ends:15,setback:5.5},
+  football:{sides:15,ends:16,setback:5},
+}

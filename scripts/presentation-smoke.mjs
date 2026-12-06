@@ -87,6 +87,7 @@ try {
     globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
     globalThis.celebrationFrames = new Set()
+    globalThis.venueReactions = new Set()
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
       if (this.canvas.id === 'court-lines' && text === 'SNAP') globalThis.snapMarks.add(x)
@@ -98,6 +99,7 @@ try {
           const { sprite, spriteFrame } = change.target.dataset
           globalThis.authoredActions.add(`${sprite}/${spriteFrame}`)
         }
+        if (change.attributeName === 'data-venue-reaction' && change.target.dataset.venueReaction) globalThis.venueReactions.add(change.target.dataset.venueReaction)
         if (change.attributeName === 'data-celebration-frame' && change.target.dataset.celebrationFrame !== undefined) {
           globalThis.celebrationFrames.add(change.target.dataset.celebrationFrame)
         }
@@ -123,7 +125,7 @@ try {
         }
       }
     })
-    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride', 'data-sprite-frame', 'data-celebration-frame'] })
+    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride', 'data-sprite-frame', 'data-celebration-frame', 'data-venue-reaction'] })
     const create = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       globalThis.soundOscillators++
@@ -168,6 +170,7 @@ try {
     assert.match(await impact.innerText(), sport.label)
     assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
     assert.ok(await page.evaluate(() => globalThis.soundOscillators >= 6))
+    await page.waitForFunction(()=>globalThis.venueReactions.has('score'))
     await page.waitForFunction(() => globalThis.celebrationFrames.size >= 3)
     await capture(page, `deck-${sport.sport}-celebration`)
     if (sport.sport === 'football') {
@@ -179,7 +182,7 @@ try {
       await capture(page, 'deck-football-replay-ball-spotted')
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
-    assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact, .markers.playing, [data-celebration], [data-celebration-frame]').count(), 0)
+    assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact, .markers.playing, [data-celebration], [data-celebration-frame], [data-venue-reaction]').count(), 0)
     assert.equal(await camera.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }
@@ -268,6 +271,7 @@ try {
   assert.match(await page.evaluate(() => globalThis.lastImpactLabel), /Bucket/i)
   assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact').count(), 0)
   assert.equal(await page.evaluate(() => globalThis.soundOscillators), 0)
+  assert.equal(await page.evaluate(()=>globalThis.venueReactions.size),0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])
   console.log('All four scoring sequences, authored hockey and football replay poses, live football markers, hockey line changes, sound, reduced motion, and phone layout passed.')

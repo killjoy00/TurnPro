@@ -678,6 +678,8 @@ function showQuick(resetDefense: boolean) {
 
 function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   if (!club) return
+  const opening = !club.pending ? nextFixture(club) : undefined
+  const entrance = opening ? { stage:opening.stage, week:opening.week } : undefined
   const active = club.pending ? upgradeClubFixture(club) : beginClubFixture(club, focus, bench)
   const session = openClubFixture(active)
   if (active !== club) updateClub(active)
@@ -718,10 +720,10 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   }
   const savedFocus = active.pending?.focus
   const reviewAthlete = (id: string) => showClub({ id, sport: session.sport })
-  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
-  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
-  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
-  else if (session.sport === 'football') mountFootball(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete })
+  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
+  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
+  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
+  else if (session.sport === 'football') mountFootball(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 

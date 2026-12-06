@@ -1,3 +1,4 @@
+import { mountVenueAtmosphere } from './venue-atmosphere.ts'
 import { isVenueHost, VENUES } from './venue-profiles.ts'
 import type { Team as VenueHost } from './league.ts'
 import { drawClubCrest } from './club-crests.ts'
@@ -151,6 +152,7 @@ export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   match: S
   history: LoggedTurn[]
   venueHost: VenueHost
+  entrance?: { stage:'regular'|'cup'|'final'; week:number }
   focus?: MatchFocus
   reviewAthlete(id: string): void
   opponent(match: S, team: Team): C[]
@@ -251,8 +253,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   let playback: AbortController | undefined
   let impactTimer: number | undefined
+  const atmosphere = mountVenueAtmosphere(arena,canvas,markers,motion,signal,()=>({sport:sport.id,host:venueHost,
+    width:fullCourt()?FULL_COURT.width:sport.width,height:fullCourt()?FULL_COURT.length:sport.height,enabled:broadcastView()}))
+  matchLayout.addEventListener('pointerdown',atmosphere.clearCard,{signal,capture:true})
+  matchLayout.addEventListener('keydown',atmosphere.clearCard,{signal,capture:true})
   function clearImpact() {
     window.clearTimeout(impactTimer)
+    atmosphere.clearReaction()
     impactLayer.replaceChildren()
     markers.querySelector('.mastery-flash')?.classList.remove('mastery-flash')
     delete arena.dataset.impact
@@ -298,6 +305,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       renderScore(score)
       scoreboard.dataset.scored = isHome ? 'home' : 'away'
     }
+    if(kind==='score'||kind==='save') atmosphere.react(kind,kind==='score'?teams[event.team]===venueHost:true,audioSignal)
     playMatchSound(kind === 'score' ? 'score' : kind === 'save' ? 'save' : 'stop', sport.id, audioSignal, isHome)
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
@@ -687,6 +695,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   venuePicker.addEventListener('change', () => {
     if (!chooseVenue || playback || !isVenueHost(venuePicker.value)) return
+    atmosphere.clear()
     venueHost = quickVenue = venuePicker.value
     labelVenue()
     renderBoard()
@@ -1295,6 +1304,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   commit.addEventListener('click', async () => {
     if (playback || match.turn > endTurn() || commit.disabled || handoff.open) return
+    atmosphere.clear()
     if (local && localStage === 'review') {
       passControls(firstTeam(), false)
       return
@@ -1419,6 +1429,18 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     render()
     if (local && match.turn <= endTurn()) commit.focus({ preventScroll: true })
     recordTurn(turn, resolution.events)
+    if (!local && !sport.trialAthlete && !motion.matches && broadcastView()) {
+      const final = match.turn > endTurn()
+      const interval = resolution.events.find(event => event.cue?.type === 'reset' && (event.cue.reason === 'period' || event.cue.reason === 'halftime')
+        || event.cue?.type === 'formation' && event.cue.reason === 'halftime' || event.text === 'End of the first period.')
+      if (final || interval) {
+        const title = final ? match.score[0]===match.score[1] ? 'Draw' : `${teams[match.score[0]>match.score[1]?0:1]} win` : sport.id==='hockey'?'Intermission':'Interval'
+        atmosphere.sequence({kind:final?'final':'interval',tag:final?'Final score':'Match interval',title,
+          detail:VENUES[venueHost].names[sport.id],teams,score:match.score},1800)
+        const hostWon=final&&match.score[0]!==match.score[1]&&teams[match.score[0]>match.score[1]?0:1]===venueHost
+        atmosphere.react(final?'final':'interval',!final||hostWon,signal,1200)
+      }
+    }
     if (projectedDrive) {
       const actual = resolution.events.find(event => event.drive?.athlete === attemptedDrive?.athlete)?.drive
       if (actual) {
@@ -1443,6 +1465,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
 
   function restart(next: S, message: string, practiceSteps: readonly PracticeStep[] = []) {
     endPlayback()
+    atmosphere.clear()
     clearImpact()
     steps = practiceSteps
     category = undefined
@@ -1526,11 +1549,18 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   fitArena()
   let previousSize = size()
   if (previousSize !== initialSize) renderBoard()
+  if (season?.entrance && match.turn===1 && broadcastView() && !motion.matches) {
+    const {stage,week}=season.entrance
+    atmosphere.sequence({kind:'intro',tag:stage==='regular'?`Week ${week} · League fixture`:stage==='cup'?'Cup fixture':'Championship final',
+      title:VENUES[venueHost].names[sport.id],detail:venueHost===teams[0]?'Home fixture':'Road fixture',teams})
+    atmosphere.react('intro',true,signal,1200)
+  }
   const resize = new ResizeObserver(() => {
     fitArena()
     const changed = size()
     if (changed === previousSize) return
     previousSize = changed
+    atmosphere.clearReaction()
     if (playback && camera) playback.abort()
     if (!broadcastView() || playback) return
     const current = document.activeElement as HTMLButtonElement | null

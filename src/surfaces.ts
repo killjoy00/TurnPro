@@ -3,7 +3,7 @@ import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './b
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
 import { endZoneWordmark, footballApron, hockeyApron, surfaceCrest, venueStands } from './venue-art.ts'
-import { VENUES } from './venue-profiles.ts'
+import { VENUES, VENUE_STANDS } from './venue-profiles.ts'
 import type { Team } from './league.ts'
 
 function floor(context: CanvasRenderingContext2D, width: number, height: number, colors: [string, string, string]) {
@@ -209,7 +209,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   const { length, width } = FULL_COURT
   const center = { x: width / 2, y: length / 2 }
   const venue = VENUES[host]
-  venueStands(context, width, length, host, { sides: 13, ends: 13, setback: 4.2 })
+  venueStands(context, width, length, host, VENUE_STANDS.basketball)
   context.fillStyle = venue.rail
   context.fillRect(-3.45, -3.45, width + 6.9, length + 6.9)
   context.fillStyle = venue.shell
@@ -338,7 +338,7 @@ export function drawSoccer(context: CanvasRenderingContext2D, _match?: unknown, 
   const { width, length } = PITCH
   const mid = length / 2
   const venue = VENUES[host]
-  venueStands(context, width, length, host, { sides: 14, ends: 14, setback: 4 })
+  venueStands(context, width, length, host, VENUE_STANDS.soccer)
   arenaRail(context, width, length, venue.terrace, venue.rail)
   const strip = width / 12
   for (let stripe = 0; stripe < 12; stripe++) {
