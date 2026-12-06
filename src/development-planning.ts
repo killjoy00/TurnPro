@@ -13,7 +13,7 @@ function opportunity(sport:Sport,stat:Stat,slot:number,rotation=false):Opportuni
   return rotation || sport==='hockey'&&slot>=5&&slot<10 ? 'rotation':'starter'
 }
 function forecast(club:Club,id:string,sport:Sport,stat:Stat):GoalFixture[]{
-  return seasonSchedule(club,club.season).flatMap((fixture,index)=>{
+  return seasonSchedule(club,club.season).flatMap<GoalFixture>((fixture,index)=>{
     if(index<club.results.length||fixture.sport!==sport)return []
     const active=Boolean(club.pending&&index===club.results.length)
     const frozen=active?club.pending?.start:undefined
