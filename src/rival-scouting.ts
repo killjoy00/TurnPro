@@ -7,6 +7,7 @@ import type { FixtureStart } from './fixture-start.ts'
 import type { Signature } from './athlete-abilities.ts'
 import type { FocusId } from './match-focus.ts'
 import { initialRivalRosters, rivalLineup, type RivalPlayer } from './rival-rosters.ts'
+import { prepareRivalFixture, withRivalPreparation, rivalPreparationDescription } from './rival-strategy.ts'
 
 type System<T extends Sport = Sport> = Pick<Fixture, T>
 
@@ -90,12 +91,14 @@ function lastMeeting(record: SeasonRecord, season: number, { sport, rival }: Fix
 
 export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: number, prior?: SeasonRecord, start?: FixtureStart) {
   const { rival, sport } = fixture
-  const system = capturedSystem(fixture, start)
-  const label = defenseLabel(sport, system)
+  const preparation = start ? start.preparation : prepareRivalFixture(record,season,fixture,prior)
+  const preparedFixture = { ...fixture, ...capturedSystem(withRivalPreparation(fixture,preparation), start) }
+  const label = defenseLabel(sport, preparedFixture)
+  const baseLabel = defenseLabel(sport,fixture)
   const form = record.league ? rivalSportForm(record, rival, sport) : undefined
   const priorForm = prior?.league ? rivalSportForm(prior, rival, sport) : undefined
   const previousLabel = prior && defenseLabel(sport, rivalDefenses(rival, prior.league?.alternateDefenses))
-  const changed = previousLabel !== undefined && previousLabel !== label
+  const changed = previousLabel !== undefined && previousLabel !== baseLabel
   const lineup = start ? start.rival?.lineup : record.league
     ? rivalLineup(record.league.rivals ?? initialRivalRosters(), rival, sport) : undefined
   const primary = capturedSignature(fixture, start)
@@ -113,7 +116,8 @@ export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: num
     + (player.build ? Math.max(player.build.passing, player.build.finishing, player.build.keeping) / 10 + player.build.defense / 4 : 0)
   const threats = lineup && [...lineup].sort((a, b) => priority(b) - priority(a)).slice(0, 3)
 
-  return { label, ...opponentRead(sport, system), form, priorForm, previousLabel, changed, meeting, signature,
+  return { label, baseLabel, preparedFixture, preparation: preparation && rivalPreparationDescription(preparation),
+    ...opponentRead(sport, preparedFixture), form, priorForm, previousLabel, changed, meeting, signature,
     lineup, threats, arrivals, changes, need: start ? undefined : record.league?.rivals?.needs?.[rival]?.[sport],
     signatureResponse: signature ? SIGNATURE_RESPONSES[signature]?.[sport] : undefined }
 }

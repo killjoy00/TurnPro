@@ -85,6 +85,19 @@ try {
   await card.getByRole('button',{name:'Apply partnership lineup'}).click()
   assert.deepEqual((await save(desktop)).lineups.basketball,alternative.plan.lineup)
   assert.ok(await partnerships.evaluate(node=>node.open))
+  let rematchClub = createClub('basketball')
+  for (let i=0;i<3;i++) {
+    const active=beginClubFixture(rematchClub)
+    rematchClub=settleFixture(active,[6,2],openClubFixture(active).match.athletes,undefined,undefined,
+      i===0?new Map([[active.pending.start.starters[0],{assists:3,shots:3,makes:3}]]):undefined)
+  }
+  await openClub(desktop,rematchClub)
+  const rematch=desktop.getByRole('region',{name:'Forge scouting report'})
+  assert.match(await rematch.locator('.rematch-preparation').innerText(),/3 assists · Season 1, fixture 1/)
+  assert.match(await rematch.innerText(),/Deny passes/)
+  await capture(rematch,'rematch-preparation')
+  await desktop.getByRole('button',{name:'Play fixture'}).click()
+  assert.equal((await save(desktop)).pending.start.defense,'pressure')
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
   phone.on('pageerror', error => errors.push(error.message))
   const first = createClub('hockey')

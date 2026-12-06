@@ -65,7 +65,7 @@ export function scoutingTarget(fixture: Fixture, club: Club): Prep {
     'chip-release': { football: { slots: [1, 4, 10], weights: { defense: 2, awareness: 1 }, reason: `Keep an underneath defender ready for ${name}'s outlet.` } },
   }
   const counter = scout.signature && counters[scout.signature]?.[fixture.sport]
-  const target = counter || schemeTarget(fixture)
+  const target = counter || schemeTarget(scout.preparedFixture)
   return { ...target, focus: target.focus ?? scout.focus }
 }
 

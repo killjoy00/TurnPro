@@ -457,8 +457,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
+      ${scout.preparation ? `<div class="scout-response rematch-preparation"><b>Rematch preparation</b><p>${scout.preparation.evidence}</p><p>${scout.preparation.response}</p><small>Based on completed match statistics, not your current orders.</small></div>` : ''}
       ${scout.need ? `<p class="offseason-priority">Offseason priority · ${scout.need === 'attack' ? 'Chance creation and finishing' : scout.need === 'defense' ? 'Defensive cover' : 'Squad depth'}</p>` : ''}
-      ${scout.changed ? `<p class="offseason-scout">${scout.priorForm && scout.priorForm.losses > scout.priorForm.wins ? 'After a losing league record last season, ' : ''}${fixture.rival} switched from “${scout.previousLabel}” to “${scout.label}”.</p>` : ''}
+      ${scout.changed ? `<p class="offseason-scout">${scout.priorForm && scout.priorForm.losses > scout.priorForm.wins ? 'After a losing league record last season, ' : ''}${fixture.rival} switched from “${scout.previousLabel}” to “${scout.baseLabel}”.</p>` : ''}
       <dl class="scouting-form">
         ${scout.form ? `<div><dt>This season’s league form</dt><dd>${formText(scout.form)}</dd></div>` : ''}
         ${scout.priorForm ? `<div><dt>Last season’s league form</dt><dd>${formText(scout.priorForm)}</dd></div>` : ''}
