@@ -2,7 +2,7 @@ import { parseStatGoal, roleStatGoal } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
 import { developmentGoalLabel, renderAthleteSeason } from './athlete-season-view.ts'
-import { athleteSeason, availableDevelopmentGoals, type GoalFocus } from './athlete-season.ts'
+import { athleteSeason, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
@@ -10,7 +10,7 @@ import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  athleteIdentity, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  athleteIdentity, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, setDevelopmentGoal, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -26,6 +26,7 @@ import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
 import { applyScoutRecommendation, recommendLineup, scoutingTarget } from './scout-preparation.ts'
+import { teamCombinations } from './team-building.ts'
 import { rivalTrainingTrait, type RivalPlayer } from './rival-rosters.ts'
 import type { Technique } from './match.ts'
 import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
@@ -451,6 +452,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${editable && scoutTarget.focus && scoutTarget.focus !== selectedFocus && scoutTarget.focus !== scout?.focus
         ? `<button type="button" class="top-action" data-scout-focus="${scoutTarget.focus}">Set focus · ${MATCH_FOCUSES[scoutTarget.focus].label}</button>` : ''}
     </div>` : ''
+    const combinations = fixture && !club.pending ? teamCombinations(club, fixture) : []
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
@@ -466,6 +468,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <p>${SIGNATURES[scout.signature].detail}</p>
         ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
       ${scoutSelection}
+      ${combinations.length ? `<details class="scout-combinations"><summary>Complementary team combinations</summary><p class="muted">Pairs use actual lineup assignments, trained ratings, equipped techniques and stamina. Execute the two compatible orders together when the match situation permits.</p>${combinations.map(pair => `<div class="scout-response"><b>${pair.title}</b><p>${pair.first.name} (${pair.first.position}) · ${pair.orders[0]}<br>${pair.second.name} (${pair.second.position}) · ${pair.orders[1]}</p>${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
       ${rivalPlayers}
     </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
@@ -496,7 +499,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const slot = club.lineups[sport].indexOf(athlete)
       return slot >= 0 && (sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))
     })
-    const availableGoals = availableDevelopmentGoals(club, club.season, player.specialty)
+    const availableGoals = availableAthleteGoals(club, athlete)
     if (record.goal && !availableGoals.includes(record.goal.focus)) availableGoals.push(record.goal.focus)
     const goalOptions = availableGoals.map(focus =>
       `<option value="${focus}" ${focus === record.goal?.focus ? 'selected' : ''}>${isContributionGoal(focus) || parseStatGoal(focus) ? developmentGoalLabel(focus, SPORT) : focus === 'multi-sport' ? 'Multi-sport starter' : SPORT[focus as Sport] + ' specialist'}</option>`).join('')
@@ -511,16 +514,17 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const jobGoal = roleStatGoal(player.specialty, sport)
         const goalMatch = performanceGoal && performanceGoal.sport === sport
         const canPlanGoal = availableGoals.includes(jobGoal)
+        const advice = developmentPositionAdvice(club, athlete, goalMatch && record.goal ? record.goal.focus : jobGoal)
         return `<article ${goalMatch ? 'class="preseason-goal-sport"' : ''}><h4>${SPORT[sport]}</h4><b>${slot < 0 ? 'Available from the bench' : ROLES[sport][slot]}</b>
           <p>${slot < 0 ? 'Out of the lineup' : reserve ? 'Reserve line' : 'Starter'} · Skill ${baseSkill(info, sport) + development(player, sport)}</p>
           <small>${games.filter(game => game.sport === sport).length} scheduled fixtures</small>
-          ${goalMatch && record.goal ? `<p class="preseason-role-target">Goal · ${developmentGoalLabel(record.goal.focus, SPORT, true)}${slot < 0 ? ' · Plan playing time' : ''}</p>`
-            : canPlanGoal ? `<p class="preseason-role-target">${player.specialty} target · ${developmentGoalLabel(jobGoal, SPORT, true)}</p>` : ''}</article>`
+          ${goalMatch && record.goal ? `<p class="preseason-role-target">Goal · ${developmentGoalLabel(record.goal.focus, SPORT, true)}${advice && !advice.fits ? ` · Target positions: ${advice.roles.join(', ')}` : ' · Position aligned'}</p>`
+            : canPlanGoal ? `<p class="preseason-role-target">${player.specialty} target · ${developmentGoalLabel(jobGoal, SPORT, true)}${advice && !advice.fits ? ` · Consider ${advice.roles.join(', ')}` : ''}</p>` : ''}</article>`
       }).join('')}</div>
       <div class="preseason-planning">
         <div><h4>Season development goal</h4><label class="lineup-choice">Development plan
           <select id="preseason-goal" ${preseason ? '' : 'disabled'}><option value="">No development goal</option>${goalOptions}</select>
-        </label><p>Choose an appearance goal or a performance goal. For a performance goal, count one qualifying play per fixture.</p>
+        </label><p>Choose an appearance goal or a performance goal. New position-development goals count one qualifying fixture played in a compatible position.</p>
         ${record.goal?.focus === 'multi-sport' && starterSports.length < 2 ? '<p class="muted">Add a second starting assignment in Squad to support this goal.</p>' : ''}
         ${record.goal && record.goal.focus !== 'multi-sport' && !isContributionGoal(record.goal.focus) && !parseStatGoal(record.goal.focus) && !starterSports.includes(record.goal.focus as Sport)
           ? `<p class="muted">Plan appearances in ${SPORT[record.goal.focus as Sport]} to support this goal.</p>` : ''}</div>

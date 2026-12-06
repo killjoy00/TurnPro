@@ -1,4 +1,4 @@
-import { parseStatGoal, roleStatGoal, statRows, type MatchStats, type StatGoal } from './match-stats.ts'
+import { goalFitsPosition, parseStatGoal, roleStatGoal, statRows, type MatchStats, type StatGoal } from './match-stats.ts'
 import { addContribution, CONTRIBUTIONS, isContributionGoal, type ContributionGoal, type ContributionKind, type ContributionTotals } from './career-contributions.ts'
 import type { Signature } from './athlete-abilities.ts'
 import { seasonOutcome, seasonSchedule, SPORTS, type SeasonRecord, type Sport } from './league.ts'
@@ -7,7 +7,7 @@ import type { Specialty } from './progression.ts'
 export const SPECIALIST_APPEARANCES = 3
 export const CONTRIBUTION_FIXTURES = 3
 export type GoalFocus = Sport | 'multi-sport' | ContributionGoal | StatGoal
-export type DevelopmentGoal = { focus: GoalFocus; from: number }
+export type DevelopmentGoal = { focus: GoalFocus; from: number; positionAware?: true }
 export type MasteryMilestone = [specialty: Specialty, rank: 'Practiced' | 'Mastered' | 'Advanced' | 'Expert']
 // Keep a season's match history compact. The fixture supplies the sport, opponent and result.
 export type AthleteAppearance = [id: string, slot: number, orders: number, xp: number, mastery?: MasteryMilestone | null, contributions?: ContributionTotals, stats?: MatchStats]
@@ -69,7 +69,8 @@ export function athleteSeason(record: SeasonRecord, season: number, id: string) 
   const goalFocus = goal?.focus
   const statGoal = parseStatGoal(goalFocus)
   const progress = goalFocus ? {
-    count: statGoal ? qualifying.filter(game => game.fixture.sport === statGoal.sport && Boolean(game.stats?.[statGoal.stat])).length : isContributionGoal(goalFocus) ? qualifying.filter(game => Boolean(game.contributions?.[goalFocus])).length
+    count: statGoal ? qualifying.filter(game => game.fixture.sport === statGoal.sport && Boolean(game.stats?.[statGoal.stat])
+      && (!goal?.positionAware || goalFitsPosition(statGoal.sport, statGoal.stat, game.slot))).length : isContributionGoal(goalFocus) ? qualifying.filter(game => Boolean(game.contributions?.[goalFocus])).length
       : goalFocus === 'multi-sport' ? sports.size : qualifying.filter(game => game.fixture.sport === goalFocus).length,
     target: statGoal || isContributionGoal(goalFocus) ? CONTRIBUTION_FIXTURES : goalFocus === 'multi-sport' ? 2 : SPECIALIST_APPEARANCES,
   } : undefined

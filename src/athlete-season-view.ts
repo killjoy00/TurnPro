@@ -1,8 +1,8 @@
 import { parseStatGoal, statName, statRows } from './match-stats.ts'
 import { CONTRIBUTIONS, contributionExperience, isContributionGoal, recordedContributions } from './career-contributions.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
-import { athleteSeason, availableDevelopmentGoals, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
-import { clubAthlete, roleName, type Club, type Sport } from './club.ts'
+import { athleteSeason, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
+import { availableAthleteGoals, developmentPositionAdvice, roleName, type Club, type Sport } from './club.ts'
 import { seasonSchedule, type SeasonRecord } from './league.ts'
 
 export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, string>, short = false) {
@@ -20,17 +20,19 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
   function renderGoal(season: ReturnType<typeof athleteSeason>, live: boolean) {
     const { goal, progress } = season
     const complete = progress && progress.count >= progress.target
-    const available = live && editable ? availableDevelopmentGoals(club, club.season, clubAthlete(club, id).specialty) : []
+    const available = live && editable ? availableAthleteGoals(club, id) : []
     if (!goal && (!live || !available.length)) return ''
     if (goal && !available.includes(goal.focus)) available.push(goal.focus)
     const canEdit = live && editable && !complete
+    const advice = live && goal && developmentPositionAdvice(club, id, goal.focus)
     return `<div class="season-goal">
       ${canEdit ? `<label for="development-goal">Development goal</label>
         <select id="development-goal"><option value="">Choose a goal</option>
           ${available.map(focus => `<option value="${focus}" ${goal?.focus === focus ? 'selected' : ''}>${goalLabel(focus)}</option>`).join('')}
         </select>` : `<b>${goalLabel(goal!.focus)}</b>`}
       ${progress ? `<p>${Math.min(progress.count, progress.target)} of ${progress.target} · ${complete ? 'Goal complete' : 'In progress'}</p>` : ''}
-      ${canEdit ? '<p class="muted">Only fixtures played after choosing the goal count. A performance goal counts each qualifying fixture once.</p>' : ''}
+      ${goal?.positionAware && advice ? `<p class="muted">${advice.fits ? 'Current position supports this goal.' : 'Adjust the lineup to support this goal.'} Target positions: ${advice.roles.join(', ')}.</p>` : ''}
+      ${canEdit ? '<p class="muted">Only fixtures played after choosing the goal count. New position-development goals require a qualifying play in a compatible position.</p>' : ''}
     </div>`
   }
 

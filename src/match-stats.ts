@@ -30,6 +30,20 @@ const goals: Record<Specialty, Record<Sport, Stat>> = {
   Tactician: { basketball: 'steals', soccer: 'chances', hockey: 'recoveries', football: 'pickups' },
 }
 
+// Role development refers to the actual lineup slot recorded in the fixture.
+const positionStats: Record<Sport, readonly (readonly Stat[])[]> = {
+  basketball: [['assists', 'steals', 'makes'], ['makes', 'assists', 'steals'], ['makes', 'steals', 'rebounds'], ['rebounds', 'screens', 'makes'], ['rebounds', 'screens', 'makes']],
+  soccer: [['saves'], ['tackles', 'interceptions'], ['interceptions', 'tackles'], ['interceptions', 'tackles'], ['tackles', 'interceptions'], ['interceptions', 'tackles', 'chances'], ['chances', 'assists', 'interceptions'], ['chances', 'assists', 'goals'], ['chances', 'assists', 'shots', 'goals'], ['goals', 'shots', 'assists'], ['chances', 'assists', 'shots', 'goals']],
+  hockey: [['assists', 'goals', 'recoveries'], ['goals', 'shots', 'screens', 'assists'], ['goals', 'shots', 'screens', 'assists'], ['recoveries', 'assists', 'shots'], ['recoveries', 'assists', 'shots'], ['assists', 'goals', 'recoveries'], ['goals', 'shots', 'screens', 'assists'], ['goals', 'shots', 'screens', 'assists'], ['recoveries', 'assists', 'shots'], ['recoveries', 'assists', 'shots'], ['saves']],
+  football: [['completions', 'interceptions'], ['pickups', 'touchdowns', 'stops', 'catches', 'interceptions', 'sacks'], ['sacks', 'stops'], ['stops', 'sacks'], ['stops', 'interceptions', 'sacks'], ['stops', 'sacks'], ['sacks', 'stops'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'interceptions'], ['catches', 'touchdowns', 'stops', 'interceptions', 'sacks']],
+}
+export function positionStatGoals(sport: Sport, slot: number): StatGoal[] {
+  return (positionStats[sport][slot] ?? []).map<StatGoal>(stat => `stat/${sport}/${stat}`)
+}
+export function goalFitsPosition(sport: Sport, stat: Stat, slot: number): boolean {
+  return positionStats[sport][slot]?.includes(stat) ?? false
+}
+
 export function roleStatGoal(job: Specialty, sport: Sport): StatGoal {
   return `stat/${sport}/${goals[job][sport]}`
 }
