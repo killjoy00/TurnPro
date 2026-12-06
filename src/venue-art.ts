@@ -1,6 +1,6 @@
 import { paintClubCrest } from './club-crests.ts'
-import type { Team } from './league.ts'
-import { VENUES } from './venue-profiles.ts'
+import type { Sport, Team } from './league.ts'
+import { VENUES, VENUE_STANDS } from './venue-profiles.ts'
 
 function rect(context: CanvasRenderingContext2D, color: string, x: number, y: number, width: number, height: number) {
   context.fillStyle = color
@@ -59,6 +59,23 @@ function spectators(context: CanvasRenderingContext2D, x: number, y: number, tre
   if (index % 7 !== 0) rect(context, '#25303d', x + tilt - .195 * size, y + tread * .072, .39 * size, tread * .101)
 }
 
+function terraceSeats(length:number,depth:number,setback:number) {
+  const section=length/Math.max(3,Math.round(length/17))
+  const stairs=Math.min(1.25,section*.11)
+  const tread=(depth-setback-2.1)/3
+  const seats:{x:number;y:number;row:number;index:number;tread:number}[]=[]
+  for(let row=0;row<3;row++){
+    const y=-setback-(row+1)*tread
+    for(let seat=1;seat<length-.8;seat+=1.45){
+      const x=seat+(row%2)*.4
+      const aisle=(x+stairs/2)%section
+      if(aisle<stairs || (seat*19+row*13)%9<1.2) continue
+      seats.push({x,y,row,index:Math.floor(seat*19+row*13),tread})
+    }
+  }
+  return seats
+}
+
 // Draw in sideline coordinates, with the playing boundary at y = 0.
 function terrace(context: CanvasRenderingContext2D, length: number, depth: number, setback: number, host: Team) {
   const { shell, terrace, rail, light, crowd, canopy } = VENUES[host]
@@ -74,11 +91,8 @@ function terrace(context: CanvasRenderingContext2D, length: number, depth: numbe
   for (let row = 0; row < 3; row++) {
     const y = -setback - (row + 1) * tread
     rect(context, shell, .2, y + tread * .78, length - .4, tread * .22)
-    for (let seat = 1; seat < length - .8; seat += 1.45) {
-      const x = seat + (row % 2) * .4
-      const aisle = (x + stairs / 2) % section
-      if (aisle < stairs || (seat * 19 + row * 13) % 9 < 1.2) continue
-      spectators(context, x, y, tread, crowd, Math.floor(seat * 19 + row * 13))
+    for(const seat of terraceSeats(length,depth,setback).filter(seat=>seat.row===row)){
+      spectators(context,seat.x,seat.y,seat.tread,crowd,seat.index)
     }
   }
 
@@ -165,7 +179,7 @@ export function surfaceCrest(context: CanvasRenderingContext2D, host: Team,
 
 // The playing surface draws over the inner lip of these off-field structures.
 export function hockeyApron(context: CanvasRenderingContext2D, width: number, height: number, host: Team) {
-  venueStands(context, width, height, host, { sides: 13, ends: 15, setback: 5.5 })
+  venueStands(context, width, height, host, VENUE_STANDS.hockey)
   const { rail, terrace } = VENUES[host]
   for (const side of [-1, 1]) {
     context.save()
@@ -204,7 +218,7 @@ export function hockeyApron(context: CanvasRenderingContext2D, width: number, he
 }
 
 export function footballApron(context: CanvasRenderingContext2D, width: number, height: number, host: Team) {
-  venueStands(context, width, height, host, { sides: 15, ends: 16, setback: 5 })
+  venueStands(context, width, height, host, VENUE_STANDS.football)
   const { rail, terrace } = VENUES[host]
   for (const side of [-1, 1]) {
     context.save()
@@ -242,4 +256,65 @@ export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: numb
   context.fillStyle = VENUES[host].light
   context.fillText(host.toUpperCase(), 0, 0)
   context.restore()
+}
+
+
+export type CrowdReaction = 'intro' | 'score' | 'save' | 'interval' | 'final'
+export function paintCrowdReaction(context:CanvasRenderingContext2D,width:number,height:number,sport:Sport,host:Team,
+  progress:number,reaction:CrowdReaction,hostFriendly:boolean) {
+  const {sides,ends,setback}=VENUE_STANDS[sport]
+  const venue=VENUES[host]
+  const fraction=hostFriendly?(reaction==='score'||reaction==='final' ? .72 : .48) : .23
+  const envelope=Math.sin(Math.PI*Math.max(0,Math.min(1,progress)))
+  if(envelope<=0) return
+  // Each raised arm attaches to an actual seat in the cached venue. The
+  // overlay never paints inside the playing boundary and follows the court
+  // projection, including portrait rotation and the contextual camera.
+  for(const [side,[x,y,angle,length,depth]] of [
+    [0,[0,0,0,width,sides]],[1,[width,height,Math.PI,width,sides]],
+    [2,[width,0,Math.PI/2,height,ends]],[3,[0,height,-Math.PI/2,height,ends]],
+  ] as const){
+    context.save()
+    context.translate(x,y);context.rotate(angle)
+    context.lineCap='round';context.lineJoin='round'
+    for(const seat of terraceSeats(length,depth,setback)){
+      const {x,y,row,index,tread}=seat
+      const selection=((index*37+side*29+row*13)%101)/101
+      if(selection>fraction)continue
+      const wave=Math.max(0,Math.sin(Math.PI*(progress*1.28-x/length*.28-row*.045)))
+      const lift=wave*envelope
+      if(lift<.07)continue
+      const body=.73+index%3*.12
+      const shoulder=y+tread*.42
+      const raised=shoulder-tread*(.26+.28*lift)
+      context.globalAlpha=Math.min(1,lift*1.8)
+      context.lineWidth=.23*body
+      context.strokeStyle=venue.crowd[index%venue.crowd.length]
+      context.beginPath()
+      context.moveTo(x-body*.35,shoulder)
+      context.lineTo(x-body*.62,shoulder-tread*.13)
+      context.lineTo(x-body*.58,raised)
+      context.moveTo(x+body*.35,shoulder)
+      context.lineTo(x+body*.63,shoulder-tread*.15)
+      context.lineTo(x+body*.62,raised-tread*.07)
+      context.stroke()
+      context.fillStyle=faces[(index*7+Math.floor(index/3))%faces.length]
+      context.beginPath()
+      context.arc(x-body*.58,raised,.105*body,0,Math.PI*2)
+      context.arc(x+body*.62,raised-tread*.07,.105*body,0,Math.PI*2)
+      context.fill()
+      // Club-specific supporter pennants and scarves appear only for the
+      // stronger reaction. Colors are from the actual venue's palette.
+      if(hostFriendly&&index%11===0&&reaction!=='save'){
+        const flag=raised-tread*.37
+        context.strokeStyle=venue.rail;context.lineWidth=.11
+        context.beginPath();context.moveTo(x+body*.62,raised);context.lineTo(x+body*.62,flag);context.stroke()
+        context.fillStyle=venue.light
+        context.beginPath();context.moveTo(x+body*.62,flag)
+        context.lineTo(x+body*(1.35+.15*wave),flag+tread*.11)
+        context.lineTo(x+body*.62,flag+tread*.24);context.closePath();context.fill()
+      }
+    }
+    context.restore()
+  }
 }
