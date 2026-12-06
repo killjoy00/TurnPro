@@ -13,6 +13,7 @@ import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
 import { SITUATIONAL_DRILLS } from './progression.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
 import type { Fixture, Sport } from './league.ts'
+import { validRivalPreparation, type RivalPreparation } from './rival-strategy.ts'
 
 export const FIXTURE_START_V1 = 1
 export const FIXTURE_START_V2 = 2
@@ -35,6 +36,7 @@ export type FixtureStart = SportStart & {
   version: typeof FIXTURE_START_V1 | typeof FIXTURE_START_V2
   identities?: AthleteIdentity[]
   rival?: FixtureRival
+  preparation?: RivalPreparation
   opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
     | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8
   starters: string[]
@@ -115,6 +117,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const opponent = value.rival
   if (opponent !== undefined && (value.version !== FIXTURE_START_V2 || !validFixtureRival(opponent, fixture.rival, sport)
     || (fixture.stage === 'regular') !== (opponent.otherScore !== undefined))) return false
+  const capturedStyle = sport === 'basketball' ? value.defense : sport === 'soccer' ? (Array.isArray(match.shapes) ? match.shapes[1] : undefined) : value.style
+  if (value.preparation !== undefined && ((opponent as FixtureRival | undefined)?.version !== 2 || !validRivalPreparation(value.preparation, sport, capturedStyle))) return false
   const opponentLineup = (opponent as FixtureRival | undefined)?.lineup
   const lineup = match.rivalLineups
   if (opponentLineup && (sport === 'hockey' || sport === 'football')) {

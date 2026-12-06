@@ -15,6 +15,7 @@ import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } 
 import { FIXTURE_START_V1, FIXTURE_START_V2, OPPONENT_POLICY_V1, OPPONENT_POLICY_V2, OPPONENT_POLICY_V3, OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7, OPPONENT_POLICY_V8, type FixtureStart, type VersionedMatch } from './fixture-start.ts'
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
 import { rivalSignature, simulateRivals, TURN_LIMITS, type Fixture } from './league.ts'
+import { prepareRivalFixture, withRivalPreparation } from './rival-strategy.ts'
 
 const RULES: Record<Sport, number> = {
   basketball: basketball.RULES_VERSION, soccer: soccer.RULES_VERSION,
@@ -36,14 +37,16 @@ function applyLineup(lineup: AthleteBuild[], sport: 'basketball' | 'soccer', mat
 }
 
 function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boolean): FixtureStart {
+  const preparation = legacy ? undefined : prepareRivalFixture(club, club.season, fixture, club.history.at(-1))
+  fixture = withRivalPreparation(fixture, preparation)
   const { starters } = fixtureLineup(club, fixture)
   const identities = starters.map(id => structuredClone(athleteIdentity(clubAthlete(club, id))))
   const roster = !legacy && club.league?.rivals ? rivalLineup(club.league.rivals, fixture.rival, fixture.sport) : undefined
   const opponent: FixtureRival | undefined = roster && { version: club.league!.rivals!.version, lineup: roster }
   const rivalLineups: RivalMatchLineups | undefined = roster ? [null, roster] : undefined
-  const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities' | 'rival'> = {
+  const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities' | 'rival' | 'preparation'> = {
     version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
-    starters, ...(legacy ? {} : { identities }), ...(opponent ? { rival: opponent } : {}),
+    starters, ...(legacy ? {} : { identities }), ...(opponent ? { rival: opponent } : {}), ...(preparation && opponent?.version === 2 ? { preparation } : {}),
   }
   const lineup = starters.map((id, slot) => {
     const athlete = clubAthlete(club, id)
