@@ -250,6 +250,16 @@ export function rivalSportForm(record: SeasonRecord, rival: Rival, sport: Sport)
   return formAgainstLeague(leagueResults(record), rival, sport)
 }
 
+export function rivalSportPerformance(record: SeasonRecord, rival: Rival, sport: Sport) {
+  const games = [...leagueResults(record)].filter(game => game.sport === sport)
+  const played = games.filter(game => game.home === rival || game.away === rival)
+  const average = games.length ? games.reduce((sum, game) => sum + game.score[0] + game.score[1], 0) / (games.length * 2) : 0
+  const scores = played.map(game => game.home === rival ? game.score : [game.score[1], game.score[0]])
+  const scoring = scores.length ? scores.reduce((sum, score) => sum + score[0], 0) / scores.length - average : 0
+  const conceding = scores.length ? scores.reduce((sum, score) => sum + score[1], 0) / scores.length - average : 0
+  return { ...formAgainstLeague(games, rival, sport), scoring, conceding }
+}
+
 export function nextRivalDefenses(record: SeasonRecord): AlternateDefenses {
   const games = [...leagueResults(record)]
   const next: AlternateDefenses = {}

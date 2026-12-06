@@ -434,7 +434,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <canvas data-rival-portrait="${player.rivalId}" data-name="${player.name}" data-rival="${fixture.rival}" aria-hidden="true"></canvas>
         <div><b>${player.name}</b><small>${scoutRole(player)} · ${player.specialty}</small>
         ${player.signature ? `<span>${SIGNATURES[player.signature].label}</span>` : ''}
-        ${player.training ? `<small>+${player.training} ${ATHLETIC_TRAITS[rivalTrainingTrait(player)].name}</small>` : ''}</div>
+        ${player.training ? `<small>+${player.training} ${ATHLETIC_TRAITS[rivalTrainingTrait(player)].name}</small>` : ''}
+        ${player.build ? `<small>PAS ${player.build.passing} · FIN ${player.build.finishing} · DEF ${player.build.defense} · AWR ${player.build.awareness}${player.build.keeping ? ` · GK ${player.build.keeping}` : ''}</small>${player.build.technique ? `<small>${TECHNIQUES[player.build.technique].label}</small>` : ''}` : ''}</div>
       </article>`).join('')}</div>
       ${scout.arrivals?.length || scout.changes?.length ? `<details class="scout-changes"><summary>Offseason roster changes</summary><ul>
         ${scout.arrivals?.map(player => `<li>${player.name} joined from the academy · ${scoutRole(player)} · ${player.specialty}</li>`).join('') ?? ''}
@@ -456,6 +457,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
+      ${scout.need ? `<p class="offseason-priority">Offseason priority · ${scout.need === 'attack' ? 'Chance creation and finishing' : scout.need === 'defense' ? 'Defensive cover' : 'Squad depth'}</p>` : ''}
       ${scout.changed ? `<p class="offseason-scout">${scout.priorForm && scout.priorForm.losses > scout.priorForm.wins ? 'After a losing league record last season, ' : ''}${fixture.rival} switched from “${scout.previousLabel}” to “${scout.label}”.</p>` : ''}
       <dl class="scouting-form">
         ${scout.form ? `<div><dt>This season’s league form</dt><dd>${formText(scout.form)}</dd></div>` : ''}

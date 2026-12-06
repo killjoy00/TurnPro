@@ -21,7 +21,11 @@ test('regular fixtures advance all four clubs and retain the other match’s res
   const club = beginClubFixture(createClub('both'))
   const fixture = nextFixture(club)
   const first = settleFixture(club, [2, 1], openClubFixture(club).match.athletes)
-  assert.deepEqual(first.league.otherResults, [simulateRivals(fixture)])
+  assert.deepEqual(first.league.otherResults, [club.pending.start.rival.otherScore])
+  assert.deepEqual(first.league.otherResults, [simulateRivals(fixture, {
+    rulesVersion: club.pending.rules, opponentPolicy: club.pending.start.opponentPolicy,
+    alternateDefenses: club.league.alternateDefenses, rivals: club.league.rivals,
+  })])
   assert.deepEqual(readClub(JSON.stringify(first)), first)
   const table = leagueTable(first, first.season)
   assert.ok(table.every(row => row.played === 1))

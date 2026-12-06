@@ -7,6 +7,7 @@ import * as football from '../src/football.ts'
 import { clubAthlete, createClub, physicalProfile, profile, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from '../src/club-fixture.ts'
 import { RIVALS, SPORTS } from '../src/league.ts'
+import { initialRivalRosters } from '../src/rival-rosters.ts'
 
 const engines = { basketball, soccer, hockey, football }
 const otherStyles = { basketball: 'stay', soccer: 'compact', hockey: 'slot', football: 'shell' }
@@ -55,7 +56,10 @@ for (const sport of SPORTS) {
   })
 
   test(`${sport} backfills missing legacy opponent orders and preserves an explicitly empty reply`, () => {
-    const club = beginClubFixture(createClub(sport))
+    // Construct a real legacy-rules starting point, not a modern build with its IDs removed.
+    const old = createClub(sport)
+    old.league.rivals = initialRivalRosters(1)
+    const club = beginClubFixture(old)
     const { start, ...pending } = club.pending
     const legacy = load({ ...club, pending: {
       ...pending, turns: [[], []], opponentPlans: [null, []],
