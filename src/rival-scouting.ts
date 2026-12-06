@@ -8,6 +8,7 @@ import type { Signature } from './athlete-abilities.ts'
 import type { FocusId } from './match-focus.ts'
 import { initialRivalRosters, rivalLineup, type RivalPlayer } from './rival-rosters.ts'
 import { prepareRivalFixture, withRivalPreparation, rivalPreparationDescription } from './rival-strategy.ts'
+import { PERSONNEL_POLICY } from './rival-policy.ts'
 
 type System<T extends Sport = Sport> = Pick<Fixture, T>
 
@@ -116,7 +117,8 @@ export function scoutFixture(fixture: Fixture, record: SeasonRecord, season: num
     + (player.build ? Math.max(player.build.passing, player.build.finishing, player.build.keeping) / 10 + player.build.defense / 4 : 0)
   const threats = lineup && [...lineup].sort((a, b) => priority(b) - priority(a)).slice(0, 3)
 
-  return { label, baseLabel, preparedFixture, preparation: preparation && rivalPreparationDescription(preparation),
+  const personnel = start ? start.opponentPolicy === PERSONNEL_POLICY : record.league?.rivals?.version === 2
+  return { label, baseLabel, preparedFixture, personnel, preparation: preparation && rivalPreparationDescription(preparation),
     ...opponentRead(sport, preparedFixture), form, priorForm, previousLabel, changed, meeting, signature,
     lineup, threats, arrivals, changes, need: start ? undefined : record.league?.rivals?.needs?.[rival]?.[sport],
     signatureResponse: signature ? SIGNATURE_RESPONSES[signature]?.[sport] : undefined }
