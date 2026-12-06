@@ -182,7 +182,7 @@ export function footballRivalPlan(match:football.Match,team:Team,style:FootballS
   for(let i=0;i<plan.length;i++){
     const original=plan[i]
     if(original.kind!=='cover-short'&&original.kind!=='cover-deep'&&original.kind!=='fill')continue
-    let best=original,value=footballDefenseValue(match,plan,probes)
+    let best:football.Command=original,value=footballDefenseValue(match,plan,probes)
     for(const candidate of options){
       if(candidate.kind!==original.kind&&!(original.kind==='fill'&&['plug-middle','set-edge'].includes(candidate.kind)))continue
       if(plan.some((order,j)=>j!==i&&order.athlete===candidate.athlete))continue
