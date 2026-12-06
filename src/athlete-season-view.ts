@@ -3,8 +3,8 @@ import { CONTRIBUTIONS, contributionExperience, isContributionGoal, recordedCont
 import { SIGNATURES } from './athlete-abilities.ts'
 import { athleteSeason, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
 import { availableAthleteGoals, developmentPositionAdvice, roleName, type Club, type Sport } from './club.ts'
-import { seasonSchedule SeasonRecord } from './league.ts'
-import { developmentPlan, type } from './development-planning.ts'
+import { seasonSchedule, type SeasonRecord } from './league.ts'
+import { developmentPlan } from './development-planning.ts'
 import { profile } from './club.ts'
 
 export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, string>, short = false) {
