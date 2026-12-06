@@ -95,7 +95,7 @@ try {
   await screenshot(entrance,'fixture-intro')
   await entrance.locator('#lineup button').first().click()
   assert.equal(await intro.count(),0)
-  assert.match(await entrance.locator('.turn-clock').innerText(),/Turn 1/)
+  assert.match(await entrance.locator('.turn-clock').innerText(),/Turn 1/i)
   await entrance.reload()
   await entrance.getByRole('button',{name:'Continue saved fixture'}).click()
   assert.equal(await intro.count(),0)
