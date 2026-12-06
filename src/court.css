@@ -1792,3 +1792,19 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .venue-sequence-matchup > strong { font-size:1.1rem; color:#fff; font-variant-numeric:tabular-nums; }
 @keyframes venue-sequence-in { from { opacity:0; translate:0 -7px; } to { opacity:1; translate:0 0; } }
 @media(prefers-reduced-motion:reduce) { .venue-sequence { animation:none; } }
+
+/* A goal's actual remaining schedule and the lineup tradeoff. */
+.development-opportunities { display:grid;gap:8px;margin-block:9px;padding:10px;border:1px solid var(--line);border-radius:6px;background:#152839;min-width:0; }
+.development-opportunities header { display:grid;gap:3px; }
+.development-opportunities header small { color:var(--muted); }
+.development-opportunity-count { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px; }
+.development-opportunity-count span { display:grid;gap:2px;padding:6px;border:1px solid #39576a;border-radius:4px;font-size:.7rem;overflow-wrap:anywhere; }
+.development-opportunity-count b { font-size:1.1rem;color:#b8e9e2; }
+.development-fixtures { display:grid;gap:5px;list-style:none;padding:0;margin:0; }
+.development-fixtures li { display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;font-size:.75rem;border-bottom:1px solid #354a5b;padding-bottom:4px; }
+.development-fixtures li b { color:#c1cbd4; }
+.development-fixtures [data-opportunity="starter"] { color:#a7e2cd; }
+.development-fixtures [data-opportunity="rotation"] { color:#d9c68b; }
+.development-role-proposal { display:grid;gap:5px;border-top:1px solid #50716e;padding-top:8px; }
+.development-role-proposal ul { margin:0;padding-left:1.2em;font-size:.8rem; }
+.development-tradeoff { color:#f4cf93;font-size:.78rem; }
