@@ -287,6 +287,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     badge.textContent = kind === 'score' ? `+${points} · ${labels[sport.id]}`
       : kind === 'save' ? 'Big save' : event.cue?.type === 'ball' && event.cue.action === 'interception'
         ? 'Intercepted' : 'Turnover'
+    if (kind === 'score' && actor?.team === event.team) {
+      const name = document.createElement('small')
+      name.textContent = `${actor.name} · ${actor.role}`
+      badge.append(name)
+    }
     impactLayer.append(badge)
     arena.dataset.impact = kind === 'score' && !isHome ? 'away' : kind
     if (kind === 'score') {

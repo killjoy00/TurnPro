@@ -86,6 +86,7 @@ try {
     globalThis.footballStrides = new Set()
     globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
+    globalThis.celebrationFrames = new Set()
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
       if (this.canvas.id === 'court-lines' && text === 'SNAP') globalThis.snapMarks.add(x)
@@ -96,6 +97,9 @@ try {
         if (change.attributeName === 'data-sprite-frame' && change.target.closest('.markers.playing')) {
           const { sprite, spriteFrame } = change.target.dataset
           globalThis.authoredActions.add(`${sprite}/${spriteFrame}`)
+        }
+        if (change.attributeName === 'data-celebration-frame' && change.target.dataset.celebrationFrame !== undefined) {
+          globalThis.celebrationFrames.add(change.target.dataset.celebrationFrame)
         }
         if (change.attributeName === 'data-stride' && change.target.dataset.sprite === 'football-motion') {
           globalThis.footballStrides.add(change.target.dataset.stride)
@@ -119,7 +123,7 @@ try {
         }
       }
     })
-    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride', 'data-sprite-frame'] })
+    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pose', 'data-stride', 'data-sprite-frame', 'data-celebration-frame'] })
     const create = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       globalThis.soundOscillators++
@@ -164,6 +168,8 @@ try {
     assert.match(await impact.innerText(), sport.label)
     assert.equal(await page.locator('.team-score.home .points').innerText(), String(score))
     assert.ok(await page.evaluate(() => globalThis.soundOscillators >= 6))
+    await page.waitForFunction(() => globalThis.celebrationFrames.size >= 3)
+    await capture(page, `deck-${sport.sport}-celebration`)
     if (sport.sport === 'football') {
       const live = page.locator('#markers.playing [data-athlete="1-o-0"][data-carrier="true"]')
       await live.waitFor()
@@ -173,7 +179,7 @@ try {
       await capture(page, 'deck-football-replay-ball-spotted')
     }
     await page.locator('#skip-playback').waitFor({ state: 'hidden' })
-    assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact, .markers.playing').count(), 0)
+    assert.equal(await page.locator('.resolved-ball, .ball-trail, .flight-shadow, .scoring-contact, .markers.playing, [data-celebration], [data-celebration-frame]').count(), 0)
     assert.equal(await camera.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.court').getAttribute('data-camera'), null)
   }

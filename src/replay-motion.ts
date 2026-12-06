@@ -67,6 +67,7 @@ export function timedPath(points: readonly Point[]) {
 
 export function actionPose(pose: AthletePose, frame: number) {
   const neutral = { drawing: pose, lean: 0, height: 1 }
+  if (pose === 'celebrate') return { drawing: 'ready' as const, lean: 0, height: 1 }
   if (pose === 'run' || pose === 'dribble' || pose === 'ready' || pose === 'guard') return neutral
   const anticipation = frame < 4
   const settling = frame >= 8
