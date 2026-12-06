@@ -8,7 +8,7 @@ import { planTurn as hockeyAI, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, type FootballStyle } from './football-opponent.ts'
 import { contactBonus, closeDownBonus } from './athletics.ts'
 import { masteryOrder } from './athlete-abilities.ts'
-import { distance, distanceToSegment, type Point } from './math.ts'
+import { distance, distanceToSegment } from './math.ts'
 import { COMMAND_LIMIT, findAthlete, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type Team } from './match.ts'
 
 // Captured as opponent policy 9 on modern career fixture starts. Older
