@@ -3,7 +3,9 @@ import { CONTRIBUTIONS, contributionExperience, isContributionGoal, recordedCont
 import { SIGNATURES } from './athlete-abilities.ts'
 import { athleteSeason, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
 import { availableAthleteGoals, developmentPositionAdvice, roleName, type Club, type Sport } from './club.ts'
-import { seasonSchedule, type SeasonRecord } from './league.ts'
+import { seasonSchedule SeasonRecord } from './league.ts'
+import { developmentPlan, type } from './development-planning.ts'
+import { profile } from './club.ts'
 
 export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, string>, short = false) {
   const skill = parseStatGoal(focus)
@@ -32,6 +34,7 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
         </select>` : `<b>${goalLabel(goal!.focus)}</b>`}
       ${progress ? `<p>${Math.min(progress.count, progress.target)} of ${progress.target} · ${complete ? 'Goal complete' : 'In progress'}</p>` : ''}
       ${goal?.positionAware && advice ? `<p class="muted">${advice.fits ? 'Current position supports this goal.' : 'Adjust the lineup to support this goal.'} Target positions: ${advice.roles.join(', ')}.</p>` : ''}
+      ${live && goal?.positionAware && !complete ? renderDevelopmentPlan(club,id,sports,editable) : ''}
       ${canEdit ? '<p class="muted">Only fixtures played after choosing the goal count. New position-development goals require a qualifying play in a compatible position.</p>' : ''}
     </div>`
   }
@@ -87,4 +90,22 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
         ${renderRecord(record, season, false)}</details>`).join('')}
     </div>
   </details>`
+}
+
+
+export function renderDevelopmentPlan(club:Club,id:string,sports:Record<Sport,string>,editable:boolean){
+  const plan=developmentPlan(club,id)
+  if(!plan)return ''
+  const labels={starter:'Planned starter',rotation:'Rotation opportunity',rest:'Planned rest','wrong-role':'Position does not fit',bench:'Not in lineup'}
+  const possible=plan.starts+plan.rotation
+  return `<div class="development-opportunities">
+    <header><b>Playing opportunities · ${sports[plan.sport]}</b><small>${plan.remaining} qualifying ${plan.remaining===1?'fixture':'fixtures'} still needed</small></header>
+    <div class="development-opportunity-count"><span><b>${plan.starts}</b> planned starts</span><span><b>${plan.rotation}</b> rotation opportunities</span><span><b>${plan.fixtures.length}</b> scheduled</span></div>
+    <p class="muted">${possible<plan.remaining?'Current assignments do not provide enough scheduled opportunities.':plan.starts<plan.remaining?'A line change or substitution is needed to reach the goal.':'Current assignments provide enough scheduled opportunities.'} Each appearance still requires the qualifying play. Unscheduled finals are not included.</p>
+    <ul class="development-fixtures">${plan.fixtures.map(row=>`<li><span>${row.active?'Active · ':''}Week ${row.fixture.week}${row.fixture.day?' '+row.fixture.day:''} · ${row.fixture.rival}</span><b data-opportunity="${row.opportunity}">${row.position} · ${labels[row.opportunity]}</b></li>`).join('')}</ul>
+    ${editable&&plan.proposal?`<div class="development-role-proposal"><b>Suggested role change</b><p>${plan.proposal.starts} planned starts · ${plan.proposal.rotation} rotation opportunities</p>
+      <ul>${plan.proposal.changes.map(change=>`<li>${change.position}: ${profile(change.outgoing).name} → ${profile(change.incoming).name}</li>`).join('')}</ul>
+      ${plan.proposal.conflicts.length?`<p class="development-tradeoff">Development trade-off: ${plan.proposal.conflicts.map(id=>profile(id).name).join(', ')} would lose a compatible starting or rotation assignment.</p>`:''}
+      <button type="button" class="top-action" data-development-role="${plan.proposal.key}">Apply development lineup</button></div>`:''}
+  </div>`
 }

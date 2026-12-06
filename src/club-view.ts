@@ -1,7 +1,8 @@
 import { parseStatGoal, roleStatGoal } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
-import { developmentGoalLabel, renderAthleteSeason } from './athlete-season-view.ts'
+import { applyDevelopmentRole, displacedDevelopmentGoals } from './development-planning.ts'
+import { developmentGoalLabel, renderAthleteSeason, renderDevelopmentPlan } from './athlete-season-view.ts'
 import { athleteSeason, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
@@ -474,7 +475,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${combinations.length ? `<details class="scout-combinations"><summary>Complementary team combinations</summary><p class="muted">Compare your current partnerships with legal lineup alternatives. Planning fit is a relative estimate of role suitability, not a match bonus or win probability.</p>${combinations.map(pair => `<div class="scout-response partnership-card"><b>${pair.title}</b><p class="muted">${pair.explanation}</p>
         <div class="partnership-pair"><div><small>Current · ${pair.score} fit</small><b>${pair.first.name} · ${pair.first.position}</b><span>${pair.first.specialty} · ${pair.first.build.stamina} STA · ${pair.orders[0]}</span><b>${pair.second.name} · ${pair.second.position}</b><span>${pair.second.specialty} · ${pair.second.build.stamina} STA · ${pair.orders[1]}</span></div>
         ${pair.plan ? `<div class="partnership-alternative"><small>Alternative · +${pair.plan.improvement} net fit</small><b>${pair.plan.first.name} · ${pair.plan.first.position}</b><span>${pair.plan.first.specialty} · ${pair.plan.first.build.stamina} STA</span><b>${pair.plan.second.name} · ${pair.plan.second.position}</b><span>${pair.plan.second.specialty} · ${pair.plan.second.build.stamina} STA</span><small>Other-position cost: ${pair.plan.displacedCost}</small></div>` : ''}</div>
-        ${pair.plan && editable ? `<ul class="partnership-changes">${pair.plan.changes.map(change=>`<li>${change.position}: ${profile(change.outgoing).name} → ${profile(change.incoming).name}</li>`).join('')}</ul><button type="button" class="top-action" data-pair-plan="${pair.id}" data-pair-key="${pair.plan.key}">Apply partnership lineup</button>` : ''}
+        ${pair.plan && editable ? `<ul class="partnership-changes">${pair.plan.changes.map(change=>`<li>${change.position}: ${profile(change.outgoing).name} → ${profile(change.incoming).name}</li>`).join('')}</ul>${displacedDevelopmentGoals(club,fixture!.sport,pair.plan.lineup).length ? `<p class="development-tradeoff">Development trade-off: ${displacedDevelopmentGoals(club,fixture!.sport,pair.plan.lineup).map(id=>profile(id).name).join(', ')} would lose a compatible assignment.</p>` : ''}<button type="button" class="top-action" data-pair-plan="${pair.id}" data-pair-key="${pair.plan.key}">Apply partnership lineup</button>` : ''}
         ${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
       ${rivalPlayers}
     </section>` : ''
@@ -532,6 +533,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <div><h4>Season development goal</h4><label class="lineup-choice">Development plan
           <select id="preseason-goal" ${preseason ? '' : 'disabled'}><option value="">No development goal</option>${goalOptions}</select>
         </label><p>Choose an appearance goal or a performance goal. New position-development goals count one qualifying fixture played in a compatible position.</p>
+        ${renderDevelopmentPlan(club,athlete,SPORT,Boolean(editable))}
         ${record.goal?.focus === 'multi-sport' && starterSports.length < 2 ? '<p class="muted">Add a second starting assignment in Squad to support this goal.</p>' : ''}
         ${record.goal && record.goal.focus !== 'multi-sport' && !isContributionGoal(record.goal.focus) && !parseStatGoal(record.goal.focus) && !starterSports.includes(record.goal.focus as Sport)
           ? `<p class="muted">Plan appearances in ${SPORT[record.goal.focus as Sport]} to support this goal.</p>` : ''}</div>
@@ -728,6 +730,21 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority]')) return
     const data = button.dataset
+    if(data.developmentRole){
+      try{
+        const club=controller.getClub()!
+        controller.update(applyDevelopmentRole(club,athlete,data.developmentRole))
+        benchChoice=undefined
+        seasonLogOpen=true
+        message=`${profile(athlete).name}'s development lineup updated.`
+      }catch(error){
+        message=error instanceof Error?error.message:'Could not apply the development lineup.'
+      }
+      render()
+      const panel=container.querySelector<HTMLElement>(`[data-club-view="${section}"] .development-opportunities`)
+      panel?.scrollIntoView({block:'nearest'})
+      return
+    }
     if (data.pairPlan && data.pairKey) {
       try {
         const club = controller.getClub()!
