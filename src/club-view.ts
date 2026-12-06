@@ -26,7 +26,7 @@ import { HOCKEY_STYLES } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES } from './football-opponent.ts'
 import { scoutFixture } from './rival-scouting.ts'
 import { applyScoutRecommendation, recommendLineup, scoutingTarget } from './scout-preparation.ts'
-import { teamCombinations } from './team-building.ts'
+import { applyPartnership, teamCombinations } from './team-building.ts'
 import { rivalTrainingTrait, type RivalPlayer } from './rival-rosters.ts'
 import type { Technique } from './match.ts'
 import { athleteHonors, BETWEEN_WEEK_RECOVERY, cupTrophies, finalSeries, leagueTable, rivalDefenses, rivalPair, rivalryRecords, SAME_WEEK_RECOVERY, seasonOutcome, seasonSchedule, seasonSports, SPORT_NAMES as SPORT, SPORTS, type Fixture, type SeasonRecord } from './league.ts'
@@ -470,7 +470,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <p>${SIGNATURES[scout.signature].detail}</p>
         ${scout.signatureResponse ? `<p>${scout.signatureResponse}</p>` : ''}</details>` : ''}
       ${scoutSelection}
-      ${combinations.length ? `<details class="scout-combinations"><summary>Complementary team combinations</summary><p class="muted">Pairs use actual lineup assignments, trained ratings, equipped techniques and stamina. Execute the two compatible orders together when the match situation permits.</p>${combinations.map(pair => `<div class="scout-response"><b>${pair.title}</b><p>${pair.first.name} (${pair.first.position}) · ${pair.orders[0]}<br>${pair.second.name} (${pair.second.position}) · ${pair.orders[1]}</p>${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
+      ${combinations.length ? `<details class="scout-combinations"><summary>Complementary team combinations</summary><p class="muted">Compare your current partnerships with legal lineup alternatives. Planning fit is a relative estimate of role suitability, not a match bonus or win probability.</p>${combinations.map(pair => `<div class="scout-response partnership-card"><b>${pair.title}</b><p class="muted">${pair.explanation}</p>
+        <div class="partnership-pair"><div><small>Current · ${pair.score} fit</small><b>${pair.first.name} · ${pair.first.position}</b><span>${pair.first.specialty} · ${pair.first.build.stamina} STA · ${pair.orders[0]}</span><b>${pair.second.name} · ${pair.second.position}</b><span>${pair.second.specialty} · ${pair.second.build.stamina} STA · ${pair.orders[1]}</span></div>
+        ${pair.plan ? `<div class="partnership-alternative"><small>Alternative · +${pair.plan.improvement} net fit</small><b>${pair.plan.first.name} · ${pair.plan.first.position}</b><span>${pair.plan.first.specialty} · ${pair.plan.first.build.stamina} STA</span><b>${pair.plan.second.name} · ${pair.plan.second.position}</b><span>${pair.plan.second.specialty} · ${pair.plan.second.build.stamina} STA</span><small>Other-position cost: ${pair.plan.displacedCost}</small></div>` : ''}</div>
+        ${pair.plan && editable ? `<ul class="partnership-changes">${pair.plan.changes.map(change=>`<li>${change.position}: ${profile(change.outgoing).name} → ${profile(change.incoming).name}</li>`).join('')}</ul><button type="button" class="top-action" data-pair-plan="${pair.id}" data-pair-key="${pair.plan.key}">Apply partnership lineup</button>` : ''}
+        ${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
       ${rivalPlayers}
     </section>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
@@ -723,6 +727,24 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority]')) return
     const data = button.dataset
+    if (data.pairPlan && data.pairKey) {
+      try {
+        const club = controller.getClub()!
+        const fixture = nextFixture(club)
+        if (!fixture) throw new Error('No upcoming fixture.')
+        const pair = teamCombinations(club,fixture).find(candidate=>candidate.id===data.pairPlan)
+        controller.update(applyPartnership(club,fixture,data.pairPlan,data.pairKey))
+        benchChoice = undefined
+        message = `${pair?.title ?? 'Partnership'} lineup applied. Review the match focus before kickoff.`
+      } catch (error) {
+        message = error instanceof Error ? error.message : 'Could not apply the partnership lineup.'
+      }
+      render()
+      const panel = container.querySelector<HTMLDetailsElement>('.scout-combinations')
+      if (panel) { panel.open = true; panel.querySelector('summary')?.focus({preventScroll:true}) }
+      panel?.scrollIntoView({block:'nearest'})
+      return
+    }
     if (data.scoutAthlete && data.scoutSlot !== undefined) {
       try {
         const club = controller.getClub()!

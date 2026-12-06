@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
 import { createClub, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
+import { teamCombinations } from '../src/team-building.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const visuals = process.env.TURN_PRO_VISUAL_DIR
@@ -71,6 +72,19 @@ try {
     }
   }
 
+  const tiredClub = createClub('basketball')
+  for (const id of tiredClub.lineups.basketball) tiredClub.roster.find(player=>player.id===id).fatigue = 65
+  const alternative = teamCombinations(tiredClub,nextFixture(tiredClub)).find(pair=>pair.plan)
+  assert.ok(alternative)
+  await openClub(desktop,tiredClub)
+  const partnerships = desktop.locator('.scout-combinations')
+  await partnerships.locator('summary').click()
+  const card = partnerships.locator('.partnership-card').filter({hasText:alternative.title})
+  assert.match(await card.innerText(),/Other-position cost:/)
+  await capture(card,'partnership-comparison')
+  await card.getByRole('button',{name:'Apply partnership lineup'}).click()
+  assert.deepEqual((await save(desktop)).lineups.basketball,alternative.plan.lineup)
+  assert.ok(await partnerships.evaluate(node=>node.open))
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
   phone.on('pageerror', error => errors.push(error.message))
   const first = createClub('hockey')

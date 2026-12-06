@@ -1760,3 +1760,13 @@ html[data-contrast="high"] .marker { border-width: 2px; }
     animation: none;
   }
 }
+
+/* Explicit side-by-side partnership alternatives; stack on narrow career views. */
+.partnership-card { margin-block: 8px; }
+.partnership-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:8px; margin-block:8px; }
+.partnership-pair > div { display:grid; gap:4px; padding:9px; border:1px solid #39566b; border-radius:6px; background:#122638; min-width:0; }
+.partnership-pair small { color:#b9d3de; font-size:.76rem; }
+.partnership-pair b { font-size:.9rem; overflow-wrap:anywhere; }
+.partnership-pair span { font-size:.78rem; color:#afc1d0; overflow-wrap:anywhere; }
+.partnership-pair .partnership-alternative { border-color:#65938b; background:#193934; }
+.partnership-changes { padding-inline-start:1.15rem; margin-block:8px; color:#c5d7de; font-size:.8rem; }
