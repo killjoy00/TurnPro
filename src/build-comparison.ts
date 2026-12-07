@@ -1,4 +1,5 @@
 import { technicalCeiling } from './prospects.ts'
+import { equippedTransfer, TRANSFER_LEVEL } from './cross-sport-development.ts'
 import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
@@ -18,6 +19,7 @@ export interface Loadout {
   specialty?: Specialty
   branch?: Technique
   drill?: TechnicalSkill
+  transfer?: boolean
 }
 
 interface ExampleOrder {
@@ -39,7 +41,8 @@ interface Scenario {
 }
 
 export function equippedLoadout(athlete: ClubAthlete, sport: Sport): Loadout {
-  return { passive: athlete.equipped[sport], signature: athlete.signature[sport] }
+  const transfer = equippedTransfer(athlete, sport)
+  return { passive: transfer ? null : athlete.equipped[sport], signature: athlete.signature[sport], ...(transfer ? { transfer: true } : {}) }
 }
 
 export function previewPositions(athlete: ClubAthlete, sport: Sport): number[] {
@@ -50,7 +53,7 @@ export function previewPositions(athlete: ClubAthlete, sport: Sport): number[] {
 export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Sport, loadout: Loadout) {
   const { passive, signature } = loadout
   const projected = Boolean(loadout.specialty || loadout.branch || loadout.drill)
-  const passiveReady = unlocked(player, sport, passive)
+  const passiveReady = loadout.transfer ? !passive && player.transfer?.destination === sport : unlocked(player, sport, passive)
   const signatureReady = signature === null || player.learned[sport].includes(signature)
   const ability = signature === null ? undefined : SIGNATURES[signature]
   const canBook = signature !== null && seasonSports(club.mode).includes(sport) && canLearnSignature(player, sport, signature)
@@ -59,7 +62,8 @@ export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Spor
   return {
     ready: !projected && passiveReady && signatureReady,
     canLearnAndEquip: !projected && passiveReady && canBook,
-    passive: passiveReady ? 'Ready to equip · no camp session' : passive && unlockRequirement(passive),
+    passive: passiveReady ? 'Ready to equip · no camp session'
+      : loadout.transfer ? 'Earn a transfer for this sport in Training' : passive && unlockRequirement(passive),
     signature: signatureReady ? 'Ready to equip · no camp session' : ability && {
       specialty: ability.specialty, specialtyMet: player.specialty === ability.specialty,
       mastery: player.mastery[ability.specialty], masteryNeeded: signatureMastery(signature!),
@@ -206,6 +210,7 @@ function projectedAthlete(player: ClubAthlete, sport: Sport, candidate: Loadout)
   const drill = candidate.drill
   const ceiling = drill ? technicalCeiling(athleteIdentity(player), sport, drill) : 0
   return { ...player, specialty, branches: branch ? { ...player.branches, [specialty]: branch } : player.branches,
+    ...(player.transfer?.destination === sport ? { transfer: { ...player.transfer, equipped: Boolean(candidate.transfer) } } : {}),
     technical: drill ? { ...player.technical,
       [sport]: { ...player.technical[sport], [drill]: Math.min(ceiling, player.technical[sport][drill] + 1) } } : player.technical }
 }
@@ -216,7 +221,7 @@ function buildScenarios(club: Club, player: ClubAthlete, sport: Sport, slot: num
   const { technique: _technique, signature: _signature, signatureVariant: _variant, ...base } = ratings(forecast, sport, slot)
   const variant = loadout.signature && signatureVariant(forecast, loadout.signature, true)
   const build: AthleteBuild = {
-    ...base, ...(loadout.passive ? { technique: loadout.passive } : {}),
+    ...base, ...(!loadout.transfer && loadout.passive ? { technique: loadout.passive } : {}),
     ...(loadout.signature ? { signature: loadout.signature } : {}),
     ...(variant ? { signatureVariant: variant } : {}),
   }
@@ -240,12 +245,14 @@ export function compareBuilds(club: Club, id: string, sport: Sport, slot: number
   return {
     current, candidate, base: athleteIdentity(player).base,
     currentRatings: ratings(player, sport, slot), trialRatings: ratings(forecast, sport, slot), trialRank,
+    transferLevel: player.transfer?.destination === sport ? TRANSFER_LEVEL : undefined,
     jobEligible: canSpecialize(player, forecast.specialty),
     drillEligible: Boolean(drill && seasonSports(club.mode).includes(sport) && canTrainTechnical(player, sport, drill)
       && canBookCamp(club, { athlete: player.id, kind: 'drill', sport, skill: drill })),
     stamina: 100 - player.fatigue, role: ROLES[sport][slot],
     prerequisites: comparisonReadiness(club, player, sport, candidate),
-    changed: current.passive !== candidate.passive || current.signature !== candidate.signature || Boolean(candidate.specialty || candidate.branch || candidate.drill),
+    changed: current.passive !== candidate.passive || Boolean(current.transfer) !== Boolean(candidate.transfer)
+      || current.signature !== candidate.signature || Boolean(candidate.specialty || candidate.branch || candidate.drill),
     examples: original.map((before, index) => {
       const after = alternative[index]
       return {
