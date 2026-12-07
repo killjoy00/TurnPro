@@ -263,6 +263,7 @@ try {
   await page.getByRole('button', { name: 'Continue saved fixture' }).click()
   await page.getByRole('button', { name: 'Shoot plays' }).click()
   await page.locator('#actions [data-kind="shoot"]').click()
+  assert.match(await page.locator('#orders').innerText(), /Shoot/)
   await page.getByRole('button', { name: 'Focus view' }).click()
   await page.getByRole('button', { name: /^Resolve turn/ }).click()
   assert.equal(await page.locator('#camera-map').isVisible(), false)

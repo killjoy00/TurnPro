@@ -1245,7 +1245,9 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .markers.playing .court-choice { visibility: hidden; }
 .tactical-broadcast .orders .order-slot small { display: block; font-size: .61rem; line-height: 1.18; }
 .tactical-broadcast .orders .order-slot .order-number { color: #aadfeb; font-size: .61rem; }
-.tactical-broadcast #projection-context { margin-top: 3px; color: #aedbe8; font-size: .65rem; }
+/* Keep the command dock from moving when an order receives hover or focus. */
+.tactical-broadcast #projection-context { display: block; margin-top: 3px; color: #aedbe8; font-size: .65rem; }
+.tactical-broadcast #projection-context[hidden] { display: block !important; visibility: hidden; }
 .drive-comparison { color: #a8e0ed; font-size: .68rem; white-space: normal; }
 .tactical-broadcast:not(.basketball) .actions .options:not([hidden]) { max-height: 72px; }
 .tactical-broadcast .actions .action-groups { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
@@ -1326,13 +1328,10 @@ html[data-contrast="high"] .marker { border-width: 2px; }
     align-items: center;
   }
   .tactical-broadcast #team-tactics-detail { margin-left: 10px; }
-  /* Reserve the projection line so a hover cannot resize the court beneath the pointer. */
-  .tactical-broadcast #projection-context { display: block; }
-  .tactical-broadcast #projection-context[hidden] { display: block !important; visibility: hidden; }
   .tactical-broadcast .commit-note { min-height: calc(3.9em + 6px); }
 }
 @media (max-width: 530px) {
-  .tactical-broadcast #match-screen { padding-bottom: 86px; }
+  .tactical-broadcast #match-screen { padding-bottom: max(130px, calc(115px + env(safe-area-inset-bottom))); }
   .tactical-broadcast .plan .orders { grid-column: 1 / -1; }
   .tactical-broadcast .orders ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .tactical-broadcast .orders .order-slot { min-height: 51px; padding: 7px 37px 7px 8px; }
