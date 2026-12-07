@@ -116,6 +116,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   }
 
   function render() {
+    const report = container.querySelector<HTMLDetailsElement>('.opponent-report')
+    if (report) opponentReportOpen = report.open
     const club = controller.getClub()
     const fixture = club && nextFixture(club)
     if (!club || choosingSeason) {
@@ -834,10 +836,6 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     </div>`
     paintClubHub(container)
     container.querySelector('.club-status')!.textContent = message
-    const opponentReport = container.querySelector<HTMLDetailsElement>('.opponent-report')
-    opponentReport?.addEventListener('toggle', () => {
-      if (opponentReport.isConnected) opponentReportOpen = opponentReport.open
-    })
     for (const [selector, update] of [
       ['.academy-compare', (open: boolean) => academyCompareOpen = open],
       ['#club-season-review', (open: boolean) => reviewSeasonOpen = open],
