@@ -837,6 +837,7 @@ try {
   assert.equal(await formations.isVisible(), false)
   await scheme.selectOption('contain')
   await goals.getByText('Compare defensive reads', { exact: true }).click()
+  await goals.getByRole('rowheader', { name: 'Inside', exact: true }).waitFor()
   assert.match(await goals.locator('#football-defense-forecast').innerText(), /Scheme only.*With orders.*Inside.*Sweep left.*Deep pass/s)
   assert.equal(await goals.evaluate(() => document.documentElement.scrollWidth), 390)
   if (capture) await goals.screenshot({ path: join(capture, 'phone-football-defense-forecast.png') })
