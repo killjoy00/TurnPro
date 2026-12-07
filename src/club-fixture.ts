@@ -19,6 +19,7 @@ import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent }
 import { rivalSignature, simulateRivals, TURN_LIMITS, type Fixture } from './league.ts'
 import { prepareRivalFixture, withRivalPreparation } from './rival-strategy.ts'
 import { fixtureRotation } from './rotation-planning.ts'
+import { creditObjective } from './season-objectives.ts'
 import { basketballRivalPlan, soccerRivalPlan, hockeyRivalPlan, footballRivalPlan, PERSONNEL_POLICY } from './rival-policy.ts'
 
 const RULES: Record<Sport, number> = {
@@ -283,8 +284,9 @@ export function saveClubTurn(
   const { contributions, stats, history, rivalAppearances } = replayFromStart(next.pending, pending.start)
   const settle = (score: typeof match.score, players: typeof match.athletes, played?: ReturnType<typeof hockey.clubAppearances>) => {
     const settled = settleFieldwork(next, settleFixture(next, score, players, played, contributions, stats), history.flatMap(turn => turn.events))
-    return pending.start?.rivalry && pending.start.rival
+    const updated = pending.start?.rivalry && pending.start.rival
       ? settleAthleteRivalries(next, settled, fixture, history, pending.start.rival.lineup, rivalAppearances) : settled
+    return creditObjective(next, updated, rivalAppearances)
   }
   if (fixture.sport === 'basketball' && (match as basketball.Match).rotation) {
     const game = match as basketball.Match

@@ -4,6 +4,7 @@ import * as football from '../src/football.ts'
 import { createClub, nextFixture, nextSeason, readClub, setStarter, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { fieldworkAchievement, fieldworkOptions, fieldworkProgress, startFieldwork } from '../src/club-coaching.ts'
+import { chooseObjective, objectiveProgress } from '../src/season-objectives.ts'
 
 const reload = club => readClub(JSON.stringify(club))
 
@@ -74,4 +75,20 @@ test('fieldwork certifies a coach from two played fixtures and persists across s
     licensed = settleFixture(active, [0, 1], openClubFixture(active).match.athletes)
   }
   assert.deepEqual(reload(nextSeason(licensed, 'all')).coaching.certifications, licensed.coaching.certifications)
+})
+
+test('the staff objective advances on certified work in the current season', () => {
+  let club = coached('football')
+  while (nextFixture(club)) {
+    const active = beginClubFixture(club)
+    club = settleFixture(active, [0, 1], openClubFixture(active).match.athletes)
+  }
+  club = chooseObjective(nextSeason(club, 'football'), 'staff/football')
+  const first = finishAssessment(startFieldwork(club, 'reed', 'fake-conversion'))
+  assert.equal(objectiveProgress(first).done, 1)
+  assert.equal(first.objective.completedAt, undefined)
+  const qualified = finishAssessment(first)
+  assert.equal(qualified.coaching.certifications.football.season, 2)
+  assert.equal(qualified.objective.completedAt, 1)
+  assert.equal(objectiveProgress(qualified).done, 2)
 })
