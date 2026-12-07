@@ -31,14 +31,15 @@ function saveAtTheCrease() {
 
 function awayFootballPossession() {
   let fixture = beginClubFixture(createClub('football'))
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < football.TURN_LIMIT; i++) {
     const { match, opponent } = openClubFixture(fixture)
     const away = opponent(match, 1)
     const turn = football.resolveTurn(match, [[], away])
+    if (match.offense === 1 && turn.events.some(event => event.cue?.type === 'ball' && event.cue.action === 'carry' && event.cue.via)) return fixture
+    if (football.finished(turn.match)) break
     fixture = saveClubTurn(fixture, [], turn.match, undefined, away, turn.events)
   }
-  assert.equal(openClubFixture(fixture).match.offense, 1)
-  return fixture
+  throw new Error('Expected the visiting team to run a recorded handoff.')
 }
 
 function soccerKeeperSave() {
@@ -71,7 +72,7 @@ const scenarios = [
   { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0],
     art: ['set-pads', 'throw-release', 'secure-catch'], touch: 'gather', outcome: /finds Vale|Vale catches/ },
   { name: 'football-away-handoff', sport: 'football', saved: awayFootballPossession, strideTeams: [1], pose: 'handoff',
-    art: ['handoff-reach', 'handoff-tuck'], touch: 'exchange', outcome: /Park gains/ },
+    art: ['handoff-reach', 'handoff-tuck'], touch: 'exchange', outcome: /Park .* yards on the (?:inside handoff|sweep)/ },
 ]
 
 const browser = await chromium.launch()
