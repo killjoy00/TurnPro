@@ -1,4 +1,4 @@
-import { clubAthlete, fixtureLineup, keeperSlot, nextFixture, profile, ratings, ROLES, setStarter, type Club, type ClubAthlete } from './club.ts'
+import { activeRoster, clubAthlete, fixtureLineup, keeperSlot, nextFixture, profile, ratings, ROLES, setStarter, type Club, type ClubAthlete } from './club.ts'
 import type { AthleteBuild } from './match.ts'
 import type { Fixture, Sport } from './league.ts'
 import type { FocusId } from './match-focus.ts'
@@ -130,7 +130,7 @@ export function teamCombinations(club: Club, fixture: Fixture) {
   // Enumerate a bounded shortlist per role, retaining every current starter
   // for that slot. This remains usable after many seasons of academy recruits.
   function choices(slot: number, metric: Metric) {
-    const ranked = club.roster.filter(player=>keeper < 0 || player.id !== starters[keeper])
+    const ranked = activeRoster(club).filter(player=>keeper < 0 || player.id !== starters[keeper])
       .map(player=>candidate(player.id,slot))
       .sort((a,b)=>roleScore(metric,b)-roleScore(metric,a)||a.id.localeCompare(b.id))
     const top = ranked.slice(0,8)

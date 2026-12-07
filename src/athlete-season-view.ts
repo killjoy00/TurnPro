@@ -2,7 +2,7 @@ import { parseStatGoal, statName, statRows } from './match-stats.ts'
 import { CONTRIBUTIONS, contributionExperience, isContributionGoal, recordedContributions } from './career-contributions.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import { athleteSeason, SPECIALIST_APPEARANCES, type GoalFocus } from './athlete-season.ts'
-import { availableAthleteGoals, developmentPositionAdvice, roleName, type Club, type Sport } from './club.ts'
+import { availableAthleteGoals, developmentPositionAdvice, isAlumnus, roleName, type Club, type Sport } from './club.ts'
 import { seasonSchedule, type SeasonRecord } from './league.ts'
 import { developmentPlan } from './development-planning.ts'
 import { profile } from './club.ts'
@@ -15,8 +15,9 @@ export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, str
   return short ? sports[focus as Sport] : `Play ${SPECIALIST_APPEARANCES} ${sports[focus as Sport].toLowerCase()} fixtures`
 }
 
-export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport, string>, editable: boolean, open: boolean) {
+export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport, string>, editable: boolean, open: boolean, anchor = 'club-athlete-season') {
   const current = athleteSeason(club, club.season, id)
+  const alumnus = isAlumnus(club, id)
   const goalLabel = (focus: GoalFocus) => developmentGoalLabel(focus, sports)
 
   function renderGoal(season: ReturnType<typeof athleteSeason>, live: boolean) {
@@ -26,15 +27,15 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
     if (!goal && (!live || !available.length)) return ''
     if (goal && !available.includes(goal.focus)) available.push(goal.focus)
     const canEdit = live && editable && !complete
-    const advice = live && goal && developmentPositionAdvice(club, id, goal.focus)
+    const advice = live && !alumnus && goal && developmentPositionAdvice(club, id, goal.focus)
     return `<div class="season-goal">
       ${canEdit ? `<label for="development-goal">Development goal</label>
         <select id="development-goal"><option value="">Choose a goal</option>
           ${available.map(focus => `<option value="${focus}" ${goal?.focus === focus ? 'selected' : ''}>${goalLabel(focus)}</option>`).join('')}
         </select>` : `<b>${goalLabel(goal!.focus)}</b>`}
-      ${progress ? `<p>${Math.min(progress.count, progress.target)} of ${progress.target} · ${complete ? 'Goal complete' : 'In progress'}</p>` : ''}
+      ${progress ? `<p>${Math.min(progress.count, progress.target)} of ${progress.target} · ${complete ? 'Goal complete' : alumnus ? 'Ended when the athlete left' : 'In progress'}</p>` : ''}
       ${goal?.positionAware && advice ? `<p class="muted">${advice.fits ? 'Current position supports this goal.' : 'Adjust the lineup to support this goal.'} Target positions: ${advice.roles.join(', ')}.</p>` : ''}
-      ${live && goal?.positionAware && !complete ? renderDevelopmentPlan(club,id,sports,editable) : ''}
+      ${live && !alumnus && goal?.positionAware && !complete ? renderDevelopmentPlan(club,id,sports,editable) : ''}
       ${canEdit ? '<p class="muted">Only fixtures played after choosing the goal count. New position-development goals require a qualifying play in a compatible position.</p>' : ''}
     </div>`
   }
@@ -82,7 +83,7 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
   }
 
   const past = club.history.map((record, index) => ({ record, season: athleteSeason(record, index + 1, id) })).reverse()
-  return `<details class="athlete-season" id="club-athlete-season" ${open ? 'open' : ''}>
+  return `<details class="athlete-season" id="${anchor}" ${open ? 'open' : ''}>
     <summary>Season history and goals <small>Season ${club.season} · ${current.games.length} played</small></summary>
     <div class="athlete-season-body">
       ${renderRecord(club, current, true)}

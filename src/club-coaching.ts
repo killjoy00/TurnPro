@@ -1,4 +1,4 @@
-import { athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, nextFixture, train, trainTechnical, type Club } from './club.ts'
+import { activeClubAthlete, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, nextFixture, train, trainTechnical, type Club } from './club.ts'
 import { seasonSchedule, seasonSports, type Sport } from './league.ts'
 import { TECHNICAL_SKILLS, type TechnicalSkill } from './progression.ts'
 import { technicalCeiling } from './prospects.ts'
@@ -33,7 +33,7 @@ export function eligibleCourseWeeks(club: Club) {
 
 export function courseAvailability(club: Club, athlete: string, sport: Sport, skill: TechnicalSkill, secondary?: Sport) {
   const coaching = current(club)
-  const player = clubAthlete(club, athlete)
+  const player = activeClubAthlete(club, athlete)
   const scheduled = seasonSports(club.mode)
   if (!nextFixture(club) || club.pending || coaching.active) return 'Finish the active fixture or course before enrolling.'
   if (!scheduled.includes(sport) || secondary && (!scheduled.includes(secondary) || secondary === sport || !coaching.completed.specialist)) {

@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
-import { createClub, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
+import { createClub, recruit, setStarter, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
 import { teamCombinations } from '../src/team-building.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -138,6 +138,36 @@ try {
   await phone.getByRole('button', { name: 'Back to club' }).tap()
   assert.match(await report.innerText(), /Aggressive forecheck/)
   assert.equal(await report.getByRole('button', { name: /Set focus/ }).count(), 0)
+  function nextAcademySeason(club) {
+    while (nextFixture(club)) {
+      const fixture = nextFixture(club)
+      club.results.push([0, 1])
+      if (fixture.stage === 'regular') club.league.otherResults.push([0, 0])
+    }
+    return nextSeason(club, 'basketball')
+  }
+  let academy = setStarter(recruit(createClub('basketball'), 'cruz'), 'basketball', 2, 'cruz')
+  academy = recruit(nextAcademySeason(academy), 'prospect-2-2')
+  academy = recruit(nextAcademySeason(academy), 'prospect-3-2')
+  await openClub(phone, nextAcademySeason(academy))
+  await phone.getByRole('button', { name: 'Recruitment', exact: true }).tap()
+  await phone.getByRole('button', { name: /Review signing/ }).first().tap()
+  const confirmation = phone.getByRole('button', { name: 'Confirm signing', exact: true })
+  assert.equal(await confirmation.isDisabled(), true)
+  await phone.getByLabel('Academy place to open').selectOption('cruz')
+  assert.match(await phone.locator('.signing-review').innerText(), /Cruz will leave.*Basketball · SF/s)
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(phone.locator('.signing-review'), 'academy-signing-review-phone')
+  await confirmation.tap()
+  const renewed = await save(phone)
+  assert.equal(renewed.alumni.cruz, 4)
+  assert.ok(!renewed.lineups.basketball.includes('cruz'))
+  await phone.getByRole('button', { name: 'Squad', exact: true }).tap()
+  await phone.getByText('Alumni · 1', { exact: true }).tap()
+  await phone.getByLabel('Former athlete').selectOption('cruz')
+  assert.ok(await phone.locator('#alumni-season-history').isVisible())
+  assert.equal(await phone.locator('[data-slot="2"] option[value="cruz"]').count(), 0)
+  await capture(phone.locator('.club-alumni'), 'academy-alumni-phone')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -14,7 +14,7 @@ import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { aptitudeDetail, CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  ACADEMY_PLACES, academyRoster, activeRoster, athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, planSigning, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, setDevelopmentGoal, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -83,6 +83,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let choosingSeason = false
   let benchChoice: BasketballBenchChoice | undefined
   let playbookOpen = false
+  let signingDraft: { incoming: string; departure?: string } | undefined
+  let openAlumnus: string | undefined
   let chosenFocus: FocusId | '' | undefined
   let lastDrillSport: Sport | undefined
   let buildDraft = initialDraft
@@ -123,6 +125,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       return
     }
 
+    const active = activeRoster(club)
     const player = clubAthlete(club, athlete)
     const info = profile(athlete)
     const identity = athleteIdentity(player)
@@ -159,7 +162,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const canTrain = editable && campLeft > 0
     const campTraining = (focus: TrainingFocus) => canTrain && canBookCamp(club, { kind: 'training', athlete, focus })
     const rotation = fixture && fixtureLineup(club, fixture)
-    const benchOptions = fixture?.sport === 'basketball' && rotation && editable ? club.roster.filter(entry =>
+    const benchOptions = fixture?.sport === 'basketball' && rotation && editable ? active.filter(entry =>
       !rotation.starters.includes(entry.id) && !(club.priority && club.priority.fixture > club.results.length && entry.id === club.priority.athlete)) : []
     const priority = club.priority
     const later = games.flatMap((game, index) => fixture && game.week === fixture.week && index > club.results.length
@@ -176,7 +179,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ? ATHLETIC_TRAITS[focus].name : SPORT[focus as Sport] + ' practice'}`
     })
     const allowedSports = seasonSports(club.mode)
-    const roster = club.roster.map(entry => {
+    const roster = active.map(entry => {
       const data = profile(entry.id)
       return `<button class="roster-entry" data-athlete="${entry.id}">
         <canvas data-club-portrait="${entry.id}" aria-hidden="true"></canvas>
@@ -187,7 +190,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const keeper = keeperSlot(lineupSport)
     const lineup = current.map((id, slot) => {
       const label = ROLES[lineupSport][slot]
-      const choices = club.roster.filter(member => {
+      const choices = active.filter(member => {
         if (keeper < 0) return true
         if (slot === keeper) return athleteCanKeep(member)
         return member.id !== current[keeper] || athleteCanKeep(clubAthlete(club, id))
@@ -296,10 +299,40 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${signatureChoices(sport)}</div></li>`
     }).join('')
     const prospects = availableProspects(club)
+    const academy = academyRoster(club)
+    const fullAcademy = academy.length >= ACADEMY_PLACES
+    const outgoing = signingDraft?.departure
+    const incoming = prospects.find(prospect => prospect.id === signingDraft?.incoming)
+    const review = editable && incoming && outgoing ? planSigning(club, incoming.id, outgoing) : undefined
+    const signingReview = incoming && editable ? `<section class="signing-review" aria-labelledby="signing-heading">
+      <h4 id="signing-heading" tabindex="-1">Sign ${incoming.name}</h4>
+      <label for="academy-departure">Academy place to open</label>
+      <select id="academy-departure"><option value="">Choose an athlete</option>${academy.map(entry => {
+        const roles = allowedSports.flatMap(sport => {
+          const slot = club.lineups[sport].indexOf(entry.id)
+          return slot >= 0 ? [`${SPORT[sport]} ${ROLES[sport][slot]}`] : []
+        })
+        return `<option value="${entry.id}" ${outgoing === entry.id ? 'selected' : ''}>${profile(entry.id).name}${roles.length ? ' · ' + roles.join(', ') : ' · Reserve'}</option>`
+      }).join('')}</select>
+      ${review && outgoing ? `<p>${profile(outgoing).name} will leave the active squad. Their appearances and training stay in Alumni.</p>
+        ${review.changes.length ? `<ul>${review.changes.map(change => `<li>${SPORT[change.sport]} · ${ROLES[change.sport][change.slot]} · ${profile(change.incoming).name}</li>`).join('')}</ul>` : '<p>Your starting lineups have room for this change.</p>'}
+        ${review.priorityCleared ? '<p>The current fixture priority will be cleared.</p>' : ''}
+        ${review.courseEnded ? '<p>The active coaching course will end. Its completed sessions still count.</p>' : ''}` : ''}
+      <div class="club-actions"><button type="button" class="primary" data-confirm-signing ${review ? '' : 'disabled'}>Confirm signing</button>
+      <button type="button" data-cancel-signing>Cancel</button></div>
+    </section>` : ''
+    const alumni = Object.keys(club.alumni ?? {})
+    const alumniPanel = alumni.length ? `<details class="club-alumni" ${openAlumnus ? 'open' : ''}>
+      <summary>Alumni · ${alumni.length}</summary><label for="alumni-picker">Former athlete</label>
+      <select id="alumni-picker"><option value="">Choose an athlete</option>${alumni.map(id =>
+        `<option value="${id}" ${openAlumnus === id ? 'selected' : ''}>${profile(id).name} · Left in season ${club.alumni![id]}</option>`).join('')}</select>
+      ${openAlumnus && alumni.includes(openAlumnus) ? renderAthleteSeason(club, openAlumnus, SPORT, false, true, 'alumni-season-history') : ''}
+    </details>` : ''
     const recruitment = `<section class="club-panel"><h3>${club.season > 1 ? `Season ${club.season} prospect class` : 'Recruit one athlete this season'}</h3>
+      <p>${academy.length} of ${ACADEMY_PLACES} academy places in use.${fullAcademy ? ' Review a signing to compare who stays and what changes in your lineups.' : ''}</p>
       ${prospects.length ? `<p class="muted">${club.pending ? 'Finish the active fixture to sign a prospect.' : fixture
         ? 'One signing is available this season.' : 'Recruitment reopens next season.'}</p>
-        <div class="recruits">${scoutCards(prospects, SPORT, allowedSports, Boolean(editable))}</div>`
+        ${signingReview}<div class="recruits">${scoutCards(prospects, SPORT, allowedSports, Boolean(editable), fullAcademy)}</div>`
         : '<p class="muted">You have used this season’s signing.</p>'}</section>`
     const program = courseProgress(club)
     const coached = club.coaching?.completed
@@ -376,7 +409,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${rotation && rotation.rotation ? `<p>${profile(rotation.rotation.in).name} replaces ${profile(rotation.rotation.out).name} in the next lineup.</p>` : ''}
       ${editable && later.length ? `<form data-priority>
         <p class="muted">Protect one athlete for a later fixture this week. An eligible reserve covers earlier appearances.</p>
-        <label class="lineup-choice">Athlete <select name="athlete">${club.roster.map(entry =>
+        <label class="lineup-choice">Athlete <select name="athlete">${active.map(entry =>
           `<option value="${entry.id}" ${entry.id === (priority?.athlete ?? athlete) ? 'selected' : ''}>${profile(entry.id).name}</option>`).join('')}</select></label>
         <label class="lineup-choice">Save for <select name="fixture">${later.map(({ game, index }) =>
           `<option value="${index}" ${priority?.fixture === index ? 'selected' : ''}>${matchup(game)}</option>`).join('')}</select></label>
@@ -422,7 +455,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <label>Shares the floor spot with <select id="rotation-slot">${rotation.starters.map((id, i) =>
         `<option value="${i}" ${benchChoice?.slot === i ? 'selected' : ''}>${ROLES.basketball[i]} · ${profile(id).name}</option>`).join('')}</select></label></details>` : ''
     const athletePicker = `<label class="athlete-picker-label">Athlete
-      <select data-athlete-picker>${club.roster.map(entry => `<option value="${entry.id}" ${entry.id === athlete ? 'selected' : ''}>
+      <select data-athlete-picker>${active.map(entry => `<option value="${entry.id}" ${entry.id === athlete ? 'selected' : ''}>
         ${profile(entry.id).name}${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''}</option>`).join('')}</select></label>`
     const sportTabs = `<div class="career-sports" aria-label="Athlete sport" data-controller-row>${SPORTS.map(sport =>
       `<button type="button" data-athlete-sport="${sport}" aria-pressed="${sport === athleteSport}">${SPORT[sport]}</button>`).join('')}</div>`
@@ -628,7 +661,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           ${lineupSport === 'football' ? '<p class="muted league-rule">Each athlete plays both listed positions and shares one stamina pool.</p>'
             : lineupSport === 'hockey' ? '<p class="muted league-rule">The reserve line rests until you call a line change.</p>' : ''}
           <div class="lineup-options">${lineup}</div></section>
-        <section class="club-panel" id="club-roster"><h3>Roster · ${club.roster.length}</h3><div class="roster-list">${roster}</div></section>
+        <section class="club-panel" id="club-roster"><h3>Roster · ${active.length}</h3><div class="roster-list">${roster}</div>${alumniPanel}</section>
       </div>`)}
       ${content('athlete', `<section class="club-panel club-athlete-sheet" id="club-athlete">
         <header class="club-athlete-header">
@@ -794,6 +827,32 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       panel?.scrollIntoView({block:'nearest'})
       return
     }
+    if (data.reviewSigning || 'cancelSigning' in data) {
+      signingDraft = data.reviewSigning ? { incoming: data.reviewSigning } : undefined
+      render()
+      if (signingDraft) container.querySelector<HTMLElement>('#signing-heading')?.focus()
+      else container.querySelector<HTMLElement>('[data-review-signing]')?.focus()
+      return
+    }
+    if ('confirmSigning' in data && signingDraft?.departure) {
+      const club = controller.getClub()!
+      try {
+        const { incoming, departure } = signingDraft
+        controller.update(planSigning(club, incoming, departure).club)
+        athlete = incoming
+        section = 'athlete'
+        compareOpen = false
+        seasonLogOpen = false
+        benchChoice = undefined
+        message = `${profile(incoming).name} joined. ${profile(departure).name} is in Alumni.`
+        signingDraft = undefined
+      } catch (error) {
+        message = error instanceof Error ? error.message : 'Could not complete this signing.'
+      }
+      render()
+      container.querySelector<HTMLElement>('[data-athlete-picker]')?.focus()
+      return
+    }
     if (data.scoutPlaybook) {
       const club = controller.getClub()!
       const fixture = nextFixture(club)
@@ -944,6 +1003,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       chosenFocus = undefined
       benchChoice = undefined
       choosingSeason = false
+      signingDraft = undefined
+      openAlumnus = undefined
     } else if (data.action === 'new' || data.action === 'cancel') {
       choosingSeason = data.action === 'new'
     } else if (data.action === 'export') {
@@ -1036,6 +1097,18 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
+    if (input.id === 'academy-departure' && signingDraft) {
+      signingDraft = { ...signingDraft, departure: input.value || undefined }
+      render()
+      container.querySelector<HTMLElement>('#academy-departure')?.focus({ preventScroll: true })
+      return
+    }
+    if (input.id === 'alumni-picker') {
+      openAlumnus = input.value || undefined
+      render()
+      container.querySelector<HTMLElement>('#alumni-picker')?.focus({ preventScroll: true })
+      return
+    }
     if (input instanceof HTMLSelectElement && (input.dataset.playbook === 'attack' || input.dataset.playbook === 'defense')) {
       const club = controller.getClub()!
       const fixture = nextFixture(club)
@@ -1075,6 +1148,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         compareOpen = false
         seasonLogOpen = false
         benchChoice = undefined
+        signingDraft = undefined
+        openAlumnus = undefined
         message = 'Club save loaded.'
       } else if (input.hasAttribute('data-athlete-picker')) {
         athlete = input.value
