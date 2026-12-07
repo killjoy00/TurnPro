@@ -285,7 +285,8 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   preview(match, command, plan) {
     const player = soccer.athleteById(match, command.athlete)
     if (command.kind === 'shoot') {
-      return `~${soccer.shotEstimate(match, player, true).goal}% goal now · `
+      const shot = soccer.forecastShot(match, command, plan)
+      return `${shot.pressure ? `${shot.pressure} closing` : 'Open'} · ~${shot.goal}% goal · `
     }
     if (command.kind === 'cut-and-finish') return 'Pass from a teammate to trigger the shot · '
     if (command.kind === 'box-run') return command.target === 2 ? 'Pull back for a first-time shot on a cutback · '
@@ -293,6 +294,11 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     if (command.kind === 'mark-runner') return `Stay goal-side within ${soccer.BOX_MARK_RANGE} m of the catch to deny the shot · `
     if (command.kind === 'burst-behind') return 'Break into space for a through ball · start onside · '
     if (command.kind === 'check-feet') return 'Come toward the passer for a short ground outlet · '
+    if (command.kind === 'press') {
+      const end = soccer.previewPress(match, command)!
+      const carrier = soccer.athleteById(match, match.holder)
+      return distance(end, carrier.position) <= 3.4 ? 'Can challenge the carrier in place · ' : 'Needs a closer starting position · '
+    }
     if (command.kind === 'rotate-box') return `Cover the zone · get goal-side within ${soccer.BOX_ROTATION_RANGE} m to deny the shot · `
     if (command.kind === 'relay') return 'Pass to this athlete to trigger the relay · '
     if (command.kind === 'overlap') {
@@ -396,26 +402,26 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
       if (order.kind === 'schedule-change') return 'Next change window · '
       if (order.kind === 'change') return `${hockey.reserveStamina(match, athlete.team)}% line stamina · `
       if (order.kind === 'wall-flash') return 'Extra stride to meet a bank outlet · '
-      if (order.kind === 'wall-outlet') {
-        const outlet = hockey.previewOutletRead(match, order, plan)
-        return `Board route · ~${Math.round(outlet.chance)}%${combinationDetail(athlete, outlet.matched)} · `
-      }
-      if (order.kind === 'pass') {
-        const receiver = { ...hockey.athleteById(match, order.target), position: hockey.previewDirectTarget(match, order, plan) }
-        return `~${Math.round(hockey.passChance(match, athlete, receiver))}% now · `
+      if (order.kind === 'wall-outlet' || order.kind === 'pass') {
+        const delivery = hockey.forecastDelivery(match, order, plan)
+        const pressure = delivery.reader ? `${delivery.reader} reads the boards` : delivery.defenders
+          ? `${delivery.defenders} in the lane` : 'Clear lane'
+        return `${order.kind === 'wall-outlet' ? 'Board route · ' : ''}${pressure} · ~${Math.round(delivery.chance)}%${combinationDetail(athlete, delivery.matched)} · `
       }
       if (order.kind === 'shoot' || order.kind === 'one-timer' || hockey.postRun(order.kind) || order.kind === 'walk-point' || order.kind === 'backdoor-tip') {
-        const shot = hockey.previewShot(match, order, plan)
+        const shot = hockey.forecastShot(match, order, plan)
         const reception = order.kind === 'one-timer' || order.kind === 'backdoor-tip' || hockey.postRun(order.kind)
         if (reception && !shot.receivingPass) return 'Needs a pass · '
-        return `${shot.screened ? 'Screen set · ' : ''}~${shot.goal}% goal${reception ? ' if received' : ' now'} · `
+        if (!shot.atPost) return 'Falls short of the back post · '
+        const screen = shot.screen ? shot.partial ? `${shot.screen} gives a partial screen · ` : `Screen set by ${shot.screen} · ` : ''
+        return `${screen}${shot.pressure ? `${shot.pressure} closing · ` : ''}~${shot.goal}% goal${reception ? ' if received' : ''} · `
       }
       return ''
     },
     noOrders: athlete => athlete.role === 'GK' ? 'The goalie tracks the puck and handles saves automatically.'
       : 'Recover stamina on base assignments this turn.',
-    previewTarget: (match, order, plan) => order.kind === 'wall-outlet'
-      ? hockey.previewOutletTarget(match, order, plan) : order.kind === 'pass' ? hockey.previewDirectTarget(match, order, plan) : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
+    previewTarget: (match, order, plan) => order.kind === 'wall-outlet' || order.kind === 'pass'
+      ? hockey.forecastDelivery(match, order, plan).destination : hockey.previewSkating(match, order) ?? hockey.commandTarget(match, order),
     previewVia: (match, order, to) => order.kind === 'wall-outlet'
       ? hockey.bankPoint(hockey.athleteById(match, order.athlete).position, to) : undefined,
     attackDirection: hockey.direction,
@@ -533,7 +539,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     draw: drawFootball,
     drawLive: drawFootballMarks,
     baseAssignment: football.baseAssignment,
-    defensiveScheme: { options: football.DEFENSIVE_SCHEMES, current: football.currentDefensiveScheme, set: football.setDefensiveScheme },
+    defensiveScheme: { options: football.DEFENSIVE_SCHEMES, current: football.currentDefensiveScheme, set: football.setDefensiveScheme, forecast: football.forecastDefense },
     formation: { options: football.FORMATIONS, current: match => match.offense === 0 ? (match.formation ?? 'balanced') : undefined,
       set: football.setFormation },
     clockDetail: match => `Q${football.quarter(match)} · ${football.downLabel(match)}`,

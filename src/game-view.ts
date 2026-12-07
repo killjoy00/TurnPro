@@ -77,6 +77,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
     options: Record<DefensiveScheme, { name: string; detail: string }>
     current(match: S): DefensiveScheme | undefined
     set(match: S, scheme: unknown): S
+    forecast?(match: S, plan: readonly C[]): readonly { label: string; base: string; planned: string }[]
   }
   formation?: {
     options: Record<Formation, { name: string; detail: string }>
@@ -215,6 +216,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const defensiveSchemePanel = element('football-defense-panel')
   const defensiveSchemeSelect = element<HTMLSelectElement>('football-defense')
   const defensiveSchemeDetail = element('football-defense-detail')
+  const defenseForecast = element<HTMLDetailsElement>('football-defense-forecast')
+  const defenseReads = element('football-defense-reads')
+  defenseForecast.open = false
+  defenseForecast.hidden = true
   const defensiveScheme = local ? undefined : sport.defensiveScheme
   const formation = local ? undefined : sport.formation
   defensiveSchemePanel.hidden = true
@@ -959,6 +964,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         : '<p>Base assignments</p>'}</section>`).join('')}</div>`
   }
 
+  function renderDefenseForecast() {
+    if (defenseForecast.hidden || !defenseForecast.open || !defensiveScheme?.forecast) return
+    defenseReads.innerHTML = defensiveScheme.forecast(match, plan).map(row =>
+      `<tr><th scope="row">${row.label}</th><td>${row.base}</td><td>${row.planned}</td></tr>`).join('')
+  }
+  defenseForecast.addEventListener('toggle', renderDefenseForecast, { signal })
+
   function renderPlan() {
     const focus = feedback.focus
     focusPanel.hidden = !focus
@@ -981,9 +993,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (defensiveScheme) {
       const scheme = defensiveScheme.current(match)
       defensiveSchemePanel.hidden = !scheme || match.turn > endTurn() || Boolean(steps.length)
+      defenseForecast.hidden = defensiveSchemePanel.hidden || !defensiveScheme.forecast
       if (scheme) {
         defensiveSchemeSelect.value = scheme
         defensiveSchemeDetail.textContent = defensiveScheme.options[scheme].detail
+        renderDefenseForecast()
       }
     }
     if (tacticsPicker) {

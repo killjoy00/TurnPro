@@ -65,7 +65,9 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : rules === basketball.RULES_VERSION ? OPPONENT_POLICY_V7
       : basketball.fullCourt(match) ? OPPONENT_POLICY_V3 : OPPONENT_POLICY_V2
-    return { ...header, sport, match, opponentPolicy, defense: fixture.basketball }
+    const tactics = !legacy && club.playbooks?.basketball
+    return { ...header, sport, match: tactics ? basketball.setTactics(match, tactics) : match,
+      opponentPolicy, defense: fixture.basketball }
   }
   if (sport === 'soccer') {
     const match = soccer.createMatch(seed, 0, 3, fixture.soccer)
@@ -74,17 +76,23 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     if (roster) applyRivalLineup(match, 1, roster)
     else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
     const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : rules === soccer.RULES_VERSION ? OPPONENT_POLICY_V8 : OPPONENT_POLICY_V5
-    return { ...header, sport, match, opponentPolicy }
+    const tactics = !legacy && club.playbooks?.soccer
+    return { ...header, sport, match: tactics ? soccer.setTactics(match, tactics) : match, opponentPolicy }
   }
   if (sport === 'hockey') {
     const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined, rivalLineups)
     match.teams = ['Comets', rival]
-    return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V6, style: fixture.hockey }
+    const tactics = !legacy && club.playbooks?.hockey
+    return { ...header, sport, match: tactics ? hockey.setTactics(match, tactics) : match,
+      opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V6, style: fixture.hockey }
   }
   const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined, rivalLineups)
   match.rulesVersion = rules
   match.teams = ['Comets', rival]
-  return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V4, style: fixture.football }
+  const playbook = !legacy && club.playbooks?.football
+  const opening = playbook ? football.setFormation({ ...match, homeScheme: playbook.defense }, playbook.attack) : match
+  return { ...header, sport, match: opening,
+    opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V4, style: fixture.football }
 }
 
 export interface BasketballBenchChoice { slot: number; reserve: string }

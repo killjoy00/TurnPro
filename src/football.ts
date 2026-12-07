@@ -22,6 +22,7 @@ export const FORMATIONS = {
   balanced: { name: 'Balanced', detail: 'Standard spacing with room to run or pass.', width: 1, run: 0, pass: 0 },
   power: { name: 'Power', detail: 'Tighter spacing helps inside runs. Passes have less room.', width: 0.7, run: 2, pass: -5 },
   spread: { name: 'Spread', detail: 'Wider receivers open passing lanes. Inside runs get less support.', width: 1.23, run: -2, pass: 6 },
+  pistol: { name: 'Pistol', detail: 'The back starts directly behind the quarterback for a sweep or run fake. Long dropback passes lose room.', width: .94, run: 1, pass: 0 },
   bunch: { name: 'Bunch right', detail: 'Three receivers cluster right. Pair a shallow cross with a teammate’s go route to pull short coverage apart.', width: 1, run: -1, pass: -3 },
 } as const
 export type Formation = keyof typeof FORMATIONS
@@ -32,6 +33,7 @@ export function isFormation(value: unknown): value is Formation {
 
 export const DEFENSIVE_SCHEMES = {
   balanced: { name: 'Balanced', detail: 'Use standard run fits and coverage depth.' },
+  contain: { name: 'Edge contain', detail: 'Widen the ends and outside linebackers against sweeps and flat passes. The inside gap opens.' },
   box: { name: 'Stack the box', detail: 'Bring linebackers forward to plug inside runs. Sweeps can get around the front.' },
   'two-high': { name: 'Two-high shell', detail: 'Keep both safeties deep to take away long passes. Short throws and inside runs have room underneath.' },
 } as const
@@ -164,7 +166,7 @@ function align(match: Match) {
     const signature = !rivals && team === 1 && unit === 'o' ? match.awaySignature : undefined
     return (unit === 'o' ? OFFENSE : DEFENSE).map(([role, number, home, away, offset], slot) => ({
       id: `${team}-${unit}-${slot}`, team, number, role, slot, name: team === 0 ? home : away,
-      position: unit === 'o' ? orient(match, clamp(match.yard + offset, -8, 108), formationLane(match, slot))
+      position: unit === 'o' ? orient(match, clamp(match.yard + offensiveDepth(match, slot, offset), -8, 108), formationLane(match, slot))
         : orient(match, clamp(match.yard + defensiveDepth(match, team, slot, offset), -8, 108), defensiveLane(match, team, slot)),
       ...(team === 0 ? match.club?.lineup[unit === 'o' ? slot : DEFENSE_LINEUP[slot]]
         : signature && RIVAL_SIGNATURE_SLOTS[signature] === slot ? { signature } : undefined),
@@ -180,7 +182,13 @@ function bunchReceiver(slot: number): slot is keyof typeof BUNCH_LANES {
   return Object.hasOwn(BUNCH_LANES, slot)
 }
 
+function offensiveDepth(match: Match, slot: number, offset: number) {
+  if (match.formation !== 'pistol') return offset
+  return slot === 0 ? -4 : slot === 1 ? -7 : offset
+}
+
 function formationLane(match: Match, slot: number) {
+  if (match.formation === 'pistol' && slot === 1) return 27
   if (match.formation === 'bunch' && bunchReceiver(slot)) return BUNCH_LANES[slot]
   const lane = OFFENSE[slot][5]
   return clamp(27 + (lane - 27) * FORMATIONS[match.formation ?? 'balanced'].width, 2, FIELD.height - 2)
@@ -198,11 +206,13 @@ export function setFormation(match: Match, formation: Formation): Match {
 
 function defensiveLane(match: Match, team: Team, slot: number) {
   const lane = DEFENSE[slot][5]
+  if (team === 0 && match.homeScheme === 'contain' && [0, 3, 4, 6].includes(slot)) return 27 + (lane - 27) * 1.38
   return team === 0 && match.homeScheme === 'box' && slot < 7 ? 27 + (lane - 27) * 0.72 : lane
 }
 
 function defensiveDepth(match: Match, team: Team, slot: number, offset: number) {
   if (team !== 0) return offset
+  if (match.homeScheme === 'contain' && (slot === 4 || slot === 6)) return offset - 1
   if (match.homeScheme === 'box' && slot >= 4 && slot <= 6) return offset - 3
   if (match.homeScheme === 'two-high' && slot >= 9) return offset + 7
   return offset
@@ -353,7 +363,10 @@ export function calledPlay(match: Match, plan: readonly Command[]): Play {
 
 export function baseAssignment(match: Match, id: string) {
   const player = findAthlete(match.athletes, id)
-  if (player.team !== match.offense) return { label: player.slot < 7 ? 'Hold the front' : 'Hold base coverage' }
+  if (player.team !== match.offense) {
+    const edge = player.team === 0 && match.homeScheme === 'contain' && [0, 3, 4, 6].includes(player.slot)
+    return { label: edge ? 'Keep the runner inside' : player.slot < 7 ? 'Hold the front' : 'Hold base coverage' }
+  }
   if (player.slot === 0) return { label: 'Call the inside handoff' }
   if (player.slot === 1) return { label: 'Take the base handoff' }
   return { label: player.slot <= 6 ? 'Block from the formation' : 'Stay available as a receiver' }
@@ -512,8 +525,10 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
     const lane = flat ? FLAT_LANE : crossing ? CROSS_LANE : formationLane(match, receiver.slot)
     const outlet = route === 'chip-release'
     const shortCoverage = outlet || comeback || !(deep || fake)
-    const shellAdjustment = scheme === 'two-high' ? (shortCoverage ? 6 : -12) : 0
-    const shellDetail = shellAdjustment ? (shortCoverage ? 'room underneath the shell' : 'two-high closes the deep window') : ''
+    const shellAdjustment = scheme === 'two-high' ? (shortCoverage ? 6 : -12) : scheme === 'contain' && flat ? -7 : 0
+    const shellDetail = scheme === 'contain' && flat ? 'wide front covers the flat' : scheme === 'two-high'
+      ? (shortCoverage ? 'room underneath the shell' : 'two-high closes the deep window') : ''
+    const pistol = match.formation === 'pistol' ? (deep ? -5 : fake && runFits > 0 ? 6 : 0) : 0
     const cover = defense.filter(order => order.kind === (shortCoverage ? 'cover-short' : 'cover-deep'))
       .map(order => findAthlete(match.athletes, order.athlete))
     const coveringLane = (defender: Player) => Math.abs(defensiveLane(match, defender.team, defender.slot) - lane) <= (flat ? 9 : 17)
@@ -545,7 +560,7 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
       + (coverage === 0 && receiver.technique === 'clean-look' ? 7 : 0) + (quickTempo ? 8 : 0) + (pocketMastery ? 8 : 0) + (routeMastery ? 7 : 0)
     return {
       chance: flat && !availableOutlet ? 0 : Math.round(clamp((deep ? 56 : fake ? 61 : hot ? 67 : crossPass ? 72 : flat ? 77 : 74) + (fit ? 13 : 0) + deception + underneathWindow - pressure * 9 - coverage * 12 - fatigue + talent + matchup
-        + FORMATIONS[match.formation ?? 'balanced'].pass + combinationBonus(passer, matched) + shellAdjustment
+        + FORMATIONS[match.formation ?? 'balanced'].pass + combinationBonus(passer, matched) + shellAdjustment + pistol
         - (coveredPress ? COVER_PRESS_BONUS : 0), 20, 94)),
       ...(matched ? { matched } : {}), tempo: quickTempo, yards: routeReach(play.kind, route, receiver) + (doubleMove ? 4 : 0),
       ...(pocketMastery ? { pocketMastery } : {}), ...(routeMastery ? { routeMastery } : {}),
@@ -582,23 +597,49 @@ export function playEstimate(match: Match, play: Play, offense: readonly Command
   const running = ((runner.finishing ?? 7) - 7) * 0.55 + (contactBonus(runner) + holdGround) * 0.8
   const fit = play.kind === 'inside' ? FORMATIONS[match.formation ?? 'balanced'].run : 0
   const isSweep = play.kind === 'sweep-left' || play.kind === 'sweep-right'
-  const schemeYards = scheme === 'box' ? (isSweep ? 2 : -2) : scheme === 'two-high' && !isSweep ? 1 : 0
+  const schemeYards = scheme === 'box' ? (isSweep ? 2 : -2) : scheme === 'contain' ? (isSweep ? -3 : 2)
+    : scheme === 'two-high' && !isSweep ? 1 : 0
+  const pistolEdge = isSweep && match.formation === 'pistol' ? 1 : 0
   const openEdge = isSweep && !runFits.length
   const sweepMastery = openEdge && masteryOrder(runner, play.kind) ? runner : undefined
   const burst = isSweep ? sweepPace(match, runner, openEdge) + (sweepMastery ? 3 : 0) : 0
   const runStop = runFits.filter(fit => canUseSecondEffort(fit.player))
     .sort((a, b) => a.gap - b.gap || a.player.slot - b.player.slot)[0]?.player
-  return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + schemeYards + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
+  return { chance: 100, yards: Math.round(clamp(4 + running + fit + lead - gap - fatigue + burst + schemeYards + pistolEdge + (play.kind === 'inside' ? -rush * 0.8 : rush * 0.55), -5, 12)),
     sack: 0, pick: 0, factors: [
       openEdge && accelerates(runner, 'carry') ? 'runner accelerates' : '',
       scheme === 'box' ? (isSweep ? 'edge outside the box' : 'stacked front closes the inside gap')
-        : schemeYards ? 'light box under two-high' : '',
+        : scheme === 'contain' ? (isSweep ? 'wide front sets the edge' : 'space inside the wide front')
+          : schemeYards ? 'light box under two-high' : '',
+      pistolEdge ? 'back sweeps from the pistol' : '',
     ].filter(Boolean),
     ...(gapMastery.length ? { gapMastery } : {}),
     ...(runStop ? { runStop: runStop.id } : {}),
     ...(sweepMastery ? { sweepMastery } : {}),
     ...(primaryFit ? { runFit: primaryFit } : {}),
     ...(runFits.some(fit => fit.advanced) ? { frontStops: runFits.filter(fit => fit.advanced).map(fit => fit.player.id) } : {}) }
+}
+
+// These public scenarios use the current away lineup and one matching route.
+// They never inspect a rival plan or roll the resolver's random state.
+export function forecastDefense(match: Match, defense: readonly Command[]) {
+  if (match.offense !== 1 || finished(match)) return []
+  const calls = legalCommands(match, match.holder).filter((order): order is Play => order.athlete === match.holder)
+  const reads = [
+    { kind: 'inside', label: 'Inside' }, { kind: 'sweep-left', label: 'Sweep left' }, { kind: 'sweep-right', label: 'Sweep right' },
+    { kind: 'quick-pass', label: 'Quick pass', route: 'slant' }, { kind: 'deep-pass', label: 'Deep pass', route: 'go' },
+    { kind: 'flat-pass', label: 'Flat pass', route: 'release-flat' },
+  ] as const
+  return reads.flatMap(read => {
+    const play = calls.find(order => order.kind === read.kind)
+    if (!play) return []
+    const route = 'route' in read && 'target' in play ? legalCommands(match, play.target).find(order => order.kind === read.route) : undefined
+    const offense = route ? [play, route] : [play]
+    const base = playEstimate(match, play, offense)
+    const planned = playEstimate(match, play, offense, defense)
+    return [{ label: read.label, base: 'target' in play ? `${base.chance}% catch` : `${base.yards} yd`,
+      planned: 'target' in play ? `${planned.chance}% catch` : `${planned.yards} yd` }]
+  })
 }
 
 export function resolveTurn(match: Match, plans: Plans<Command>) {

@@ -48,16 +48,18 @@ export const SHAPE_NAMES: Record<DefenseShape, string> = { balanced: 'Balanced',
 export const ATTACK_SHAPES = {
   balanced: { name: 'Balanced', detail: 'Keep familiar passing angles across the pitch.' },
   wide: { name: 'Wide buildup', detail: 'Stretch outlets toward both touchlines and expose space in the middle.' },
+  counter: { name: 'Direct counter', detail: 'A quick forward runs ahead and a midfielder drops for the first pass. Wide support stays behind the break.' },
   central: { name: 'Central overload', detail: 'Bring outlets inside for shorter passes and leave less support out wide.' },
 } as const
 export const DEFENSE_SHAPES = {
   balanced: { name: SHAPE_NAMES.balanced, detail: 'Hold a standard defensive line.' },
   press: { name: SHAPE_NAMES.press, detail: 'Step the line forward and leave space behind it. Order a press to challenge for the ball.' },
+  'wide-trap': { name: 'Touchline trap', detail: 'Near-side defenders close around a wide carrier. A fast switch can reach the open flank.' },
   compact: { name: SHAPE_NAMES.compact, detail: 'Drop deeper and protect the middle while conceding space out wide.' },
 } as const
 export interface SoccerTactics {
   attack: keyof typeof ATTACK_SHAPES
-  defense: DefenseShape
+  defense: keyof typeof DEFENSE_SHAPES
 }
 
 export function isSoccerTactics(value: unknown): value is SoccerTactics {
@@ -477,6 +479,40 @@ export function commandTarget(match: Match, command: Command): Point | undefined
   return undefined
 }
 
+function directRunner(match: Match, holder: Footballer) {
+  const pace = (player: Footballer) => player.pace * movementMultiplier(player) * (.65 + player.stamina * .0035)
+  return match.athletes.filter(player => player.team === 0 && player.slot >= 8 && player.id !== holder.id
+    && !startsOffside(match, holder, player)).sort((a, b) => pace(b) - pace(a))[0]
+}
+
+function transitionAssignment(match: Match, player: Footballer, holder: Footballer): { label: string; target: Point } | undefined {
+  if (player.team !== 0 || player.slot === 0 || player.id === holder.id) return
+  const tactics = match.homeTactics
+  const forward = direction(match, player.team)
+  const home = formationPoint(match, player)
+  if (holder.team === 0 && tactics?.attack === 'counter' && depth(match, 0, holder.position) < 72) {
+    if (directRunner(match, holder)?.id === player.id) {
+      const limit = offsideBoundary(match, holder)
+      const space = Math.min(depth(match, 0, { x: limit, y: 0 }) - 1, depth(match, 0, player.position) + 12)
+      return { label: 'Lead the counter', target: { x: forward === 1 ? space : PITCH.width - space,
+        y: (player.position.y + home.y) / 2 } }
+    }
+    if (player.slot === 6 || player.slot === 7) {
+      const lane = player.slot === 6 ? -8 : 8
+      return { label: 'Offer the first pass', target: { x: holder.position.x - forward * 7, y: holder.position.y + lane } }
+    }
+  }
+  if (holder.team !== 0 && tactics?.defense === 'wide-trap' && Math.abs(holder.position.y - MIDFIELD.y) >= 17) {
+    const flank = Math.sign(holder.position.y - MIDFIELD.y)
+    if ([1, 4, 8, 10].includes(player.slot) && Math.sign(home.y - MIDFIELD.y) === flank) {
+      const backing = player.slot < 5
+      return { label: backing ? 'Block the line down the flank' : 'Close the wide carrier',
+        target: { x: holder.position.x - forward * (backing ? 5 : 2), y: holder.position.y - flank * (backing ? 2 : 5) } }
+    }
+    return { label: 'Shift toward the trap', target: { x: home.x + clamp((holder.position.x - MIDFIELD.x) * .34, -15, 15), y: home.y + flank * 8 } }
+  }
+}
+
 function formationAssignment(match: Match, player: Footballer, holder: Footballer, holdLine: boolean): Point {
   const home = formationPoint(match, player)
   const ownGoal = attackGoal(match, otherTeam(player.team))
@@ -557,7 +593,8 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
       break
     default:
       if (holder.id === player.id) return player.position
-      target = formationAssignment(match, player, holder, command?.kind === 'hold')
+      target = (!command ? transitionAssignment(match, player, holder)?.target : undefined)
+        ?? formationAssignment(match, player, holder, command?.kind === 'hold')
       travel = command?.kind === 'hold' ? speed * 0.7 : speed * 0.43
   }
   return stepToward(player.position, {
@@ -587,7 +624,7 @@ export function baseAssignment(match: Match, id: string) {
   const cover = tactics?.defense === 'press' ? 'Step the line forward' : tactics?.defense === 'compact' ? 'Protect the middle' : 'Hold defensive shape'
   return {
     label: player.id === holder.id ? 'Shield the ball' : player.slot === 0 ? 'Track the ball in goal'
-      : player.team === holder.team ? support : cover,
+      : transitionAssignment(match, player, holder)?.label ?? (player.team === holder.team ? support : cover),
     target: movement(match, player, holder),
   }
 }
@@ -605,6 +642,15 @@ export function shotEstimate(match: Match, player: Footballer, direct = false) {
   const save = clamp(31 + range * 0.65 + wide * 0.5 + (keeper.keeping - 6) * 4
     - Math.abs(keeper.position.y - MIDFIELD.y) * 2 + (keeper.technique === 'read-play' ? 5 : 0), 19, 86)
   return { range, pressure, onTarget, save, goal: Math.round(onTarget * (100 - save) / 100) }
+}
+
+export function forecastShot(match: Match, command: Command, plan: readonly Command[]) {
+  const holder = athleteById(match, match.holder)
+  const orders = new Map(plan.concat(command).map(order => [order.athlete, order]))
+  const projected = { ...match, athletes: match.athletes.map(player => ({ ...player,
+    position: movement(match, player, holder, orders.get(player.id), orders),
+  })) }
+  return shotEstimate(projected, athleteById(projected, command.athlete), true)
 }
 
 function offsideDepth(match: Match, from: Footballer): number {

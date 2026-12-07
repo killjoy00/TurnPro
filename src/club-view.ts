@@ -1,3 +1,4 @@
+import { openingPlaybook, PLAYBOOK_OPTIONS, scoutPlaybook, setClubPlaybook } from './club-playbooks.ts'
 import { cancelCourse, courseProgress, eligibleCourseWeeks, enrollCourse, runCourseSession } from './club-coaching.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
 import { parseStatGoal, roleStatGoal } from './match-stats.ts'
@@ -81,6 +82,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let message = ''
   let choosingSeason = false
   let benchChoice: BasketballBenchChoice | undefined
+  let playbookOpen = false
   let chosenFocus: FocusId | '' | undefined
   let lastDrillSport: Sport | undefined
   let buildDraft = initialDraft
@@ -509,6 +511,22 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${editable && pair.focus && pair.focus !== selectedFocus ? `<button type="button" class="top-action" data-scout-focus="${pair.focus}">Set focus · ${MATCH_FOCUSES[pair.focus].label}</button>` : ''}</div>`).join('')}</details>` : ''}
       ${rivalPlayers}
     </section>` : ''
+    const playbook = fixture && openingPlaybook(club, fixture.sport, club.pending?.start)
+    const suggestion = editable && scout && scoutPlaybook(scout.preparedFixture)
+    const playbookPanel = fixture && playbook ? `<details class="fixture-playbook" ${playbookOpen ? 'open' : ''}>
+      <summary>Opening team system</summary>
+      ${editable ? `<div class="playbook-choices">${(['attack', 'defense'] as const).map(side => {
+        const options = Object.entries(PLAYBOOK_OPTIONS[fixture.sport][side])
+        const label = fixture.sport === 'football' ? (side === 'attack' ? 'Opening formation' : 'Opening defensive scheme')
+          : side === 'attack' ? 'Opening attack' : 'Opening defense'
+        return `<label>${label} <select data-playbook="${side}">${options.map(([key, option]) =>
+          `<option value="${key}" ${playbook[side] === key ? 'selected' : ''}>${option.name}</option>`).join('')}</select></label>
+          <small>${options.find(([key]) => key === playbook[side])?.[1].detail ?? ''}</small>`
+      }).join('')}</div>${suggestion && suggestion.attack !== playbook.attack ? `<p>${suggestion.detail}</p>
+        <button type="button" data-scout-playbook="${suggestion.attack}">Apply scouting suggestion</button>` : ''}`
+        : `<p>${(['attack', 'defense'] as const).map(side => Object.entries(PLAYBOOK_OPTIONS[fixture.sport][side])
+          .find(([key]) => key === playbook[side])?.[1].name).join(' · ')}</p>`}
+    </details>` : ''
     const prep = `<section class="club-panel fixture-spotlight">
       <h3>${club.pending ? 'Fixture in progress' : fixture ? 'Match preparation' : 'Season results'}</h3>
       ${fixture ? `<div class="fixture-crests">
@@ -521,7 +539,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
       ${fixture?.stage === 'cup' ? '<p class="muted">Win to lift the cup. A draw leaves it with the rival. League standings are separate.</p>' : ''}
-      ${benchSetup}${focusPicker}
+      ${playbookPanel}${benchSetup}${focusPicker}
       </section>`
     const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
       <dl class="season-scorecard"><div><dt>League rank</dt><dd>${rank || '—'}</dd></div><div><dt>League points</dt><dd>${wins * 3 + draws}</dd></div>
@@ -776,6 +794,17 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       panel?.scrollIntoView({block:'nearest'})
       return
     }
+    if (data.scoutPlaybook) {
+      const club = controller.getClub()!
+      const fixture = nextFixture(club)
+      if (!fixture || club.pending) return
+      controller.update(setClubPlaybook(club, fixture.sport, { ...openingPlaybook(club, fixture.sport), attack: data.scoutPlaybook }))
+      playbookOpen = true
+      message = 'Opening system updated from the scouting report.'
+      render()
+      container.querySelector<HTMLElement>('.fixture-playbook summary')?.focus()
+      return
+    }
     if (data.courseAction) {
       try {
         const club = controller.getClub()!
@@ -1007,6 +1036,17 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
+    if (input instanceof HTMLSelectElement && (input.dataset.playbook === 'attack' || input.dataset.playbook === 'defense')) {
+      const club = controller.getClub()!
+      const fixture = nextFixture(club)
+      if (!fixture || club.pending) return
+      const side = input.dataset.playbook
+      controller.update(setClubPlaybook(club, fixture.sport, { ...openingPlaybook(club, fixture.sport), [side]: input.value }))
+      playbookOpen = true
+      render()
+      container.querySelector<HTMLElement>(`[data-playbook="${side}"]`)?.focus({ preventScroll: true })
+      return
+    }
     if (input.closest('[data-priority]')) return
     if (input instanceof HTMLSelectElement && input.closest('.build-comparison-body') && buildDraft) {
       buildDraft = updateBuildDraft(controller.getClub()!, buildDraft, input)
