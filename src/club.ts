@@ -3,6 +3,7 @@ import { reviewRivalDepartures, validAthleteRivalries, type AthleteRivalries } f
 import { equippedTransfer, TRANSFER_LEVEL, validAthleteTransfer, validTransferSyllabus, type AthleteTransfer } from './cross-sport-development.ts'
 import { validCoaching, type Coaching } from './club-coaching.ts'
 import { validRotationPlan, type RotationPlan } from './rotation-planning.ts'
+import { clinicAvailable, validObjective } from './season-objectives.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { developRivals, initialRivalRosters, validRivalRosters } from './rival-rosters.ts'
@@ -156,6 +157,7 @@ export const MAX_CLUB_SAVE_SIZE = 512_000
 
 export interface Club extends SeasonRecord {
   rotationPlan?: RotationPlan
+  clinicUsed?: true
   version: typeof CLUB_VERSION
   season: number
   history: SeasonRecord[]
@@ -213,7 +215,7 @@ export function createClub(mode: SeasonMode): Club {
 
 export function nextSeason(club: Club, mode: SeasonMode): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
-  const { calendar, honorLineups, athleteLog, ...previous } = club
+  const { calendar, honorLineups, athleteLog, objective, clinicUsed: _, ...previous } = club
   const { assignment, ...staff } = club.coaching ?? { completed: undefined }
   const rivals = developRivals({ ...(club.league?.rivals ?? initialRivalRosters()), version: 2 }, club.season + 1,
     (rival, sport) => rivalSportPerformance(club, rival, sport))
@@ -222,7 +224,7 @@ export function nextSeason(club: Club, mode: SeasonMode): Club {
     ...(club.athleteRivalries ? { athleteRivalries: reviewRivalDepartures(club.athleteRivalries, rivals) } : {}),
     ...(staff.completed ? { coaching: { ...staff, completed: staff.completed, active: null } } : {}),
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
-      ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}) }],
+      ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}), ...(objective ? { objective } : {}) }],
     results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null,
@@ -605,9 +607,10 @@ export function signatureVariant(player: ClubAthlete, signature: Signature, prev
   if (branch === path.alternate) return 'alternate'
 }
 
-export function learnSignature(club: Club, id: string, sport: Sport, signature: Signature): Club {
-  const camp = bookCamp(club, { athlete: id, kind: 'lesson', sport, signature })
-  const player = clubAthlete(club, id)
+export function learnSignature(club: Club, id: string, sport: Sport, signature: Signature, clinic = false): Club {
+  if (clinic && !clinicAvailable(club)) throw new Error('The earned clinic is only available once before opening day.')
+  const camp = clinic ? club.camp : bookCamp(club, { athlete: id, kind: 'lesson', sport, signature })
+  const player = activeClubAthlete(club, id)
   if (!seasonSports(club.mode).includes(sport) || !canLearnSignature(player, sport, signature)) {
     throw new Error('This signature play cannot be learned yet.')
   }
@@ -617,7 +620,7 @@ export function learnSignature(club: Club, id: string, sport: Sport, signature: 
     signature: { ...player.signature, [sport]: player.signature[sport] ?? signature },
   }
   const athleteLog = recordCampMilestone(club, [club.results.length, id, sport, 'lesson', signature])
-  return { ...club, camp, athleteLog, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
+  return { ...club, camp, ...(clinic ? { clinicUsed: true as const } : {}), athleteLog, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
 }
 
 export function equipSignature(club: Club, id: string, sport: Sport, signature: Signature | null): Club {
@@ -1157,6 +1160,15 @@ export function readClub(raw: string): Club {
     throw new Error('The athlete season history in this save is invalid.')
   }
   if (club.coaching !== undefined && !validCoaching(club.coaching, club, new Set(activeIds))) throw new Error('The coaching plan in this save is invalid.')
+  if (![...club.history, club].every((record, index) => {
+    if (!validObjective(record, index + 1)) return false
+    const objective = record.objective
+    if (objective?.kind !== 'staff' || objective.completedAt === undefined) return true
+    const certification = club.coaching?.certifications?.[objective.sport]
+    return certification?.season === index + 1 && certification.fixtures[1] === objective.completedAt
+  }) || club.clinicUsed !== undefined && (club.clinicUsed !== true || club.history.at(-1)?.objective?.completedAt === undefined)) {
+    throw new Error('The season objectives in this save are invalid.')
+  }
   if (club.roster.some(player => player.transfer !== undefined && !validAthleteTransfer(player.transfer, club, player))) {
     throw new Error('The cross-sport transfer in this save is invalid.')
   }

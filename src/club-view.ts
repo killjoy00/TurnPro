@@ -17,6 +17,7 @@ import { compareBuilds, equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
 import { fixtureRotation, planRotation } from './rotation-planning.ts'
 import { renderRotation } from './rotation-view.ts'
+import { chooseObjective, clinicAvailable, objectiveGoal, objectiveKey, objectiveOptions, objectiveProgress } from './season-objectives.ts'
 import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { aptitudeDetail, CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -146,6 +147,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
     const active = activeRoster(club)
     const player = clubAthlete(club, athlete)
+    const availableClinic = clinicAvailable(club)
     const info = profile(athlete)
     const identity = athleteIdentity(player)
     if (buildDraft?.id !== athlete) buildDraft = compareOpen ? startBuildDraft(club, athlete, athleteSport) : undefined
@@ -257,13 +259,15 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const courses = (Object.keys(SIGNATURES) as Signature[]).filter(key => signatureAvailable(key, sport) && !player.learned[sport].includes(key))
       const available = courses.filter(key => canTrain && allowedSports.includes(sport) && canLearnSignature(player, sport, key)
         && canBookCamp(club, { kind: 'lesson', athlete, sport, signature: key }))
+      const clinic = availableClinic && allowedSports.includes(sport) ? courses.filter(key => canLearnSignature(player, sport, key)) : []
       const lessons = courses.map(key => {
         const ability = SIGNATURES[key]
         return `<div class="signature-lesson"><small><b>${ability.label}</b> · ${ability.slot} · ${ability.specialty} · ${signatureMastery(key)} mastery · ${SIGNATURE_XP} sport XP${ADVANCED_SIGNATURES[key] ? ' · Choose a mastery branch' : ''}
           <span>${ability.detail}</span></small>
-          ${available.includes(key) ? `<button type="button" class="top-action" data-learn-signature="${key}" data-sport="${sport}">Learn ${ability.label.toLowerCase()} for ${SPORT[sport]}</button>` : ''}</div>`
+          ${available.includes(key) ? `<button type="button" class="top-action" data-learn-signature="${key}" data-sport="${sport}">Learn ${ability.label.toLowerCase()} for ${SPORT[sport]}</button>` : ''}
+          ${clinic.includes(key) ? `<button type="button" data-clinic="${key}" data-sport="${sport}">Use clinic for ${ability.label.toLowerCase()}</button>` : ''}</div>`
       }).join('')
-      return `<details class="signature-lessons" ${available.length ? 'open' : ''}><summary>Signature lessons</summary>
+      return `<details class="signature-lessons" ${available.length || clinic.length ? 'open' : ''}><summary>Signature lessons</summary>
         ${lessons || '<p class="muted">All signatures for this sport have been learned.</p>'}</details>`
     }
     function drillsFor(sport: Sport) {
@@ -680,6 +684,20 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${fixture ? '<button type="button" data-club-section="training">Open training</button>' : ''}
         ${inPreseason(club) ? '<button type="button" data-club-section="preseason">Plan preseason</button>' : ''}</div>
       </section>`
+    const objectiveChoices = objectiveOptions(club)
+    const objective = club.objective
+    const progress = objectiveProgress(club)
+    const objectivePanel = objectiveChoices.length || objective || availableClinic ? `<section class="club-panel season-objective">
+      <h3>Season objective</h3>
+      ${objectiveChoices.length ? `<label class="lineup-choice">Choose before opening day
+        <select id="season-objective"><option value="">No objective selected</option>
+          ${objectiveChoices.map(choice => `<option value="${choice.key}" ${objective && choice.key === objectiveKey(objective) ? 'selected' : ''}>${choice.title}</option>`).join('')}
+        </select></label>` : ''}
+      ${objective ? `<p>${objectiveGoal(objective)}</p><p><b>${objective.completedAt !== undefined
+        ? `Completed in fixture ${objective.completedAt + 1}` : progress
+          ? `${progress.done} / ${progress.total} ${progress.metric}` : fixture ? 'Awaiting a rematch win' : 'Objective unfinished'}</b></p>` : ''}
+      ${objectiveChoices.length || objective ? '<small>Complete the objective to unlock one preseason signature clinic next season.</small>' : ''}
+      ${availableClinic ? '<div class="club-actions"><button type="button" data-club-section="training">Use earned preseason clinic</button></div>' : ''}</section>` : ''
     const preseason = inPreseason(club)
     const starterSports = allowedSports.filter(sport => {
       const slot = club.lineups[sport].indexOf(athlete)
@@ -746,7 +764,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${clubNavigation(section)}
       <p class="club-status" role="status"></p>
       ${content('overview', `<div class="career-duo overview-deck">${prep}
-        <div>${seasonStats}<div class="continue-athlete"><canvas data-club-portrait="${athlete}" aria-hidden="true"></canvas>
+        <div>${seasonStats}${objectivePanel}<div class="continue-athlete"><canvas data-club-portrait="${athlete}" aria-hidden="true"></canvas>
           <div><b>${info.name}</b><small>${player.specialty} · ${player.fatigue}% fatigue</small>
             <a href="#club-builds" data-club-section="athlete" data-open-builds>Compare builds</a></div>
           <button type="button" data-club-section="athlete">View athlete</button></div></div></div>`)}
@@ -818,6 +836,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${content('training', `<section class="club-panel training-page">
         <header><div><h3>Training camp</h3>${fixture ? `<p>${campLeft} of ${CAMP_SESSIONS} sessions left this week · Shared by the club</p>`
           : '<p>Training resumes next season.</p>'}</div>${athletePicker}</header>
+        ${availableClinic ? '<p>Preseason clinic available. Choose an eligible signature lesson for one athlete before the opening fixture. The clinic uses no camp booking.</p>' : ''}
         <div class="career-duo"><div class="camp">
           <h4 id="camp-heading" tabindex="-1">Practice and recovery</h4>
           ${campLabels.length ? `<ul>${campLabels.map(label => `<li>${label}</li>`).join('')}</ul>` : ''}
@@ -1167,9 +1186,15 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       compareOpen = false
       seasonLogOpen = false
       message = `${profile(athlete).name} joined the club.`
-    } else if (data.learnSignature && data.sport) {
-      const key = data.learnSignature as Signature
-      controller.learnSignature(athlete, data.sport as Sport, key)
+    } else if ((data.learnSignature || data.clinic) && data.sport) {
+      const key = (data.learnSignature || data.clinic) as Signature
+      try {
+        if (data.clinic) controller.update(learnSignature(controller.getClub()!, athlete, data.sport as Sport, key, true))
+        else controller.learnSignature(athlete, data.sport as Sport, key)
+      } catch (error) {
+        container.querySelector('.club-status')!.textContent = error instanceof Error ? error.message : 'Could not book the lesson.'
+        return
+      }
       section = 'athlete'
       athleteSport = data.sport as Sport
       message = `${profile(athlete).name} learned ${SIGNATURES[key].label} for ${SPORT[data.sport as Sport]}.`
@@ -1199,7 +1224,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     if (data.branch) container.querySelector<HTMLElement>('.mastery-branch')?.focus()
     if (data.train) container.querySelector<HTMLElement>('#camp-heading')?.focus()
     if (data.drill) container.querySelector<HTMLElement>(`[data-drills="${data.sport}"]`)?.focus()
-    if (data.learnSignature) container.querySelector<HTMLSelectElement>(`[data-signature="${data.sport}"]`)?.focus()
+    if (data.learnSignature || data.clinic) container.querySelector<HTMLSelectElement>(`[data-signature="${data.sport}"]`)?.focus()
     if (data.season) container.querySelector<HTMLButtonElement>('[data-action="play"]')?.focus()
     if (data.athlete || data.recruit) container.querySelector<HTMLSelectElement>('#club-athlete [data-athlete-picker]')?.focus()
     if (data.lineup) container.querySelector<HTMLButtonElement>(`[data-lineup="${lineupSport}"]`)?.focus()
@@ -1253,6 +1278,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
+    if (input.id === 'season-objective') {
+      controller.update(chooseObjective(controller.getClub()!, input.value))
+      render()
+      container.querySelector<HTMLElement>('#season-objective')?.focus({ preventScroll: true })
+      return
+    }
     const courseForm = input.closest<HTMLFormElement>('[data-coach-enrollment]')
     if (courseForm) {
       const data = new FormData(courseForm)

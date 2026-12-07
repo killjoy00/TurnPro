@@ -2,6 +2,7 @@ import { athleteCareerRecords, seasonReview } from './career-records.ts'
 import { profile, roleName, type Club } from './club.ts'
 import { SPORT_NAMES } from './league.ts'
 import { statName } from './match-stats.ts'
+import { objectiveGoal } from './season-objectives.ts'
 
 type Source = { season: number; index: number; fixture: { rival: string } }
 const sourceLabel = ({ season, index, fixture }: Source) => 'Season ' + season + ' · Fixture ' + (index + 1) + ' vs ' + fixture.rival
@@ -17,6 +18,9 @@ export function renderSeasonReview(club: Club, season: number, open: boolean) {
       <div><h4>Comets · Season ${season}</h4><p>${review.result ?? 'In progress'} · ${review.games} fixtures played</p>
         ${review.trophies.length ? `<p>${review.trophies.map(sport => SPORT_NAMES[sport] + ' Cup').join(' · ')}</p>` : ''}</div></div>
     ${!review.games ? '<p>Play a fixture to start this season’s review.</p>' : ''}
+    ${record.objective ? `<p><b>Season objective</b> · ${objectiveGoal(record.objective)}
+      · ${record.objective.completedAt !== undefined ? `Completed in fixture ${record.objective.completedAt + 1}`
+        : review.result ? 'Unfinished' : 'In progress'}</p>` : ''}
     <div class="career-record-grid">${review.sports.map(row => `<section><h4>${SPORT_NAMES[row.sport]}</h4>
       <p>${row.recorded} of ${row.games} fixtures have detailed statistics</p>
       <dl>${row.cards.map(card => `<div><dt>${card.label} · ${statName(card.stat)}</dt><dd>

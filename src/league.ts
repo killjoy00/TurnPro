@@ -92,6 +92,7 @@ export interface LeagueProgress {
 }
 
 export interface SeasonRecord {
+  objective?: import('./season-objectives.ts').SeasonObjective
   mode: SeasonMode
   calendar?: 'cups'
   honorLineups?: Record<number, string[]>

@@ -1505,6 +1505,9 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .season-scorecard dd, .scout-skills dd { margin: 0; color: #ccf5ed; font-weight: 800; font-variant-numeric: tabular-nums; }
 .season-scorecard dd { font-size: 1.55rem; }
 .career-summary p { margin-block: 7px; }
+.season-objective { margin-top: 10px; }
+.season-objective p { margin-block: 6px; }
+.season-objective select { max-width: 100%; }
 .continue-athlete {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center;
   background: #172c40; border: 1px solid var(--hub-line); border-radius: 7px; margin-top: 12px; padding: 10px;
