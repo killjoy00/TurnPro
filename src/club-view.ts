@@ -1,6 +1,9 @@
 import { openingPlaybook, PLAYBOOK_OPTIONS, scoutPlaybook, setClubPlaybook } from './club-playbooks.ts'
 import { cancelCourse, cancelFieldwork, courseProgress, eligibleCourseWeeks, enrollCourse, fieldworkOptions, fieldworkProgress, runCourseSession, startFieldwork } from './club-coaching.ts'
 import { rivalCounter, rivalPhase, rivalTitle, scheduledRivalries } from './athlete-rivalries.ts'
+import { academyMember, academyScouting } from './academy-scout.ts'
+import { renderAcademyScouting } from './academy-scout-view.ts'
+import { renderAthleteCareer, renderSeasonReview } from './career-records-view.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
 import { parseStatGoal, roleStatGoal, statName } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
@@ -86,6 +89,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let benchChoice: BasketballBenchChoice | undefined
   let playbookOpen = false
   let opponentReportOpen = false
+  let academyCompareOpen = false
+  let academyCompare: [string, string] | undefined
+  let reviewSeasonOpen = false
+  let reviewingSeason: number | undefined
+  let careerBookOpen = false
   let signingDraft: { incoming: string; departure?: string } | undefined
   let openAlumnus: string | undefined
   let chosenFocus: FocusId | '' | undefined
@@ -108,6 +116,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   }
 
   function render() {
+    const report = container.querySelector<HTMLDetailsElement>('.opponent-report')
+    if (report) opponentReportOpen = report.open
     const club = controller.getClub()
     const fixture = club && nextFixture(club)
     if (!club || choosingSeason) {
@@ -324,19 +334,34 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${review.assignmentEnded ? '<p>The field assignment will end.</p>' : ''}` : ''}
       <div class="club-actions"><button type="button" class="primary" data-confirm-signing ${review ? '' : 'disabled'}>Confirm signing</button>
       <button type="button" data-cancel-signing>Cancel</button></div>
+      ${review && outgoing ? `<details class="academy-retention-comparison"><summary>Compare incoming and outgoing athletes</summary>
+        <div class="academy-comparison-grid">${renderAcademyScouting(academyScouting(club, incoming))}
+          ${renderAcademyScouting(academyMember(club, outgoing))}</div></details>` : ''}
     </section>` : ''
     const alumni = Object.keys(club.alumni ?? {})
     const alumniPanel = alumni.length ? `<details class="club-alumni" ${openAlumnus ? 'open' : ''}>
       <summary>Alumni · ${alumni.length}</summary><label for="alumni-picker">Former athlete</label>
       <select id="alumni-picker"><option value="">Choose an athlete</option>${alumni.map(id =>
         `<option value="${id}" ${openAlumnus === id ? 'selected' : ''}>${profile(id).name} · Left in season ${club.alumni![id]}</option>`).join('')}</select>
-      ${openAlumnus && alumni.includes(openAlumnus) ? renderAthleteSeason(club, openAlumnus, SPORT, false, true, 'alumni-season-history') : ''}
+      ${openAlumnus && alumni.includes(openAlumnus) ? renderAthleteSeason(club, openAlumnus, SPORT, false, true, 'alumni-season-history')
+        + renderAthleteCareer(club, openAlumnus, false) : ''}
     </details>` : ''
+    const comparisonPair = prospects.length > 1 ? [
+      prospects.find(entry => entry.id === academyCompare?.[0]) ?? prospects[0],
+      prospects.find(entry => entry.id === academyCompare?.[1]) ?? prospects[1],
+    ] : []
+    const academyComparison = comparisonPair.length ? `<details class="academy-compare" ${academyCompareOpen ? 'open' : ''}>
+      <summary>Compare prospects</summary>
+      <p>Position fit compares each candidate with your current lineup. Your next fixtures are opportunities to earn playing time.</p>
+      <div class="academy-comparison-grid">${comparisonPair.map((candidate, side) => `<div>
+        <label class="lineup-choice">Prospect ${side + 1}<select data-academy-side="${side}">${prospects.map(entry =>
+          `<option value="${entry.id}" ${candidate.id === entry.id ? 'selected' : ''} ${comparisonPair[1 - side].id === entry.id ? 'disabled' : ''}>${entry.name}</option>`).join('')}</select></label>
+        ${renderAcademyScouting(academyScouting(club, candidate))}</div>`).join('')}</div></details>` : ''
     const recruitment = `<section class="club-panel"><h3>${club.season > 1 ? `Season ${club.season} prospect class` : 'Recruit one athlete this season'}</h3>
       <p>${academy.length} of ${ACADEMY_PLACES} academy places in use.${fullAcademy ? ' Review a signing to compare who stays and what changes in your lineups.' : ''}</p>
       ${prospects.length ? `<p class="muted">${club.pending ? 'Finish the active fixture to sign a prospect.' : fixture
         ? 'One signing is available this season.' : 'Recruitment reopens next season.'}</p>
-        ${signingReview}<div class="recruits">${scoutCards(prospects, SPORT, allowedSports, Boolean(editable), fullAcademy)}</div>`
+        ${signingReview}${academyComparison}<div class="recruits">${scoutCards(prospects, SPORT, allowedSports, Boolean(editable), fullAcademy)}</div>`
         : '<p class="muted">You have used this season’s signing.</p>'}</section>`
     const program = courseProgress(club)
     const coached = club.coaching?.completed
@@ -765,6 +790,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
               <div class="build-comparison-body">${compareOpen && buildDraft ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
             </details>
             ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen)}
+            ${renderAthleteCareer(club, athlete, careerBookOpen)}
             ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
               <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
           </div>
@@ -800,7 +826,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
           </div></details>
         </section>
-        <div>${personalRecords}${leaguePanel}<details class="club-panel rival-records"><summary>Club rival records</summary>
+        <div>${renderSeasonReview(club, reviewingSeason ?? club.season, reviewSeasonOpen)}${personalRecords}${leaguePanel}<details class="club-panel rival-records"><summary>Club rival records</summary>
           <div class="schedule-scroll"><table class="schedule"><thead><tr><th scope="col">Club</th>
             <th scope="col">Basketball defense</th><th scope="col">Soccer defense</th><th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
           </tr></thead><tbody>${rivalRows}</tbody></table></div></details>
@@ -810,10 +836,16 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     </div>`
     paintClubHub(container)
     container.querySelector('.club-status')!.textContent = message
-    const opponentReport = container.querySelector<HTMLDetailsElement>('.opponent-report')
-    opponentReport?.addEventListener('toggle', () => {
-      if (opponentReport.isConnected) opponentReportOpen = opponentReport.open
-    })
+    for (const [selector, update] of [
+      ['.academy-compare', (open: boolean) => academyCompareOpen = open],
+      ['#club-season-review', (open: boolean) => reviewSeasonOpen = open],
+      ['#club-view-athlete .career-record-book', (open: boolean) => careerBookOpen = open],
+    ] as const) {
+      const details = container.querySelector<HTMLDetailsElement>(selector)
+      details?.addEventListener('toggle', () => {
+        if (details.isConnected) update(details.open)
+      })
+    }
     const seasonLog = container.querySelector<HTMLDetailsElement>('#club-athlete-season')!
     seasonLog.addEventListener('toggle', () => {
       if (seasonLog.isConnected) seasonLogOpen = seasonLog.open
@@ -1059,6 +1091,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const mode = data.season as SeasonMode
       const current = controller.getClub()
       controller.update(current ? nextSeason(current, mode) : createClub(mode))
+      reviewingSeason = undefined
+      academyCompare = undefined
       athlete = 'reed'
       buildDraft = undefined
       compareOpen = false
@@ -1177,6 +1211,21 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
+    if (input.id === 'review-season') {
+      reviewingSeason = Number(input.value)
+      reviewSeasonOpen = true
+      render()
+      container.querySelector<HTMLElement>('#review-season')?.focus({ preventScroll: true })
+      return
+    }
+    if (input.dataset.academySide === '0' || input.dataset.academySide === '1') {
+      const indexed = [...container.querySelectorAll<HTMLSelectElement>('[data-academy-side]')]
+      academyCompare = [indexed[0].value, indexed[1].value]
+      academyCompareOpen = true
+      render()
+      container.querySelector<HTMLElement>(`[data-academy-side="${input.dataset.academySide}"]`)?.focus({ preventScroll: true })
+      return
+    }
     if (input.id === 'academy-departure' && signingDraft) {
       signingDraft = { ...signingDraft, departure: input.value || undefined }
       render()
@@ -1230,6 +1279,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         benchChoice = undefined
         signingDraft = undefined
         openAlumnus = undefined
+        academyCompare = undefined
+        reviewingSeason = undefined
         message = 'Club save loaded.'
       } else if (input.hasAttribute('data-athlete-picker')) {
         athlete = input.value

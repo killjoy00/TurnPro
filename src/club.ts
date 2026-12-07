@@ -267,14 +267,19 @@ export function availableProspects(club: Club): readonly Profile[] {
   return PROSPECTS.filter(entry => !club.roster.some(player => player.id === entry.id))
 }
 
+export function prospectAtIntake(club: Club, id: string): ClubAthlete {
+  const entry = availableProspects(club).find(candidate => candidate.id === id)
+  if (!entry) throw new Error('Choose one available prospect this season.')
+  return makeAthlete(entry)
+}
+
 export function planSigning(club: Club, id: string, departure?: string) {
   openWeek(club)
-  const prospect = availableProspects(club).find(candidate => candidate.id === id)
-  if (!prospect) throw new Error('Choose one available prospect this season.')
+  const prospect = prospectAtIntake(club, id)
   const academy = academyRoster(club)
   if (academy.length >= ACADEMY_PLACES && !departure) throw new Error('Choose an academy athlete to make room for this signing.')
   if (departure && !academy.some(player => player.id === departure)) throw new Error('Choose a current academy athlete to release.')
-  const roster = [...club.roster, makeAthlete(prospect)]
+  const roster = [...club.roster, prospect]
   if (!departure) return { club: { ...club, recruitedSeason: club.season, roster }, changes: [], priorityCleared: false, courseEnded: false, assignmentEnded: false }
 
   const next: Club = { ...club, recruitedSeason: club.season, roster, alumni: { ...club.alumni, [departure]: club.season },
