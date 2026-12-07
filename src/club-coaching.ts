@@ -1,4 +1,5 @@
-import { activeClubAthlete, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, fixtureLineup, nextFixture, ROLES, train, trainTechnical, type Club } from './club.ts'
+import { activeClubAthlete, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, fixtureLineup, graduateTransfer, nextFixture, ROLES, train, trainTechnical, type Club } from './club.ts'
+import { transferSyllabus, validTransferSyllabus, TRANSFER_LEVEL, type TransferSyllabus } from './cross-sport-development.ts'
 import { seasonSchedule, seasonSports, SPORTS, type Fixture, type Sport } from './league.ts'
 import { isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import type { TurnEvent } from './match.ts'
@@ -10,6 +11,7 @@ interface Course {
   sport: Sport
   skill: TechnicalSkill
   secondary?: Sport
+  transfer?: TransferSyllabus
   weeks: number[]
 }
 
@@ -57,10 +59,12 @@ export function courseAvailability(club: Club, athlete: string, sport: Sport, sk
   if (room < (secondary ? 1 : 2)) return 'Choose a skill with room for all course drills.'
 }
 
-export function enrollCourse(club: Club, athlete: string, sport: Sport, skill: TechnicalSkill, secondary?: Sport): Club {
+export function enrollCourse(club: Club, athlete: string, sport: Sport, skill: TechnicalSkill, secondary?: Sport, application = false): Club {
   const unavailable = courseAvailability(club, athlete, sport, skill, secondary)
   if (unavailable) throw new Error(unavailable)
-  const active: Course = { athlete, sport, skill, ...(secondary ? { secondary } : {}), weeks: [] }
+  const applied = application ? transferSyllabus(club, activeClubAthlete(club, athlete), sport, secondary, skill) : undefined
+  if (applied?.reason) throw new Error(applied.reason)
+  const active: Course = { athlete, sport, skill, ...(secondary ? { secondary } : {}), ...(applied?.transfer ? { transfer: applied.transfer } : {}), weeks: [] }
   return { ...club, coaching: { ...current(club), active } }
 }
 
@@ -74,7 +78,9 @@ export function courseProgress(club: Club) {
   if (!week || club.pending) blocked = 'Training resumes when the fixture is complete.'
   else if ((course.weeks.at(-1) ?? 0) >= week) blocked = 'The next session opens next week.'
   else if (!canBookCamp(club, next)) blocked = campSessions(club).length >= CAMP_SESSIONS ? 'Both camp sessions are booked.' : 'This activity is already booked this week.'
-  else if (next.kind === 'drill' && !canTrainTechnical(clubAthlete(club, course.athlete), next.sport, next.skill)) {
+  else if (next.kind === 'drill' && course.transfer && clubAthlete(club, course.athlete).technical[next.sport][next.skill] >= TRANSFER_LEVEL) {
+    blocked = 'The target sport already uses this skill at rank 2 or higher.'
+  } else if (next.kind === 'drill' && !course.transfer && !canTrainTechnical(clubAthlete(club, course.athlete), next.sport, next.skill)) {
     blocked = 'This athlete has reached the drill limit or needs more sport XP.'
   }
   return { course, syllabus, next, week, blocked }
@@ -84,7 +90,8 @@ export function runCourseSession(club: Club): Club {
   const progress = courseProgress(club)
   if (!progress || !progress.week || progress.blocked) throw new Error(progress?.blocked ?? 'Enroll an athlete first.')
   const { course, next, week } = progress
-  const trained = next.kind === 'training' ? train(club, course.athlete, next.focus) : trainTechnical(club, course.athlete, next.sport, next.skill)
+  const trained = next.kind === 'training' ? train(club, course.athlete, next.focus)
+    : course.transfer ? graduateTransfer(club) : trainTechnical(club, course.athlete, next.sport, next.skill)
   const coaching = current(club)
   if (course.weeks.length + 1 < progress.syllabus.length) {
     return { ...trained, coaching: { ...coaching, active: { ...course, weeks: [...course.weeks, week] } } }
@@ -198,6 +205,8 @@ export function validCoaching(input: unknown, club: Club, ids: ReadonlySet<strin
   const week = nextFixture(club)?.week ?? seasonSchedule(club, club.season).at(-1)?.week ?? 0
   return sports.includes(active.sport) && (active.secondary === undefined || completed.specialist > 0
     && active.sport !== active.secondary && sports.includes(active.secondary))
+    && (active.transfer === undefined || (active.transfer?.source === active.sport && active.transfer.destination === active.secondary
+      && active.transfer.skill === active.skill && validTransferSyllabus(active.transfer, club, clubAthlete(club, active.athlete))))
     && Array.isArray(active.weeks) && active.weeks.length < 3 && active.weeks.every((entry, index) =>
       Number.isInteger(entry) && entry >= 1 && entry <= week && (index === 0 || entry > active.weeks[index - 1]))
 }

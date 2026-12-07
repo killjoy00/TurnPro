@@ -1,5 +1,6 @@
 import { validPlaybooks, type ClubPlaybooks } from './club-playbooks.ts'
 import { reviewRivalDepartures, validAthleteRivalries, type AthleteRivalries } from './athlete-rivalries.ts'
+import { equippedTransfer, TRANSFER_LEVEL, validAthleteTransfer, validTransferSyllabus, type AthleteTransfer } from './cross-sport-development.ts'
 import { validCoaching, type Coaching } from './club-coaching.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
@@ -146,6 +147,7 @@ export interface ClubAthlete {
   mastery: Mastery
   branches: MasteryBranches
   technical: TechnicalTraining
+  transfer?: AthleteTransfer
 }
 
 export const CLUB_VERSION = 18
@@ -400,6 +402,32 @@ export function trainTechnical(club: Club, id: string, sport: Sport, skill: Tech
   return { ...club, camp, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
 }
 
+export function graduateTransfer(club: Club): Club {
+  const course = club.coaching?.active
+  if (!course?.transfer || course.weeks.length !== 2 || course.weeks[1] >= openWeek(club)) {
+    throw new Error('Complete both practice weeks first.')
+  }
+  const player = activeClubAthlete(club, course.athlete)
+  const transfer = course.transfer
+  if (!validTransferSyllabus(transfer, club, player) || player.technical[transfer.destination][transfer.skill] >= TRANSFER_LEVEL) {
+    throw new Error('This transfer is no longer available.')
+  }
+  const camp = bookCamp(club, { athlete: player.id, kind: 'drill', sport: transfer.destination, skill: transfer.skill })
+  const updated = { ...player, transfer: { ...transfer, equipped: false, earnedSeason: club.season } }
+  return { ...club, camp, roster: club.roster.map(entry => entry.id === player.id ? updated : entry) }
+}
+
+export function setTransferEquipped(club: Club, id: string, sport: Sport, equipped: boolean): Club {
+  openWeek(club)
+  const player = activeClubAthlete(club, id)
+  if (player.transfer?.destination !== sport) {
+    if (equipped) throw new Error('Complete a transfer for this sport first.')
+    return club
+  }
+  const updated = { ...player, transfer: { ...player.transfer, equipped } }
+  return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
+}
+
 const SPECIALTY_ATTRIBUTES: Partial<Record<Specialty, AthleticTrait>> = { Speedster: 'speed', Enforcer: 'strength' }
 const SPECIALTY_ATTRIBUTE_MINIMUM = 2
 
@@ -547,7 +575,9 @@ export function equip(club: Club, id: string, sport: Sport, technique: Technique
   openWeek(club)
   const player = activeClubAthlete(club, id)
   if (!unlocked(player, sport, technique)) throw new Error('This ability is still locked.')
-  const updated = { ...player, equipped: { ...player.equipped, [sport]: technique } }
+  const transfer = equippedTransfer(player, sport)
+  const updated = { ...player, equipped: { ...player.equipped, [sport]: technique },
+    ...(transfer ? { transfer: { ...transfer, equipped: false } } : {}) }
   return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
 }
 
@@ -631,7 +661,9 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   const identity = athleteIdentity(player)
   const skill = (legacyIdentity ? baseSkill(entry, sport) : athleteSportSkill(player, sport)) + trained
   const natural = intrinsicRatings(identity, sport, legacyIdentity)
-  const drills = player.technical[sport]
+  const transfer = legacyIdentity ? undefined : equippedTransfer(player, sport)
+  const ownDrills = player.technical[sport]
+  const drills = transfer ? { ...ownDrills, [transfer.skill]: Math.max(TRANSFER_LEVEL, ownDrills[transfer.skill]) } : ownDrills
   const pass = player.specialty === 'Playmaker' ? 2
     : player.specialty === 'Finisher' || player.specialty === 'Speedster' || player.specialty === 'Enforcer' ? -1 : 0
   const finish = player.specialty === 'Finisher' ? 2
@@ -648,7 +680,7 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   if (drills.contact) result.contact = drills.contact
   if (drills.timing) result.timing = drills.timing
   if (drills.footwork) result.footwork = drills.footwork
-  if (player.equipped[sport]) result.technique = player.equipped[sport]
+  if (!transfer && player.equipped[sport]) result.technique = player.equipped[sport]
   const signature = player.signature[sport]
   if (signature) {
     result.signature = signature
@@ -1117,9 +1149,12 @@ export function readClub(raw: string): Club {
   if (club.playbooks !== undefined && !validPlaybooks(club.playbooks)) throw new Error('The club playbook in this save is invalid.')
   if (club.athleteRivalries !== undefined && !validAthleteRivalries(club.athleteRivalries, club)) throw new Error('The athlete rivalry history in this save is invalid.')
   const rosterIds = new Set(ids)
-  if (club.coaching !== undefined && !validCoaching(club.coaching, club, new Set(activeIds))) throw new Error('The coaching plan in this save is invalid.')
   if (![...club.history, club].every((entry, index) => validAthleteSeasonLog(entry, index + 1, rosterIds))) {
     throw new Error('The athlete season history in this save is invalid.')
+  }
+  if (club.coaching !== undefined && !validCoaching(club.coaching, club, new Set(activeIds))) throw new Error('The coaching plan in this save is invalid.')
+  if (club.roster.some(player => player.transfer !== undefined && !validAthleteTransfer(player.transfer, club, player))) {
+    throw new Error('The cross-sport transfer in this save is invalid.')
   }
   if ([...club.history, club].some(season => Object.values(season.honorLineups ?? {}).some(lineup =>
     lineup.some(id => !rosterIds.has(id))))) throw new Error('A career honor names an unknown athlete.')

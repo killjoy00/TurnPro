@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { runCourseSession } from '../src/club-coaching.ts'
 import { chooseMasteryBranch, clubAthlete, createClub, equip, nextFixture, nextSeason, settleFixture } from '../src/club.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -29,6 +30,20 @@ function returningClub() {
   blake.mastery.Enforcer = 10
   return chooseMasteryBranch(equip(chooseMasteryBranch(club, 'vale', 'lane-runner'), 'vale', 'hockey', 'lane-runner'),
     'blake', 'close-down')
+}
+
+function crossTrainingClub() {
+  let club = createClub('both')
+  while (nextFixture(club)) {
+    const stats = nextFixture(club).sport === 'basketball' ? { assists: 1 } : { chances: 1 }
+    const active = beginClubFixture(club)
+    club = settleFixture(active, [2, 0], openClubFixture(active).match.athletes,
+      undefined, undefined, new Map([['reed', stats]]))
+  }
+  club = nextSeason(club, 'both')
+  clubAthlete(club, 'reed').technical.basketball.timing = 1
+  club.coaching = { completed: { specialist: 1, crossSport: 0 }, active: null }
+  return club
 }
 
 const browser = await chromium.launch()
@@ -180,8 +195,41 @@ try {
   await capture(phone, 'rehearsal')
   await phone.getByRole('button', { name: 'Back to club' }).tap()
   assert.equal(await saved(phone), unchanged)
+
+  await phone.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), crossTrainingClub())
+  await phone.reload()
+  await phone.getByRole('button', { name: 'Club season', exact: true }).tap()
+  await section(phone, 'Training')
+  await phone.getByLabel('Secondary sport').selectOption('soccer')
+  await phone.getByLabel('Target skill').selectOption('timing')
+  await phone.getByLabel('Course outcome').selectOption('transfer')
+  assert.match(await phone.locator('#course-transfer-info').innerText(), /Ready to enroll.+rank 2 in Soccer/)
+  await capture(phone, 'cross-sport-syllabus')
+  await phone.getByRole('button', { name: 'Enroll Reed', exact: true }).tap()
+  await phone.getByRole('button', { name: 'Book next course session' }).tap()
+  let applied = JSON.parse(await saved(phone))
+  for (const stage of [2, 3]) {
+    const week = nextFixture(applied).week
+    while (nextFixture(applied)?.week === week) {
+      const active = beginClubFixture(applied)
+      applied = settleFixture(active, [0, 0], openClubFixture(active).match.athletes)
+    }
+    if (stage === 2) applied = runCourseSession(applied)
+  }
+  await phone.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), applied)
+  await phone.reload()
+  await phone.getByRole('button', { name: 'Club season', exact: true }).tap()
+  await section(phone, 'Training')
+  await phone.getByRole('button', { name: 'Book next course session' }).tap()
+  await section(phone, 'Athlete')
+  await phone.getByRole('region', { name: 'Athlete', exact: true }).getByRole('button', { name: 'Soccer', exact: true }).tap()
+  await phone.getByRole('button', { name: 'Equip cross-sport application', exact: true }).tap()
+  assert.match(await phone.locator('#athlete-application-heading + p').innerText(), /Basketball to Soccer/)
+  assert.equal(JSON.parse(await saved(phone)).roster.find(athlete => athlete.id === 'reed').transfer.equipped, true)
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(phone, 'cross-sport-loadout')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }
-console.log('Preseason goals, build trials, camera jumps, coaching assignment, rehearsal retry and career save isolation passed.')
+console.log('Preseason goals, build trials, camera jumps, coaching assignment, rehearsal retry, cross-sport applications and career save isolation passed.')

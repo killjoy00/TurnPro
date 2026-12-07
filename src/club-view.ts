@@ -4,6 +4,7 @@ import { rivalCounter, rivalPhase, rivalTitle, scheduledRivalries } from './athl
 import { academyMember, academyScouting } from './academy-scout.ts'
 import { renderAcademyScouting } from './academy-scout-view.ts'
 import { renderAthleteCareer, renderSeasonReview } from './career-records-view.ts'
+import { equippedTransfer, TRANSFER_LEVEL, TRANSFER_STATS, transferSkill, transferSyllabus } from './cross-sport-development.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
 import { parseStatGoal, roleStatGoal, statName } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
@@ -19,7 +20,7 @@ import { aptitudeDetail, CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
   ACADEMY_PLACES, academyRoster, activeRoster, athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, planSigning, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
-  roleName, roleProgress, setDevelopmentGoal, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
+  roleName, roleProgress, setDevelopmentGoal, setTransferEquipped, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
@@ -280,11 +281,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }
     const stats = SPORTS.map(sport => {
       const stat = ratings(player, sport)
+      const transfer = equippedTransfer(player, sport)
+      const applicationLabel = transfer && DRILLS[sport][transfer.skill]
       const options = (Object.keys(TECHNIQUES) as Technique[]).map(key => {
         const role = TECHNIQUES[key].specialty
         if (role && role !== player.specialty && player.mastery[role] < BRANCH_MASTERY) return ''
         const available = unlocked(player, sport, key)
-        return `<option value="${key}" ${player.equipped[sport] === key ? 'selected' : ''} ${available ? '' : 'disabled'}>
+        return `<option value="${key}" ${!transfer && player.equipped[sport] === key ? 'selected' : ''} ${available ? '' : 'disabled'}>
           ${TECHNIQUES[key].label}${available ? '' : ` · ${unlockRequirement(key)}`}</option>`
       }).join('')
       const roles = Object.entries(player.roleStarts[sport]).map(([role, starts]) => {
@@ -304,9 +307,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${identity.technicalPotential.filter(([game]) => game === sport).map(([, skill]) =>
           `<small class="drill-aptitude">${DRILLS[sport][skill]} · Rank ${player.technical[sport][skill]} of ${PROSPECT_TECHNICAL_RANK}</small>`).join('') ?? ''}
         <div class="loadout-slots">${loadoutCard('passive', stat.technique ? TECHNIQUES[stat.technique].specialty ?? player.specialty : player.specialty,
-          stat.technique ? TECHNIQUES[stat.technique].label : 'Choose a passive',
-          stat.technique ? TECHNIQUES[stat.technique].detail : '', Boolean(stat.technique),
+          applicationLabel ? `${applicationLabel} application` : stat.technique ? TECHNIQUES[stat.technique].label : 'Choose a passive',
+          transfer ? `Rank ${TRANSFER_LEVEL} from ${SPORT[transfer.source]} cross-training. Choose a passive to switch.`
+            : stat.technique ? TECHNIQUES[stat.technique].detail : '', Boolean(transfer || stat.technique),
           `<label class="lineup-choice">Passive <select data-ability="${sport}" aria-label="${SPORT[sport]} ability for ${info.name}" ${editable ? '' : 'disabled'}>
+          ${applicationLabel ? `<option value="application" selected disabled>${applicationLabel} application</option>` : ''}
           <option value="">No ability equipped</option>${options}
           </select></label>`)}
         ${signatureChoices(sport)}</div></li>`
@@ -373,7 +378,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${program ? `<div class="coach-active"><b>${profile(program.course.athlete).name} · ${program.course.secondary
         ? `${SPORT[program.course.sport]} to ${SPORT[program.course.secondary]} cross-training` : `${SPORT[program.course.sport]} specialist`}</b>
         <ol>${program.syllabus.map((step, index) => `<li ${index === program.course.weeks.length ? 'aria-current="step"' : ''}>
-          ${step.kind === 'training' ? `${SPORT[step.focus]} practice` : DRILLS[step.sport][step.skill] + ' drill'}
+          ${step.kind === 'training' ? `${SPORT[step.focus]} practice`
+            : program.course.transfer ? `${DRILLS[step.sport][step.skill]} application` : DRILLS[step.sport][step.skill] + ' drill'}
           <small>${program.course.weeks[index] ? `Completed in week ${program.course.weeks[index]}` : index === program.course.weeks.length ? 'Up next' : 'Upcoming'}</small></li>`).join('')}</ol>
         ${program.blocked ? `<p>${program.blocked}</p>` : ''}
         <div class="club-actions"><button type="button" data-course-action="train" ${program.blocked ? 'disabled' : ''}>Book next course session</button>
@@ -386,8 +392,19 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             `<option value="${sport}">${SPORT[sport]}</option>`).join('')}</select></label>` : ''}
           <label class="lineup-choice">Target skill <select name="skill">${TECHNICAL_SKILLS.map(skill =>
             `<option value="${skill}">${skill[0].toUpperCase() + skill.slice(1)}</option>`).join('')}</select></label>
-        </div><button type="submit">Enroll ${info.name}</button></form>` : '<p>Enrollment opens when three training weeks are available.</p>'}
+          ${coached?.specialist && allowedSports.length > 1 ? `<label class="lineup-choice">Course outcome <select name="courseOutcome">
+            <option value="">Sport drill</option><option value="transfer">Cross-sport application</option></select></label>` : ''}
+        </div><p id="course-transfer-info" role="status" hidden></p><button type="submit">Enroll ${info.name}</button></form>` : '<p>Enrollment opens when three training weeks are available.</p>'}
       </section>`
+    const application = player.transfer
+    const applicationCard = application?.destination === athleteSport ? `<section class="coach-program" aria-labelledby="athlete-application-heading">
+      <h5 id="athlete-application-heading">${DRILLS[application.destination][application.skill]} application</h5>
+      <p>${SPORT[application.source]} to ${SPORT[application.destination]} · Earned in season ${application.earnedSeason}</p>
+      <p>Equip in the passive slot for rank ${TRANSFER_LEVEL}. This athlete’s local drill is rank ${player.technical[application.destination][application.skill]}.</p>
+      <small>Match evidence · ${SPORT[application.source]} season ${application.sourceProof[0]}, fixture ${application.sourceProof[1] + 1} · ${SPORT[application.destination]} season ${application.destinationProof[0]}, fixture ${application.destinationProof[1] + 1}</small>
+      <div class="club-actions"><button type="button" data-transfer-equip aria-pressed="${application.equipped}"
+        ${!editable || (!application.equipped && player.technical[application.destination][application.skill] >= TRANSFER_LEVEL) ? 'disabled' : ''}>${application.equipped ? 'Unequip' : 'Equip'} cross-sport application</button></div>
+    </section>` : ''
     const fieldwork = fieldworkProgress(club)
     const fieldChoices = fieldworkOptions(club, athlete)
     const certified = SPORTS.filter(sport => club.coaching?.certifications?.[sport])
@@ -785,6 +802,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           </div>
           <div class="loadout-column"><h4>Sport loadout</h4>
             ${sportTabs}<ul class="sport-stats">${stats}</ul>
+            ${applicationCard}
             <details class="build-study" id="club-builds" ${compareOpen ? 'open' : ''}>
               <summary>Compare athlete builds</summary>
               <div class="build-comparison-body">${compareOpen && buildDraft ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
@@ -958,8 +976,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       try {
         const club = controller.getClub()!
         const trained = data.courseAction === 'train'
-        controller.update(trained ? runCourseSession(club) : cancelCourse(club))
-        message = trained ? 'Coached session completed.' : 'Course ended. Completed sessions still count.'
+        const updated = trained ? runCourseSession(club) : cancelCourse(club)
+        controller.update(updated)
+        message = trained
+          ? club.coaching?.active?.transfer && !updated.coaching?.active
+            ? 'Cross-sport application earned. Equip it in the athlete’s destination sport loadout.'
+            : 'Coached session completed.'
+          : 'Course ended. Completed sessions still count.'
       } catch (error) {
         message = error instanceof Error ? error.message : 'Could not update course.'
       }
@@ -1031,9 +1054,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const club = controller.getClub()!
       buildDraft = startBuildDraft(club, athlete, data.sport as Sport)
       const signature = data.trySignature as Signature
-      const passive = buildDraft.loadout.passive
       const current = buildDraft.loadout.signature
-      buildDraft.loadout = { passive, signature: current === signature ? null : signature }
+      buildDraft.loadout = { ...buildDraft.loadout, signature: current === signature ? null : signature }
       if (signature === 'edge-work') buildDraft.slot = 2
       if (signature === 'front-control') buildDraft.slot = 2
       if (ADVANCED_SIGNATURES[signature]) {
@@ -1066,6 +1088,22 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       controller.practiceBuild(buildDraft, data.action === 'play-equipped-build')
       return
     }
+    if ('transferEquip' in data) {
+      try {
+        const club = controller.getClub()!
+        const player = clubAthlete(club, athlete)
+        const equipping = !player.transfer?.equipped
+        controller.update(setTransferEquipped(club, athlete, athleteSport, equipping))
+        message = equipping ? 'Cross-sport application equipped.' : 'Cross-sport application unequipped.'
+        buildDraft = undefined
+        compareOpen = false
+        render()
+        container.querySelector<HTMLElement>('[data-transfer-equip]')?.focus({ preventScroll: true })
+      } catch (error) {
+        container.querySelector('.club-status')!.textContent = error instanceof Error ? error.message : 'Could not change application.'
+      }
+      return
+    }
     if ((data.action === 'reset-build' || data.action === 'apply-build' || data.action === 'learn-trial-build') && buildDraft) {
       const club = controller.getClub()!
       const { id, sport, loadout } = buildDraft
@@ -1074,7 +1112,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           if (!nextFixture(club) || club.pending) throw new Error('Complete this fixture or start a new season to equip a build.')
           const learning = data.action === 'learn-trial-build' && loadout.signature
           const prepared = learning ? learnSignature(club, id, sport, learning) : club
-          controller.update(equipSignature(equip(prepared, id, sport, loadout.passive), id, sport, loadout.signature))
+          const passive = loadout.transfer ? clubAthlete(prepared, id).equipped[sport] : loadout.passive
+          const configured = equip(prepared, id, sport, passive)
+          const applied = setTransferEquipped(configured, id, sport, Boolean(loadout.transfer))
+          controller.update(equipSignature(applied, id, sport, loadout.signature))
           message = learning ? `${profile(id).name} learned and equipped ${SIGNATURES[learning].label} for ${SPORT[sport]}.`
             : `${profile(id).name} equipped the trial build for ${SPORT[sport]}.`
           render()
@@ -1186,7 +1227,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const sport = data.get('sport') as Sport
         const skill = data.get('skill') as TechnicalSkill
         const secondary = (data.get('secondary') || undefined) as Sport | undefined
-        controller.update(enrollCourse(controller.getClub()!, athlete, sport, skill, secondary))
+        controller.update(enrollCourse(controller.getClub()!, athlete, sport, skill, secondary, data.get('courseOutcome') === 'transfer'))
         message = `${profile(athlete).name} enrolled. Book each course session in Training.`
         render()
         container.querySelector<HTMLElement>('#coach-heading')?.focus()
@@ -1211,6 +1252,25 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('change', async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement
+    const courseForm = input.closest<HTMLFormElement>('[data-coach-enrollment]')
+    if (courseForm) {
+      const data = new FormData(courseForm)
+      const preview = courseForm.querySelector<HTMLElement>('#course-transfer-info')!
+      preview.hidden = data.get('courseOutcome') !== 'transfer'
+      if (!preview.hidden) {
+        const club = controller.getClub()!
+        const source = data.get('sport') as Sport
+        const destination = (data.get('secondary') || undefined) as Sport | undefined
+        const skill = data.get('skill') as TechnicalSkill
+        const result = transferSyllabus(club, clubAthlete(club, athlete), source, destination, skill)
+        const requirement = destination && source !== destination && transferSkill(skill)
+          ? ` Evidence requires ${statName(TRANSFER_STATS[skill][source])} in ${SPORT[source]} and ${statName(TRANSFER_STATS[skill][destination])} in ${SPORT[destination]}.` : ''
+        preview.textContent = result.transfer
+          ? `Ready to enroll. The application grants rank ${TRANSFER_LEVEL} in ${SPORT[result.transfer.destination]} while equipped in the passive slot.`
+          : result.reason + requirement
+      }
+      return
+    }
     if (input.id === 'review-season') {
       reviewingSeason = Number(input.value)
       reviewSeasonOpen = true

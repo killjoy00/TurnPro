@@ -28,7 +28,8 @@ function buildCard(title: string, loadout: Loadout, state: ReturnType<typeof com
   return `<article class="build-card">
     <h5>${title}</h5>
     <dl>
-      <dt>Passive slot</dt><dd><b>${passive?.label ?? 'Empty'}</b>${passive ? `<p>${passive.detail}</p>` : ''}</dd>
+      <dt>Passive slot</dt><dd><b>${loadout.transfer ? `Cross-sport application · Rank ${state.transferLevel}` : passive?.label ?? 'Empty'}</b>
+        ${loadout.transfer ? '<p>Uses the passive slot and replaces lower local ranks in the same skill.</p>' : passive ? `<p>${passive.detail}</p>` : ''}</dd>
       <dt>Signature slot</dt><dd><b>${signature?.label ?? 'Empty'}</b>${signature ? `<p>${signature.detail}</p>` : ''}</dd>
     </dl>
     ${trial ? `<div class="build-requirements">
@@ -69,7 +70,8 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
   </div>
   <div class="build-controls">
     <label>Trial passive <select id="build-passive" aria-label="Trial passive">
-      <option value="">Empty slot</option>${passiveOptions.map(key =>
+      <option value="">Empty slot</option>${comparison.transferLevel ? option('transfer', `Cross-sport application · ${DRILLS[sport][player.transfer!.skill]}`, loadout.transfer ? 'transfer' : null) : ''}
+      ${passiveOptions.map(key =>
         option(key, TECHNIQUES[key].label + (unlocked(player, sport, key) ? '' : ' · Locked'), loadout.passive)).join('')}
     </select></label>
     <label>Trial signature <select id="build-signature" aria-label="Trial signature">
@@ -90,6 +92,7 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
     ${loadout.drill ? `${DRILLS[sport][loadout.drill]} ${player.technical[sport][loadout.drill]} → ${comparison.trialRank} · 1 camp session · ${comparison.drillEligible ? 'Available now' : 'Unavailable now'}` : ''}</p>` : ''}
   <div class="build-rating-cards" aria-label="Projected ratings">${coreRatings.map(([label, rating]) =>
     `<div><b>${label}</b><span>${comparison.currentRatings[rating]} <i aria-hidden="true">→</i> ${comparison.trialRatings[rating]}</span></div>`).join('')}</div>
+  ${comparison.transferLevel ? `<p>${DRILLS[sport][player.transfer!.skill]} · Rank ${comparison.currentRatings[player.transfer!.skill] ?? 0} equipped · Rank ${comparison.trialRatings[player.transfer!.skill] ?? 0} trial</p>` : ''}
   <div class="build-pair">${buildCard('Equipped', comparison.current, comparison, false)}${buildCard('Trial', comparison.candidate, comparison, true)}</div>
   <div class="build-orders" aria-label="Example match orders">
     <h5>Orders in example match situations</h5>
@@ -127,7 +130,8 @@ export function updateBuildDraft(club: Club, draft: BuildDraft, input: HTMLSelec
     case 'build-branch': return { ...draft, loadout: { ...draft.loadout, branch: input.value as Technique || undefined } }
     case 'build-drill': return { ...draft, loadout: { ...draft.loadout, drill: input.value as TechnicalSkill || undefined } }
     case 'build-situation': return { ...draft, situation: Number(input.value) }
-    case 'build-passive': return { ...draft, loadout: { ...draft.loadout, passive: input.value as Technique || null } }
+    case 'build-passive': return { ...draft, loadout: { ...draft.loadout, transfer: input.value === 'transfer',
+      passive: input.value === 'transfer' ? null : input.value as Technique || null } }
     case 'build-signature': return { ...draft, loadout: { ...draft.loadout, signature: input.value as Signature || null } }
     default: return draft
   }
