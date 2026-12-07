@@ -1322,6 +1322,10 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .bench-lines ul { margin: 0; padding: 0; list-style: none; }
 .bench-lines li { display: flex; justify-content: space-between; gap: 5px; }
 .bench-lines li small { display: block; color: var(--muted); }
+.situation-call { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 5px 0; padding: 8px 10px; border: 1px solid #4a7283; background: #152e42; }
+.situation-call[hidden] { display: none; }
+.situation-call > div { flex: 1 1 230px; }
+.situation-call p { margin: 2px 0 0; font-size: .79rem; }
 .bench-lines strong { color: #bfeaf6; white-space: nowrap; }
 
 .tactical-broadcast .court-choice.field-receiver {

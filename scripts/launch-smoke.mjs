@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import * as basketball from '../src/basketball.ts'
+import * as soccer from '../src/soccer.ts'
 import { planTurn as basketballAI } from '../src/opponent.ts'
 import { createClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
@@ -12,6 +13,20 @@ const browser = await chromium.launch()
 const visuals = process.env.TURN_PRO_VISUAL_DIR
 if (visuals) await mkdir(visuals, { recursive: true })
 const capture = (page, filename) => visuals && page.screenshot({ path: join(visuals, `${filename}.png`), fullPage: true })
+
+function soccerLead() {
+  let club = beginClubFixture(createClub('soccer'))
+  const session = openClubFixture(club)
+  let match = session.match
+  while (match.turn < soccer.TURN_LIMIT - 2) {
+    const home = session.opponent(match, 0)
+    const resolved = soccer.resolveTurn(match, [home, []])
+    club = saveClubTurn(club, home, resolved.match, undefined, [], resolved.events)
+    match = resolved.match
+  }
+  assert.ok(match.score[0] > match.score[1])
+  return club
+}
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   const errors = []
@@ -158,9 +173,25 @@ try {
   await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.match(await touch.locator('#lineup-detail').innerText(), /On ice · Line 2/)
   assert.match(await touch.locator('.timeline').first().innerText(), /schedule line 1/)
+  await touch.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), soccerLead())
+  await touch.reload()
+  await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  assert.match(await touch.locator('#situation-call').innerText(), /Protect the middle and counter.*switch wide/s)
+  await capture(touch, 'situation-soccer-phone')
+  await touch.getByRole('button', { name: 'Use this plan' }).tap()
+  assert.equal(await touch.getByLabel('In possession').inputValue(), 'counter')
+  assert.equal(await touch.getByLabel('Without possession').inputValue(), 'compact')
+  assert.match(await touch.locator('#budget').innerText(), /0 \/ 3/)
+  await touch.locator('#commit').tap()
+  const stored = await touch.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
+  assert.deepEqual(stored.pending.soccerTactics.at(-1), { attack: 'counter', defense: 'compact' })
+  await touch.reload()
+  await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  assert.equal(await touch.getByLabel('In possession').inputValue(), 'counter')
+  assert.equal(await touch.evaluate(() => document.documentElement.scrollWidth), 390)
   await touch.close()
   assert.deepEqual(errors, [])
-  console.log('Four-sport launch, save recovery, display settings, final stakes and next-season scouting passed at 1280×800. Basketball and hockey rotation plans, orders and resume passed on touch at 390×844.')
+  console.log('Four-sport launch and save recovery passed at 1280×800. Basketball and hockey rotations and the late soccer plan passed on touch at 390×844, including committed orders and resume.')
 } finally {
   await browser.close()
 }

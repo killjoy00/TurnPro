@@ -16,6 +16,7 @@ import { distance, type Point } from './math.ts'
 import { CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
+import { situationCall } from './match-situations.ts'
 import { TECHNIQUES } from './club.ts'
 import type { LoggedTurn } from './club-fixture.ts'
 import { trackMatch } from './playtest.ts'
@@ -238,6 +239,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   const attackShape = element<HTMLSelectElement>('team-attack')
   const defenseShape = element<HTMLSelectElement>('team-defense')
   const tacticsDetail = element('team-tactics-detail')
+  const situationPanel = element('situation-call')
+  const applySituation = element<HTMLButtonElement>('apply-situation')
   const assignmentToggle = element<HTMLButtonElement>('assignment-toggle')
   let showAssignments = false
   assignmentToggle.setAttribute('aria-pressed', 'false')
@@ -327,7 +330,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, venuePicker, planJumps, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions, rewindButton]
+  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, venuePicker, planJumps, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, situationPanel, benchPanel, orders, assignmentToggle, actions, rewindButton]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -413,23 +416,47 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     tacticsPanel.setAttribute('aria-label', `${sportName} team shape`)
     attackShape.replaceChildren(...Object.entries(tacticsPicker.attack).map(([id, option]) => new Option(option.name, id)))
     defenseShape.replaceChildren(...Object.entries(tacticsPicker.defense).map(([id, option]) => new Option(option.name, id)))
-    function changeTactics() {
-      if (!tacticsPicker || match.turn > endTurn() || steps.length || playback) return
-      const choices = { attack: attackShape.value, defense: defenseShape.value }
-      const original = opponentPlanningBase ?? match
-      const starting = tacticsPicker.current(original)
-      if (starting.attack === choices.attack && starting.defense === choices.defense) {
-        opponentPlanningBase = undefined
-        match = original
-      } else {
-        opponentPlanningBase = original
-        match = tacticsPicker.set(original, choices)
-      }
-      render()
+  }
+  function changeTactics() {
+    if (!tacticsPicker || match.turn > endTurn() || steps.length || playback) return
+    const choices = { attack: attackShape.value, defense: defenseShape.value }
+    const original = opponentPlanningBase ?? match
+    const starting = tacticsPicker.current(original)
+    if (starting.attack === choices.attack && starting.defense === choices.defense) {
+      opponentPlanningBase = undefined
+      match = original
+    } else {
+      opponentPlanningBase = original
+      match = tacticsPicker.set(original, choices)
     }
+    render()
+  }
+  if (tacticsPicker) {
     attackShape.addEventListener('change', changeTactics, { signal })
     defenseShape.addEventListener('change', changeTactics, { signal })
   }
+  function availableSituation() {
+    if (local || sport.trialAthlete || playback || steps.length) return
+    const call = situationCall(sport.id, match, endTurn())
+    if (!call) return
+    if (call.kind === 'shape' && tacticsPicker || call.kind === 'formation' && formation?.current(match)
+      || call.kind === 'scheme' && defensiveScheme?.current(match)) return call
+  }
+  applySituation.addEventListener('click', () => {
+    const call = availableSituation()
+    if (!call) return
+    if (call.kind === 'shape') {
+      if (call.tactics.attack) attackShape.value = call.tactics.attack
+      if (call.tactics.defense) defenseShape.value = call.tactics.defense
+      changeTactics()
+      attackShape.focus({ preventScroll: true })
+    } else {
+      const picker = call.kind === 'formation' ? formationSelect : defensiveSchemeSelect
+      picker.value = call.kind === 'formation' ? call.formation : call.scheme
+      picker.dispatchEvent(new Event('change'))
+      picker.focus({ preventScroll: true })
+    }
+  }, { signal })
   commit.innerHTML = `${fullCourt() ? 'Resolve turn' : `Commit ${turnName.toLowerCase()}`} <span aria-hidden="true">→</span>`
 
   function selectPlayer(): string {
@@ -1032,6 +1059,18 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       defenseShape.value = tactics.defense
       const detail = `${tacticsPicker.attack[tactics.attack].detail} ${tacticsPicker.defense[tactics.defense].detail}`
       if (tacticsDetail.textContent !== detail) tacticsDetail.textContent = detail
+    }
+    const call = availableSituation()
+    situationPanel.hidden = !call
+    if (call) {
+      const current = tacticsPicker?.current(match)
+      const applied = call.kind === 'shape' ? (!call.tactics.attack || current?.attack === call.tactics.attack)
+        && (!call.tactics.defense || current?.defense === call.tactics.defense)
+        : call.kind === 'formation' ? formation?.current(match) === call.formation : defensiveScheme?.current(match) === call.scheme
+      element('situation-title').textContent = call.title
+      element('situation-tradeoff').textContent = call.tradeoff
+      applySituation.disabled = applied
+      applySituation.textContent = applied ? 'Plan selected' : 'Use this plan'
     }
     if (local) {
       const review = localStage === 'review'
