@@ -84,10 +84,13 @@ function attribute(build: AthleteBuild, key: Attribute): number {
   return build[key] ?? 0
 }
 
-function value(club: Club, sport: Sport, id: string, slot: number, weights: Weights) {
-  const build = ratings(clubAthlete(club, id), sport, slot)
+function fit(build: AthleteBuild, weights: Weights) {
   return Object.entries(weights).reduce((total, [key, weight]) => total + attribute(build, key as Attribute) * weight, 0)
     - (100 - (build.stamina ?? 100)) * .07
+}
+
+function value(club: Club, sport: Sport, id: string, slot: number, weights: Weights) {
+  return fit(ratings(clubAthlete(club, id), sport, slot), weights)
 }
 
 function defaultWeights(sport: Sport, slot: number): Weights {
@@ -100,6 +103,10 @@ function defaultWeights(sport: Sport, slot: number): Weights {
   if (['PG', 'DM', 'CM', 'AM', 'C', 'Reserve C'].includes(role)) return { passing: 1, awareness: 1 }
   if (['PF', 'LB', 'CB', 'RB', 'LD', 'RD', 'Reserve LD', 'Reserve RD'].includes(role)) return { defense: 1, strength: 1 }
   return { finishing: 1, speed: 1 }
+}
+
+export function defaultLineupFit(build: AthleteBuild, sport: Sport, slot: number) {
+  return fit(build, defaultWeights(sport, slot))
 }
 
 export function recommendLineup(fixture: Fixture, club: Club): ScoutRecommendation | undefined {

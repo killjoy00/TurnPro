@@ -87,6 +87,29 @@ function comparePair(a: Pair, b: Pair) {
     || a.first.id.localeCompare(b.first.id) || a.second.id.localeCompare(b.second.id)
 }
 
+export function prospectPartnership(club: Club, athlete: ClubAthlete, sport: Sport, slot: number) {
+  const ids = club.lineups[sport]
+  const candidate = (player: ClubAthlete, at: number): Candidate => ({
+    id: player.id, name: profile(player.id).name, specialty: player.specialty, slot: at, position: ROLES[sport][at],
+    build: ratings(player, sport, at),
+  })
+  const incoming = candidate(athlete, slot)
+  const current = candidate(clubAthlete(club, ids[slot]), slot)
+  return patterns[sport].flatMap(pattern => {
+    const compare = (candidateSlots: readonly number[], partnerSlots: readonly number[], incomingFirst: boolean) => {
+      if (!candidateSlots.includes(slot)) return []
+      return partnerSlots.filter(other => sameLine(pattern, slot, other) && ids[other] !== athlete.id).map(other => {
+        const partner = candidate(clubAthlete(club, ids[other]), other)
+        const improvement = incomingFirst ? pairScore(pattern, incoming, partner) - pairScore(pattern, current, partner)
+          : pairScore(pattern, partner, incoming) - pairScore(pattern, partner, current)
+        return { partner, order: pattern.orders[incomingFirst ? 0 : 1], partnerOrder: pattern.orders[incomingFirst ? 1 : 0],
+          title: pattern.title, improvement: rounded(improvement) }
+      })
+    }
+    return [...compare(pattern.first.slots, pattern.second.slots, true), ...compare(pattern.second.slots, pattern.first.slots, false)]
+  }).filter(row => row.improvement > 0).sort((a, b) => b.improvement - a.improvement)[0]
+}
+
 // Role fit at all *other* positions is an opportunity cost, not a win probability.
 // Hockey reserves and football two-way assignments are included.
 function supportFit(sport: Sport, candidate: Candidate) {
