@@ -16,6 +16,7 @@ const sides: Record<Sport | 'football-contact' | 'keepers', readonly (readonly n
   keepers: [[80, 90, 71, 75], [80, 89, 78, 70]],
 }
 const releaseHead = [[105, 100, 103, 87], [91, 95, 107, 105], [98, 93, 105, 98], [100, 100, 81, 100]]
+const receptionHead = [[108, 97, 96, 104], [109, 108, 135, 108], [106, 100, 105, 102], [109, 105, 105, 110]]
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 const bandWhite = [237, 218, 175] as const
 const bandTeal = [63, 139, 145] as const
@@ -23,6 +24,7 @@ const bandTeal = [63, 139, 145] as const
 function headPlace(sport: Sport, sprite: Tile, width: number, height: number): { x: number; face: Face } {
   const { sheet, col, row, keeper } = sprite
   if (sheet === 'action-sequences') return { x: releaseHead[row][col], face: 'side' }
+  if (sheet === 'reception-sequences') return { x: receptionHead[row][col], face: 'side' }
   if (keeper) {
     const motion = sheet === 'keepers-motion'
     const back = motion ? row >= 2 : col === 3

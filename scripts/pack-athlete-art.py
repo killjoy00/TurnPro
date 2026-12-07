@@ -12,13 +12,14 @@ FORMATS = {
     "backs": (3, 4, 144, .37),
     "keepers": (2, 4, 192, .295),
     "football-contact": (3, 2, 144, .32),
+    "reception-sequences": (4, 4, 192, (.41, .51, .49, .47)),
 }
 CELL_HEIGHT = 144
 FEET = 132
 
 
-def pack(source, output, spec):
-    rows, columns, cell_width, scale = spec
+def pack(source, output, spec, reception=False):
+    rows, columns, cell_width, scales = spec
     pixels = np.array(Image.open(source).convert("RGBA"))
     height, width, _ = pixels.shape
     labels, _ = label(pixels[:, :, 3] > 80)
@@ -31,6 +32,7 @@ def pack(source, output, spec):
     atlas = Image.new("RGBA", (cell_width * columns, CELL_HEIGHT * rows))
 
     for row in range(rows):
+        scale = scales[row] if isinstance(scales, tuple) else scales
         group = figures[row * columns:(row + 1) * columns]
         group.sort(key=lambda item: item[1][1].start)
         for col, (index, (ys, xs)) in enumerate(group):
@@ -47,7 +49,9 @@ def pack(source, output, spec):
             sprite = Image.fromarray(raw).resize((round(raw.shape[1] * scale), round(raw.shape[0] * scale)),
                                                   Image.Resampling.LANCZOS)
             x = round(cell_width / 2 - center * scale)
-            y = FEET - round((ys.stop - top) * scale)
+            # In the rebound sequence the raised hands and both feet leave the floor together.
+            lift = (0, 8, 9, 0)[col] if reception and row == 0 else 5 if reception and row == 1 and col == 2 else 0
+            y = FEET - round((ys.stop - top) * scale) - lift
             a, b, c, d = sprite.getchannel("A").getbbox()
             if x + a < 0 or x + c > cell_width or y + b < 0 or y + d > CELL_HEIGHT:
                 raise ValueError(f"Athlete in row {row + 1}, column {col + 1} exceeds its cell")
@@ -90,4 +94,4 @@ if __name__ == "__main__":
     if args.atlas == "portraits":
         pack_portraits(args.source, args.output)
     else:
-        pack(args.source, args.output, FORMATS[args.atlas])
+        pack(args.source, args.output, FORMATS[args.atlas], reception=args.atlas == "reception-sequences")

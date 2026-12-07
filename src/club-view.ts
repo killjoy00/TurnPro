@@ -1,5 +1,5 @@
 import { openingPlaybook, PLAYBOOK_OPTIONS, scoutPlaybook, setClubPlaybook } from './club-playbooks.ts'
-import { cancelCourse, courseProgress, eligibleCourseWeeks, enrollCourse, runCourseSession } from './club-coaching.ts'
+import { cancelCourse, cancelFieldwork, courseProgress, eligibleCourseWeeks, enrollCourse, fieldworkOptions, fieldworkProgress, runCourseSession, startFieldwork } from './club-coaching.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
 import { parseStatGoal, roleStatGoal } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
@@ -39,6 +39,7 @@ export interface ClubView {
   getClub(): Club | null
   update(club: Club): void
   start(focus?: FocusId, bench?: BasketballBenchChoice): void
+  rehearse(focus?: FocusId, bench?: BasketballBenchChoice): void
   practiceBuild(draft: BuildDraft, equipped: boolean): void
   recruit(id: string): void
   train(id: string, focus: TrainingFocus): void
@@ -317,7 +318,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${review && outgoing ? `<p>${profile(outgoing).name} will leave the active squad. Their appearances and training stay in Alumni.</p>
         ${review.changes.length ? `<ul>${review.changes.map(change => `<li>${SPORT[change.sport]} · ${ROLES[change.sport][change.slot]} · ${profile(change.incoming).name}</li>`).join('')}</ul>` : '<p>Your starting lineups have room for this change.</p>'}
         ${review.priorityCleared ? '<p>The current fixture priority will be cleared.</p>' : ''}
-        ${review.courseEnded ? '<p>The active coaching course will end. Its completed sessions still count.</p>' : ''}` : ''}
+        ${review.courseEnded ? '<p>The active coaching course will end. Its completed sessions still count.</p>' : ''}
+        ${review.assignmentEnded ? '<p>The field assignment will end.</p>' : ''}` : ''}
       <div class="club-actions"><button type="button" class="primary" data-confirm-signing ${review ? '' : 'disabled'}>Confirm signing</button>
       <button type="button" data-cancel-signing>Cancel</button></div>
     </section>` : ''
@@ -359,6 +361,26 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             `<option value="${skill}">${skill[0].toUpperCase() + skill.slice(1)}</option>`).join('')}</select></label>
         </div><button type="submit">Enroll ${info.name}</button></form>` : '<p>Enrollment opens when three training weeks are available.</p>'}
       </section>`
+    const fieldwork = fieldworkProgress(club)
+    const fieldChoices = fieldworkOptions(club, athlete)
+    const certified = SPORTS.filter(sport => club.coaching?.certifications?.[sport])
+    const coachFieldPanel = coached?.specialist ? `<section class="coach-program" aria-labelledby="fieldwork-heading">
+      <h4 id="fieldwork-heading">Coaching certifications</h4>
+      ${certified.length ? `<ul class="coach-certifications">${certified.map(sport => {
+        const badge = club.coaching!.certifications![sport]!
+        return `<li><b>${SPORT[sport]}</b><small>Season ${badge.season} · ${profile(badge.athlete).name} · Rehearsals available</small></li>`
+      }).join('')}</ul>` : ''}
+      ${fieldwork ? `<div class="coach-active"><b>${profile(fieldwork.athlete).name} · ${SPORT[fieldwork.sport]} · ${fieldwork.fixtures.length}/${fieldwork.required} weeks credited</b>
+        <p>${MATCH_FOCUSES[fieldwork.focus].instruction}</p>
+        <p>${fieldwork.weeks.length ? `Upcoming eligible weeks · ${fieldwork.weeks.join(', ')}` : 'This season has no eligible fixture weeks left.'}</p>
+        <small>Choose this match focus and have ${profile(fieldwork.athlete).name} perform the play. Only completed club fixtures award credit.</small>
+        ${!club.pending ? '<div class="club-actions"><button type="button" data-cancel-fieldwork>End field assignment</button></div>' : ''}</div>`
+        : fieldChoices.length ? `<p>Assign ${info.name} a coached play in two different fixture weeks to unlock rehearsals in that sport.</p>
+        <form data-fieldwork><label class="lineup-choice">Field assignment <select name="focus">${fieldChoices.map(id => `<option value="${id}">${SPORT[MATCH_FOCUSES[id].sport]} · ${MATCH_FOCUSES[id].label}</option>`).join('')}</select></label>
+        <button type="submit" class="top-action">Assign ${info.name}</button></form>`
+        : club.pending ? '<p>Finish the current fixture to assign a coached play.</p>'
+        : '<p>Choose a suitable starter in an uncertified sport with two fixture weeks left.</p>'}
+      </section>` : ''
     const headline = fixture
       ? `${fixture.stage === 'regular' ? `Week ${fixture.week}` : competition(fixture)} · ${SPORT[fixture.sport]} vs ${fixture.rival}`
       : 'Season complete'
@@ -436,7 +458,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         </div>`).join('')}</div>
       </div>` : ''
     const focusChoices = fixture ? (Object.keys(MATCH_FOCUSES) as FocusId[]).filter(id => isFocusForSport(id, fixture.sport)) : []
-    const selectedFocus = chosenFocus === '' || (chosenFocus && focusChoices.includes(chosenFocus)) ? chosenFocus : focusChoices[0]
+    const selectedFocus = chosenFocus === '' || (chosenFocus && focusChoices.includes(chosenFocus)) ? chosenFocus
+      : fieldwork?.available ? fieldwork.focus : focusChoices[0]
     const focusInfo = selectedFocus ? MATCH_FOCUSES[selectedFocus] : undefined
     const savedFocus = club.pending?.focus
     const focusPicker = editable ? `<div class="fixture-focus">
@@ -446,6 +469,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       </select>
       ${focusInfo ? `<p>${focusInfo.instruction} The athlete earns ${FOCUS_XP} XP and one point in
         ${DRILLS[focusInfo.sport][focusInfo.skill].toLowerCase()} up to the skill cap when the fixture ends.</p>` : ''}
+      ${fieldwork?.sport === fixture?.sport && fieldwork ? `<p>${fieldwork.available
+        ? `Coaching assignment · ${profile(fieldwork.athlete).name} · ${selectedFocus === fieldwork.focus ? 'Eligible for credit' : 'Select the assigned focus to earn credit'}`
+        : `Coaching assignment resumes when ${profile(fieldwork.athlete).name} can play in an eligible fixture week.`}</p>` : ''}
     </div>` : savedFocus ? `<p class="muted">${MATCH_FOCUSES[savedFocus.id].label}
       ${savedFocus.athlete ? ` · Completed by ${savedFocus.athlete}` : ''}</p>` : ''
     const benchSetup = benchOptions.length && rotation ? `<details class="basketball-rotation" ${benchChoice ? 'open' : ''}><summary>Set a bench rotation</summary>
@@ -573,6 +599,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
       ${fixture?.stage === 'cup' ? '<p class="muted">Win to lift the cup. A draw leaves it with the rival. League standings are separate.</p>' : ''}
       ${playbookPanel}${benchSetup}${focusPicker}
+      ${fixture && editable && certified.includes(fixture.sport) ? '<div class="club-actions"><button type="button" data-action="rehearse">Rehearse upcoming fixture</button></div>' : ''}
       </section>`
     const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
       <dl class="season-scorecard"><div><dt>League rank</dt><dd>${rank || '—'}</dd></div><div><dt>League points</dt><dd>${wins * 3 + draws}</dd></div>
@@ -734,7 +761,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             ${!allowedSports.includes(sport) ? '<p class="muted">This sport is outside the current season schedule.</p>' : ''}
             ${drillsFor(sport)}${signatureLessons(sport)}</div>`).join('')}
         </div></div>
-        ${coachPanel}
+        ${coachPanel}${coachFieldPanel}
       </section>`)}
       ${content('recruitment', recruitment)}
       ${content('schedule', `<div class="career-duo">
@@ -810,7 +837,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       return
     }
     const button = target.closest<HTMLButtonElement>('button')
-    if (!button || button.type === 'submit' && button.form?.matches('[data-priority], [data-coach-enrollment]')) return
+    if (!button || button.type === 'submit' && button.form?.matches('[data-priority], [data-coach-enrollment], [data-fieldwork]')) return
     const data = button.dataset
     if(data.developmentRole){
       try{
@@ -877,6 +904,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       container.querySelector<HTMLElement>('#coach-heading')?.focus()
       return
     }
+    if ('cancelFieldwork' in data) {
+      controller.update(cancelFieldwork(controller.getClub()!))
+      message = 'Field assignment ended.'
+      render()
+      container.querySelector<HTMLElement>('[data-fieldwork] select, #club-view-training [data-athlete-picker]')?.focus()
+      return
+    }
     if (data.pairPlan && data.pairKey) {
       try {
         const club = controller.getClub()!
@@ -921,11 +955,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       }
       return
     }
-    if (data.action === 'play') {
+    if (data.action === 'play' || data.action === 'rehearse') {
       const focus = container.querySelector<HTMLSelectElement>('#fixture-focus')?.value
       const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')?.value
       const slot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')?.value)
-      controller.start(focus ? focus as FocusId : undefined, reserve ? { reserve, slot } : undefined)
+      const launch = data.action === 'play' ? controller.start : controller.rehearse
+      launch(focus ? focus as FocusId : undefined, reserve ? { reserve, slot } : undefined)
       return
     }
     message = ''
@@ -1065,6 +1100,20 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
 
   container.addEventListener('submit', event => {
     if (!(event.target instanceof HTMLFormElement)) return
+    if (event.target.matches('[data-fieldwork]')) {
+      event.preventDefault()
+      const focus = new FormData(event.target).get('focus') as FocusId
+      try {
+        controller.update(startFieldwork(controller.getClub()!, athlete, focus))
+        chosenFocus = undefined
+        message = `${profile(athlete).name} accepted the field assignment.`
+        render()
+        container.querySelector<HTMLElement>('[data-cancel-fieldwork]')?.focus()
+      } catch (error) {
+        container.querySelector('.club-status')!.textContent = error instanceof Error ? error.message : 'Could not start field assignment.'
+      }
+      return
+    }
     if (event.target.matches('[data-coach-enrollment]')) {
       event.preventDefault()
       const data = new FormData(event.target)

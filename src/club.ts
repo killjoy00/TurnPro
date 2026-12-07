@@ -208,11 +208,12 @@ export function createClub(mode: SeasonMode): Club {
 export function nextSeason(club: Club, mode: SeasonMode): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
   const { calendar, honorLineups, athleteLog, ...previous } = club
+  const { assignment, ...staff } = club.coaching ?? { completed: undefined }
   const rivals = developRivals({ ...(club.league?.rivals ?? initialRivalRosters()), version: 2 }, club.season + 1,
     (rival, sport) => rivalSportPerformance(club, rival, sport))
   return {
     ...previous, mode, season: club.season + 1,
-    ...(club.coaching ? { coaching: { ...club.coaching, active: null } } : {}),
+    ...(staff.completed ? { coaching: { ...staff, completed: staff.completed, active: null } } : {}),
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
       ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}) }],
     results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
@@ -271,7 +272,7 @@ export function planSigning(club: Club, id: string, departure?: string) {
   if (academy.length >= ACADEMY_PLACES && !departure) throw new Error('Choose an academy athlete to make room for this signing.')
   if (departure && !academy.some(player => player.id === departure)) throw new Error('Choose a current academy athlete to release.')
   const roster = [...club.roster, makeAthlete(prospect)]
-  if (!departure) return { club: { ...club, recruitedSeason: club.season, roster }, changes: [], priorityCleared: false, courseEnded: false }
+  if (!departure) return { club: { ...club, recruitedSeason: club.season, roster }, changes: [], priorityCleared: false, courseEnded: false, assignmentEnded: false }
 
   const next: Club = { ...club, recruitedSeason: club.season, roster, alumni: { ...club.alumni, [departure]: club.season },
     lineups: structuredClone(club.lineups) }
@@ -293,7 +294,12 @@ export function planSigning(club: Club, id: string, departure?: string) {
   if (priorityCleared) next.priority = null
   const courseEnded = next.coaching?.active?.athlete === departure
   if (courseEnded && next.coaching) next.coaching = { ...next.coaching, active: null }
-  return { club: next, changes, priorityCleared, courseEnded }
+  const assignmentEnded = next.coaching?.assignment?.athlete === departure
+  if (assignmentEnded && next.coaching) {
+    const { assignment, ...coaching } = next.coaching
+    next.coaching = coaching
+  }
+  return { club: next, changes, priorityCleared, courseEnded, assignmentEnded }
 }
 
 export function recruit(club: Club, id: string, departure?: string): Club {

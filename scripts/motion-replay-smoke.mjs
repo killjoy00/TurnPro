@@ -58,17 +58,18 @@ function soccerKeeperSave() {
 
 const scenarios = [
   { name: 'basketball-drive-and-kick-out', sport: 'basketball', drill: 'Practice a kick-out',
-    art: ['screen-brace', 'contact-recoil', 'court-gather', 'jump-release'], touch: 'gather', outcome: /Vale catches and shoots/ },
+    art: ['screen-brace', 'contact-recoil', 'court-gather', 'jump-release', 'glass-rebound'], touch: 'gather',
+    outcome: /Vale catches and shoots.*defensive rebound/s },
   { name: 'soccer-cross-and-first-touch', sport: 'soccer', drill: 'Practice a cross', art: ['first-touch', 'cross-swing'],
     touch: 'trap', outcome: /Adeyemi meets the cross and shoots/, airborne: true, strideFrames: 3 },
   { name: 'soccer-byline-cutback', sport: 'soccer', drill: 'Practice a byline cutback',
-    art: ['first-touch'], touch: 'trap', outcome: /Adeyemi meets the cutback and shoots/ },
-  { name: 'soccer-keeper-save', sport: 'soccer', saved: soccerKeeperSave, shoot: true, pose: 'catch',
-    art: ['keeper-gather'], touch: 'glove', strideFrames: 3, outcome: /saves Reed's shot and holds it/ },
+    art: ['first-touch', 'keeper-dive'], touch: 'trap', airborne: true, outcome: /Adeyemi meets the cutback and shoots/ },
+  { name: 'soccer-keeper-save', sport: 'soccer', saved: soccerKeeperSave, shoot: true, pose: 'save',
+    art: ['keeper-dive'], touch: 'glove', airborne: true, strideFrames: 3, outcome: /saves Reed's shot and holds it/ },
   { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', art: ['stick-release', 'puck-cushion'],
     touch: 'stick', outcome: /banks the puck along the boards/ },
-  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'catch',
-    art: ['pad-save', 'stick-release'], outcome: /stops the shot and leaves a rebound/ },
+  { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'save',
+    art: ['butterfly-save', 'stick-release'], outcome: /stops the shot and leaves a rebound/ },
   { name: 'football-protection-and-catch', sport: 'football', drill: 'Practice third and five', strideTeams: [0],
     art: ['set-pads', 'throw-release', 'secure-catch'], touch: 'gather', outcome: /finds Vale|Vale catches/ },
   { name: 'football-away-handoff', sport: 'football', saved: awayFootballPossession, strideTeams: [1], pose: 'handoff',
@@ -121,6 +122,8 @@ try {
               globalThis.replayTouches.set(contact, {
                 aligned: node.style.left === ball?.style.left && node.style.top === ball?.style.top,
                 actor: carrier?.dataset.athlete, pose: carrier?.dataset.pose,
+                ...(carrier?.querySelector('[data-sprite="reception-sequences"]') ?
+                  { keyframe: carrier.querySelector('[data-sprite="reception-sequences"]').dataset.actionKeyframe } : {}),
               })
             }
           }
@@ -197,11 +200,13 @@ try {
     }
     assert.ok(observed.poses.includes(pose), name)
     assert.ok(art.every(action => observed.art.includes(action)), `${name}: ${JSON.stringify(observed)}`)
-    for (const action of art.filter(action => ['jump-release', 'cross-swing', 'stick-release', 'throw-release'].includes(action))) {
+    for (const action of art.filter(action => ['jump-release', 'cross-swing', 'stick-release', 'throw-release',
+      'glass-rebound', 'keeper-dive', 'butterfly-save', 'secure-catch'].includes(action))) {
       assert.ok(observed.keyframes[action]?.length >= 3 && observed.keyframes[action].includes('2'),
         `${name}: expected illustrated load, contact and follow-through frames: ${JSON.stringify(observed.keyframes)}`)
     }
     if (touch) assert.ok(observed.touches[touch]?.aligned, name)
+    if (name === 'football-protection-and-catch' || name === 'soccer-keeper-save') assert.equal(observed.touches[touch]?.keyframe, '2', name)
     if (touch === 'exchange') {
       assert.deepEqual(observed.touches.exchange, { aligned: true, actor: '1-o-1', pose: 'take-handoff' })
     }

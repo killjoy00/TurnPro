@@ -61,3 +61,9 @@ A focused turn can use a close-up for its replay. The camera frames the recorded
 The four rows in `src/art/action-sequences.webp` contain independently illustrated load, preparation, contact and follow-through drawings for a basketball jump shot, soccer strike, hockey stick release and quarterback throw. Every pose is registered to the floor. The basketball jump keeps the same floor origin while the athlete clears it. Gear tint and team colors are applied per frame. The third drawing appears at the beginning of the ball flight. The ball still follows the recorded event path. Existing catch, save, block and handoff sprites run at their own timing.
 
 The 192 × 144 WebP cells were packed from original generated illustrations. The four `releaseHead` rows in `src/sprite-equipment.ts` register the head centers for each drawing. Replay smoke checks that the new drawings reach the release frame and play back in sequence at 1× in all four sports.
+
+## Illustrated receptions and saves
+
+The four rows in `src/art/reception-sequences.webp` show a basketball rebound, a lateral soccer keeper dive, an ice hockey butterfly save, and a football catch and tuck. Each row contains separately drawn ready, reach, contact and recovery poses. The ball's recorded destination stays on the playing surface. The replay starts the athlete's preparation during flight and draws the ball at hand height on the contact frame. A loose puck can rebound from the pads without briefly giving possession to the goalie.
+
+The source prompt used the original release atlas as a style reference and requested a transparent 4 × 4 sheet at the same three-quarter angle, with empty hands, full silhouettes and consistent equipment per row. To pack the source into 192 × 144 cells, use `python scripts/pack-athlete-art.py reception-sequences source.png src/art/reception-sequences.webp`. The replay tests check the contact drawing in all four sports and verify glove and receiver contact at 1×.

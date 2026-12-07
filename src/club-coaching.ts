@@ -1,5 +1,7 @@
-import { activeClubAthlete, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, nextFixture, train, trainTechnical, type Club } from './club.ts'
-import { seasonSchedule, seasonSports, type Sport } from './league.ts'
+import { activeClubAthlete, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canTrainTechnical, clubAthlete, fixtureLineup, nextFixture, ROLES, train, trainTechnical, type Club } from './club.ts'
+import { seasonSchedule, seasonSports, SPORTS, type Fixture, type Sport } from './league.ts'
+import { isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
+import type { TurnEvent } from './match.ts'
 import { TECHNICAL_SKILLS, type TechnicalSkill } from './progression.ts'
 import { technicalCeiling } from './prospects.ts'
 
@@ -14,7 +16,13 @@ interface Course {
 export interface Coaching {
   completed: { specialist: number; crossSport: number }
   active: Course | null
+  assignment?: FieldAssignment
+  certifications?: Partial<Record<Sport, FieldCertification>>
 }
+
+interface FieldAssignment { athlete: string; focus: FocusId; from: number; fixtures: number[] }
+interface FieldCertification { athlete: string; focus: FocusId; season: number; fixtures: [number, number] }
+const FIELD_WEEKS = 2
 
 function current(club: Club): Coaching {
   return club.coaching ?? { completed: { specialist: 0, crossSport: 0 }, active: null }
@@ -77,12 +85,12 @@ export function runCourseSession(club: Club): Club {
   if (!progress || !progress.week || progress.blocked) throw new Error(progress?.blocked ?? 'Enroll an athlete first.')
   const { course, next, week } = progress
   const trained = next.kind === 'training' ? train(club, course.athlete, next.focus) : trainTechnical(club, course.athlete, next.sport, next.skill)
-  const { completed } = current(club)
+  const coaching = current(club)
   if (course.weeks.length + 1 < progress.syllabus.length) {
-    return { ...trained, coaching: { completed, active: { ...course, weeks: [...course.weeks, week] } } }
+    return { ...trained, coaching: { ...coaching, active: { ...course, weeks: [...course.weeks, week] } } }
   }
   const path = course.secondary ? 'crossSport' : 'specialist'
-  return { ...trained, coaching: { completed: { ...completed, [path]: completed[path] + 1 }, active: null } }
+  return { ...trained, coaching: { ...coaching, completed: { ...coaching.completed, [path]: coaching.completed[path] + 1 }, active: null } }
 }
 
 export function cancelCourse(club: Club): Club {
@@ -90,11 +98,100 @@ export function cancelCourse(club: Club): Club {
   return { ...club, coaching: { ...current(club), active: null } }
 }
 
+function fieldworkFixtures(club: Club, sport: Sport) {
+  return seasonSchedule(club, club.season).slice(club.results.length).filter(fixture => fixture.sport === sport)
+}
+
+function eligibleFieldSlot(focus: FocusId, slot: number) {
+  if (slot < 0) return false
+  if (focus === 'fake-conversion') return slot === 0
+  if (focus === 'blitz-sack') return /\/ (?:LB|DE|DT)$/.test(ROLES.football[slot])
+  if (focus === 'press-recovery' || focus === 'wide-switch') return slot !== 0
+  if (focus === 'screened-goal' || focus === 'bank-breakout') return slot !== 10
+  return true
+}
+
+export function fieldworkOptions(club: Club, athlete: string): FocusId[] {
+  if (!club.coaching?.completed.specialist || club.pending || club.coaching.assignment) return []
+  return (Object.keys(MATCH_FOCUSES) as FocusId[]).filter(focus => {
+    const { sport } = MATCH_FOCUSES[focus]
+    if (club.coaching?.certifications?.[sport] || !eligibleFieldSlot(focus, club.lineups[sport].indexOf(athlete))) return false
+    return new Set(fieldworkFixtures(club, sport).map(fixture => fixture.week)).size >= FIELD_WEEKS
+  })
+}
+
+export function startFieldwork(club: Club, athlete: string, focus: FocusId): Club {
+  activeClubAthlete(club, athlete)
+  if (!fieldworkOptions(club, athlete).includes(focus)) throw new Error('Choose a suitable starter and an uncertified sport with two remaining fixture weeks.')
+  return { ...club, coaching: { ...current(club), assignment: { athlete, focus, from: club.results.length, fixtures: [] } } }
+}
+
+export function cancelFieldwork(club: Club): Club {
+  if (club.pending) throw new Error('Finish the active fixture before changing the assignment.')
+  const { assignment, ...coaching } = current(club)
+  return { ...club, coaching }
+}
+
+export function fieldworkProgress(club: Club) {
+  const assignment = club.coaching?.assignment
+  if (!assignment) return
+  const sport = MATCH_FOCUSES[assignment.focus].sport
+  const fixture = nextFixture(club)
+  const schedule = seasonSchedule(club, club.season)
+  const last = assignment.fixtures.at(-1)
+  const lastWeek = last === undefined ? 0 : schedule[last].week
+  const weeks = [...new Set(fieldworkFixtures(club, sport).map(game => game.week))].filter(week => week > lastWeek)
+  const starters = fixture?.sport === sport && (club.pending?.start?.starters ?? fixtureLineup(club, fixture).starters)
+  const available = Boolean(fixture && fixture.week > lastWeek && starters && eligibleFieldSlot(assignment.focus, starters.indexOf(assignment.athlete)))
+  return { ...assignment, sport, weeks, available, required: FIELD_WEEKS }
+}
+
+export function fieldworkAchievement(assignment: FieldAssignment, events: readonly TurnEvent[]) {
+  return events.some(({ achievement }) => achievement?.team === 0
+    && achievement.id === assignment.focus && achievement.athleteId === assignment.athlete)
+}
+
+export function settleFieldwork(club: Club, settled: Club, events: readonly TurnEvent[]): Club {
+  const progress = fieldworkProgress(club)
+  if (!progress?.available || club.pending?.focus?.id !== progress.focus || !fieldworkAchievement(progress, events)) return settled
+  const coaching = current(settled)
+  const index = club.results.length
+  const first = progress.fixtures[0]
+  if (first === undefined) {
+    return { ...settled, coaching: { ...coaching, assignment: { ...coaching.assignment!, fixtures: [index] } } }
+  }
+  const { assignment, ...completed } = coaching
+  return { ...settled, coaching: { ...completed, certifications: { ...completed.certifications,
+    [progress.sport]: { athlete: progress.athlete, focus: progress.focus, season: club.season, fixtures: [first, index] } } } }
+}
+
+function fieldFixtures(value: unknown, sport: Sport, schedule: readonly Fixture[], until: number, limit: number, from = 0): boolean {
+  return Array.isArray(value) && value.length <= limit && value.every((index, i) => Number.isSafeInteger(index)
+    && index >= from && index < until && schedule[index]?.sport === sport && (!i || schedule[value[i - 1]].week < schedule[index].week))
+}
+
 export function validCoaching(input: unknown, club: Club, ids: ReadonlySet<string>): input is Coaching {
   if (!input || typeof input !== 'object') return false
-  const { active, completed } = input as Partial<Coaching>
+  const { active, completed, assignment, certifications } = input as Partial<Coaching>
   if (!completed || ![completed.specialist, completed.crossSport].every(count => Number.isSafeInteger(count) && count >= 0)
     || completed.crossSport > 0 && !completed.specialist) return false
+  if ((assignment !== undefined || certifications !== undefined) && !completed.specialist) return false
+  if (certifications !== undefined && (!certifications || typeof certifications !== 'object' || Array.isArray(certifications)
+    || Object.entries(certifications).some(([key, entry]) => {
+      const sport = key as Sport
+      if (!SPORTS.includes(sport) || !entry || !isFocusForSport(entry.focus, sport)
+        || !club.roster.some(player => player.id === entry.athlete) || !Number.isSafeInteger(entry.season)
+        || entry.season < 1 || entry.season > club.season || entry.fixtures?.length !== FIELD_WEEKS) return true
+      const record = entry.season === club.season ? club : club.history[entry.season - 1]
+      return !fieldFixtures(entry.fixtures, sport, seasonSchedule(record, entry.season), record.results.length, FIELD_WEEKS)
+    }))) return false
+  if (assignment !== undefined) {
+    if (!assignment || !ids.has(assignment.athlete) || !Object.hasOwn(MATCH_FOCUSES, assignment.focus)
+      || !Number.isSafeInteger(assignment.from) || assignment.from < 0 || assignment.from > club.results.length) return false
+    const sport = MATCH_FOCUSES[assignment.focus].sport
+    if (!seasonSports(club.mode).includes(sport) || certifications?.[sport]
+      || !fieldFixtures(assignment.fixtures, sport, seasonSchedule(club, club.season), club.results.length, FIELD_WEEKS - 1, assignment.from)) return false
+  }
   if (active === null) return true
   if (!active || !ids.has(active.athlete) || !TECHNICAL_SKILLS.includes(active.skill)) return false
   const sports = seasonSports(club.mode)
