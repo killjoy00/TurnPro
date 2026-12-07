@@ -62,9 +62,10 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   lineupDetail?(match: S, portrait: boolean, team: Team): string
   teamOrder?(match: S, team: Team): { command: C; label: string; hint: string } | undefined
   bench?(match: S, team: Team): {
-    lines: { number: number; active: boolean; skaters: { name: string; role: string; stamina: number }[] }[]
+    lines: { number: number; active: boolean; skaters: { name: string; role: string; stamina: number; ability?: string }[] }[]
     command?: C
     pending: boolean
+    window?: string
   }
   teamTactics?: {
     enabled?(match: S): boolean
@@ -906,13 +907,19 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     const lines = bench.lines.map(line => {
       const section = document.createElement('section')
       const heading = document.createElement('h3')
-      heading.textContent = `Line ${line.number} · ${line.active ? 'On ice' : 'Bench'}`
+      const average = Math.round(line.skaters.reduce((total, player) => total + player.stamina, 0) / line.skaters.length)
+      heading.textContent = `Line ${line.number} · ${line.active ? 'On ice' : 'Bench'} · ${average} STA`
       const skaters = document.createElement('ul')
       for (const skater of line.skaters) {
         const row = document.createElement('li')
         const name = document.createElement('span')
         const stamina = document.createElement('strong')
         name.textContent = `${skater.role} ${skater.name}`
+        if (skater.ability) {
+          const ability = document.createElement('small')
+          ability.textContent = skater.ability
+          name.append(ability)
+        }
         stamina.textContent = `${Math.round(skater.stamina)}%`
         stamina.setAttribute('aria-label', `${stamina.textContent} stamina`)
         row.append(name, stamina)
@@ -933,7 +940,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       : local ? 'Call the reserve line from the lineup strip. The change needs the opponent to finish with the puck.'
       : bench.pending ? 'Line change scheduled. It will happen after a turn the opponent finishes with the puck, or at intermission.'
       : 'A scheduled change uses one command now and waits for the opponent to finish a turn with the puck, or for intermission.'
-    if (benchStatus.textContent !== status) benchStatus.textContent = status
+    const advice = [bench.window, status].filter(Boolean).join(' ')
+    if (benchStatus.textContent !== advice) benchStatus.textContent = advice
   }
 
   function renderLineup(athletes: readonly AthleteSnapshot[], state: S) {

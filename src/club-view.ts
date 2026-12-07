@@ -15,6 +15,8 @@ import { athleteSeason, type GoalFocus } from './athlete-season.ts'
 import { renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
+import { fixtureRotation, planRotation } from './rotation-planning.ts'
+import { renderRotation } from './rotation-view.ts'
 import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { aptitudeDetail, CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
@@ -87,7 +89,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let athlete = initialDraft?.id ?? initialHistory?.id ?? 'reed'
   let message = ''
   let choosingSeason = false
-  let benchChoice: BasketballBenchChoice | undefined
+  let rotationOpen = false
+  let rotationSlot = 0
   let playbookOpen = false
   let opponentReportOpen = false
   let academyCompareOpen = false
@@ -119,6 +122,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   function render() {
     const report = container.querySelector<HTMLDetailsElement>('.opponent-report')
     if (report) opponentReportOpen = report.open
+    const currentRotation = container.querySelector<HTMLDetailsElement>('.fixture-rotation')
+    if (currentRotation) rotationOpen = currentRotation.open
     const club = controller.getClub()
     const fixture = club && nextFixture(club)
     if (!club || choosingSeason) {
@@ -176,8 +181,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const canTrain = editable && campLeft > 0
     const campTraining = (focus: TrainingFocus) => canTrain && canBookCamp(club, { kind: 'training', athlete, focus })
     const rotation = fixture && fixtureLineup(club, fixture)
-    const benchOptions = fixture?.sport === 'basketball' && rotation && editable ? active.filter(entry =>
-      !rotation.starters.includes(entry.id) && !(club.priority && club.priority.fixture > club.results.length && entry.id === club.priority.athlete)) : []
+    const plan = fixture && fixtureRotation(club, fixture)
     const priority = club.priority
     const later = games.flatMap((game, index) => fixture && game.week === fixture.week && index > club.results.length
       ? [{ game, index }] : [])
@@ -433,8 +437,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const scoutChange = fixture && editable && recommendLineup(fixture, club)
     const series = finalSeries(club, club.season)
     const honors = athleteHonors([...club.history, club], athlete)
+    const openingOffset = plan?.sport === 'hockey' ? plan.openingLine * 5 : 0
     const startingStamina = fixture && rotation && !club.pending ? rotation.starters
-      .filter((_, slot) => fixture.sport !== 'hockey' || slot < 5 || slot === keeperSlot('hockey'))
+      .filter((_, slot) => fixture.sport !== 'hockey' || slot >= openingOffset && slot < openingOffset + 5 || slot === keeperSlot('hockey'))
       .map(id => ratings(clubAthlete(club, id), fixture.sport).stamina) : []
     const averageStamina = startingStamina.length
       ? Math.round(startingStamina.reduce((sum, stamina) => sum + stamina, 0) / startingStamina.length) : 0
@@ -518,12 +523,6 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         : `Coaching assignment resumes when ${profile(fieldwork.athlete).name} can play in an eligible fixture week.`}</p>` : ''}
     </div>` : savedFocus ? `<p class="muted">${MATCH_FOCUSES[savedFocus.id].label}
       ${savedFocus.athlete ? ` · Completed by ${savedFocus.athlete}` : ''}</p>` : ''
-    const benchSetup = benchOptions.length && rotation ? `<details class="basketball-rotation" ${benchChoice ? 'open' : ''}><summary>Set a bench rotation</summary>
-      <p>Choose a sixth player. At an inbound, spend one order to switch these two athletes.</p>
-      <label>Sixth player <select id="sixth-player"><option value="">Starting five only</option>${benchOptions.map(entry =>
-        `<option value="${entry.id}" ${benchChoice?.reserve === entry.id ? 'selected' : ''}>${profile(entry.id).name} · ${100 - entry.fatigue} STA</option>`).join('')}</select></label>
-      <label>Shares the floor spot with <select id="rotation-slot">${rotation.starters.map((id, i) =>
-        `<option value="${i}" ${benchChoice?.slot === i ? 'selected' : ''}>${ROLES.basketball[i]} · ${profile(id).name}</option>`).join('')}</select></label></details>` : ''
     const athletePicker = `<label class="athlete-picker-label">Athlete
       <select data-athlete-picker>${active.map(entry => `<option value="${entry.id}" ${entry.id === athlete ? 'selected' : ''}>
         ${profile(entry.id).name}${prospectSeason(entry.id) ? ` · Class ${prospectSeason(entry.id)}` : ''}</option>`).join('')}</select></label>`
@@ -613,6 +612,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ? `<button type="button" class="top-action" data-scout-focus="${scoutTarget.focus}">Set focus · ${MATCH_FOCUSES[scoutTarget.focus].label}</button>` : ''}
     </div>` : ''
     const combinations = fixture && !club.pending ? teamCombinations(club, fixture) : []
+    const benchSetup = editable && fixture && rotation
+      ? renderRotation(club, fixture, rotation.starters, rotationOpen, rotationSlot, combinations) : ''
     const scouting = fixture && scout ? `<section class="rival-scouting-report" aria-labelledby="rival-scout-heading">
       <h4 id="rival-scout-heading">${fixture.rival} scouting report</h4>
       <p><b>${scout.label}</b> · ${scout.approach}</p>
@@ -920,11 +921,16 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority], [data-coach-enrollment], [data-fieldwork]')) return
     const data = button.dataset
+    if ('clearRotation' in data) {
+      controller.update(planRotation(controller.getClub()!, undefined))
+      render()
+      container.querySelector<HTMLElement>('#sixth-player, #fixture-focus')?.focus({ preventScroll: true })
+      return
+    }
     if(data.developmentRole){
       try{
         const club=controller.getClub()!
         controller.update(applyDevelopmentRole(club,athlete,data.developmentRole))
-        benchChoice=undefined
         seasonLogOpen=true
         message=`${profile(athlete).name}'s development lineup updated.`
       }catch(error){
@@ -951,7 +957,6 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         section = 'athlete'
         compareOpen = false
         seasonLogOpen = false
-        benchChoice = undefined
         message = `${profile(incoming).name} joined. ${profile(departure).name} is in Alumni.`
         signingDraft = undefined
       } catch (error) {
@@ -1004,7 +1009,6 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         if (!fixture) throw new Error('No upcoming fixture.')
         const pair = teamCombinations(club,fixture).find(candidate=>candidate.id===data.pairPlan)
         controller.update(applyPartnership(club,fixture,data.pairPlan,data.pairKey))
-        benchChoice = undefined
         message = `${pair?.title ?? 'Partnership'} lineup applied. Review the match focus before kickoff.`
       } catch (error) {
         message = error instanceof Error ? error.message : 'Could not apply the partnership lineup.'
@@ -1024,7 +1028,6 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const next = applyScoutRecommendation(club, fixture, Number(data.scoutSlot), data.scoutAthlete)
         controller.update(next)
         if (recommendation?.focus) chosenFocus = recommendation.focus
-        benchChoice = undefined
         message = `${profile(data.scoutAthlete).name} selected for ${ROLES[fixture.sport][Number(data.scoutSlot)]}.`
       } catch (error) {
         message = error instanceof Error ? error.message : 'Could not apply the lineup recommendation.'
@@ -1043,10 +1046,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }
     if (data.action === 'play' || data.action === 'rehearse') {
       const focus = container.querySelector<HTMLSelectElement>('#fixture-focus')?.value
-      const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')?.value
-      const slot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')?.value)
       const launch = data.action === 'play' ? controller.start : controller.rehearse
-      launch(focus ? focus as FocusId : undefined, reserve ? { reserve, slot } : undefined)
+      launch(focus ? focus as FocusId : undefined)
       return
     }
     message = ''
@@ -1142,7 +1143,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       section = 'overview'
       seasonLogOpen = false
       chosenFocus = undefined
-      benchChoice = undefined
+      rotationSlot = 0
       choosingSeason = false
       signingDraft = undefined
       openAlumnus = undefined
@@ -1315,10 +1316,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       refreshComparison(input.id)
       return
     }
-    if (input.closest('.basketball-rotation')) {
-      const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')!.value
-      const slot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')!.value)
-      benchChoice = { reserve, slot }
+    if (input.closest('.fixture-rotation')) {
+      const reserve = container.querySelector<HTMLSelectElement>('#sixth-player')?.value
+      rotationSlot = Number(container.querySelector<HTMLSelectElement>('#rotation-slot')?.value ?? 0)
+      const line = container.querySelector<HTMLSelectElement>('#opening-hockey-line')?.value
+      controller.update(planRotation(controller.getClub()!, line === '1' ? 1 : reserve ? { reserve, slot: rotationSlot } : undefined))
+      render()
+      container.querySelector<HTMLElement>(`#${input.id}`)?.focus({ preventScroll: true })
       return
     }
     message = ''
@@ -1336,7 +1340,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         buildDraft = undefined
         compareOpen = false
         seasonLogOpen = false
-        benchChoice = undefined
+        rotationSlot = 0
         signingDraft = undefined
         openAlumnus = undefined
         academyCompare = undefined

@@ -2,33 +2,37 @@ import { athleteSeason } from './athlete-season.ts'
 import { athleteCanKeep, clubAthlete, fixtureLineup, keeperSlot, nextFixture, profile, ratings, roleName, roleProgress, ROLES, setStarter, type Club } from './club.ts'
 import { seasonSchedule, type Fixture, type Sport } from './league.ts'
 import { goalFitsPosition, parseStatGoal, type Stat } from './match-stats.ts'
+import { fixtureRotation } from './rotation-planning.ts'
 
 type Opportunity = 'starter'|'rotation'|'rest'|'wrong-role'|'bench'
 type GoalFixture = { index:number;fixture:Fixture;slot:number;position:string;opportunity:Opportunity;active:boolean }
 type GoalChange = {slot:number;position:string;outgoing:string;incoming:string}
 type RoleProposal = {slot:number;key:string;starts:number;rotation:number;changes:GoalChange[];conflicts:string[];fit:number;cost:number}
-function opportunity(sport:Sport,stat:Stat,slot:number,rotation=false):Opportunity{
+function opportunity(sport:Sport,stat:Stat,slot:number,rotation=false,openingLine=0):Opportunity{
   if(slot<0)return 'bench'
   if(!goalFitsPosition(sport,stat,slot))return 'wrong-role'
-  return rotation || sport==='hockey'&&slot>=5&&slot<10 ? 'rotation':'starter'
+  return rotation || sport==='hockey'&&slot<10&&Math.floor(slot/5)!==openingLine ? 'rotation':'starter'
 }
 function forecast(club:Club,id:string,sport:Sport,stat:Stat):GoalFixture[]{
   return seasonSchedule(club,club.season).flatMap<GoalFixture>((fixture,index)=>{
     if(index<club.results.length||fixture.sport!==sport)return []
     const active=Boolean(club.pending&&index===club.results.length)
     const frozen=active?club.pending?.start:undefined
+    const plan=!active&&index===club.results.length?fixtureRotation(club,fixture):undefined
     const priority=club.priority&&index<club.priority.fixture
     const lineup=frozen?.starters??(priority?fixtureLineup(club,fixture).starters:club.lineups[sport])
     let slot=lineup.indexOf(id)
     let rotating=false
-    if(frozen?.sport==='basketball'&&frozen.match.rotation){
-      const courtSlot=frozen.match.rotation.slot
-      rotating=slot===5||slot===courtSlot
-      if(slot===5)slot=courtSlot
+    const bench=frozen?.sport==='basketball'?frozen.match.rotation:plan?.sport==='basketball'?plan:undefined
+    if(bench){
+      const reserve=frozen?.starters[5]??(plan?.sport==='basketball'?plan.reserve:undefined)
+      rotating=id===reserve||slot===bench.slot
+      if(id===reserve)slot=bench.slot
     }
+    const openingLine=frozen?.sport==='hockey'?frozen.openingLine??0:plan?.sport==='hockey'?plan.openingLine:0
     const rest=slot<0&&priority&&club.priority?.athlete===id&&club.lineups[sport].includes(id)
-    return [{index,fixture,slot,position:ROLES[sport][slot]??'Bench',
-      opportunity:rest?'rest':opportunity(sport,stat,slot,rotating),active}]
+    return [{index,fixture,slot,position:slot>=0?roleName(sport,slot):'Bench',
+      opportunity:rest?'rest':opportunity(sport,stat,slot,rotating,openingLine),active}]
   })
 }
 function count(rows:readonly GoalFixture[],kind:Opportunity){return rows.filter(row=>row.opportunity===kind).length}
