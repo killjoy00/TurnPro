@@ -19,6 +19,7 @@ import hockeyMotion from './art/hockey-motion.webp'
 import footballMotion from './art/football-motion.webp'
 import keeperMotion from './art/keepers-motion.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
+import { SIGNATURES } from './athlete-abilities.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import * as basketball from './basketball.ts'
@@ -196,7 +197,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     if (!rotation) return ''
     const bench = rotation.players[basketball.otherTeam(rotation.active)]
     const active = rotation.players[rotation.active]
-    return `On court · ${active.name} · ${rotation.turns[rotation.active]} ${rotation.turns[rotation.active] === 1 ? 'turn' : 'turns'} played · Bench · ${bench.name} · ${bench.stamina} STA · Sub at an inbound`
+    return `On court · ${active.name} · ${active.stamina} STA · ${rotation.turns[rotation.active]} ${rotation.turns[rotation.active] === 1 ? 'turn' : 'turns'} played · Bench · ${bench.name} · ${bench.stamina} STA${bench.signature ? ` · ${SIGNATURES[bench.signature].label}` : ''} · ${match.phase === 'inbound' ? 'Substitution available' : 'Next opportunity at an inbound'}`
   },
   opponent: basketballAI,
   resolveTurn: basketball.resolveTurn,
@@ -435,9 +436,16 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     baseAssignment: hockey.baseAssignment,
     teamTactics: { attack: hockey.ATTACK_SHAPES, defense: hockey.DEFENSE_SHAPES, current: hockey.currentTactics, set: hockey.setTactics },
     bench(match, team) {
-      const lines = hockey.lineupLines(match, team)
+      const lines = hockey.lineupLines(match, team).map(line => ({ ...line, skaters: line.skaters.map(skater => ({
+        ...skater, ability: skater.signature ? SIGNATURES[skater.signature].label : undefined,
+      })) }))
       if (local) return { lines, pending: false }
-      return { lines, pending: Boolean(match.lineChangePending),
+      const intermission = match.turn % hockey.PERIOD_TURNS === 0 && match.turn < hockey.TURN_LIMIT
+      const window = match.turn > hockey.TURN_LIMIT ? undefined : intermission ? 'Intermission follows this turn.'
+        : hockey.athleteById(match, match.holder).team === team
+          ? 'You have the puck. A change needs a loss of possession or the intermission.'
+          : 'The opponent has the puck. A change can go through if they keep possession.'
+      return { lines, pending: Boolean(match.lineChangePending), window,
         command: hockey.legalCommands(match, '0-5').find(order => order.kind === 'schedule-change' || order.kind === 'cancel-change') }
     },
     opponentDetail: match => `Line ${match.lines[1] + 1}`,

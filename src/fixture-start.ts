@@ -31,7 +31,7 @@ export const OPPONENT_POLICY_V8 = 8
 type SportStart =
   | { sport: 'basketball'; match: BasketballMatch; defense: DefenseStyle }
   | { sport: 'soccer'; match: SoccerMatch }
-  | { sport: 'hockey'; match: HockeyMatch; style: HockeyStyle }
+  | { sport: 'hockey'; match: HockeyMatch; style: HockeyStyle; openingLine?: 1 }
   | { sport: 'football'; match: FootballMatch; style: FootballStyle }
 
 export type FixtureStart = SportStart & {
@@ -160,7 +160,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       const team = Math.floor(index / size)
       const slot = index % size
       const id = sport === 'football' ? `${team}-${team === 0 ? 'o' : 'd'}-${slot}` : `${team}-${slot}`
-      const rosterSlot = sport === 'hockey' && slot === 5 ? 10 : slot
+      const rosterSlot = sport === 'hockey' ? slot === 5 ? 10 : slot + (team === 0 && value.openingLine === 1 ? 5 : 0) : slot
       const starter = team === 0 ? starters[rosterSlot] : undefined
       const identity = team === 0 ? identities?.[rosterSlot] : undefined
       if (!athlete(player, id, team, sport, starter, identity) || (sport !== 'basketball' && player.slot !== slot)) return false
@@ -194,7 +194,9 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       && match.commandLimit === 3 && values(match.shapes, 2, shape => typeof shape === 'string' && Object.hasOwn(SHAPE_NAMES, shape))
     case 'hockey': return rules === HOCKEY_RULES && typeof value.style === 'string' && Object.hasOwn(HOCKEY_STYLES, value.style)
       && (match.homeTactics === undefined || isHockeyTactics(match.homeTactics)) && match.lineChangePending === undefined
-      && clubLineup(match.club, starters, 'hockey', identities) && values(match.lines, 2, line => line === 0)
+      && (value.openingLine === undefined || value.version === FIXTURE_START_V2 && value.openingLine === 1)
+      && clubLineup(match.club, starters, 'hockey', identities) && Array.isArray(match.lines)
+      && match.lines.length === 2 && match.lines[0] === (value.openingLine ?? 0) && match.lines[1] === 0
       && values(match.bench, 2, team => values(team, 2, line => values(line, 5, stamina => number(stamina))))
     case 'football': return [FOOTBALL_RULES, FORMATION_FOOTBALL_RULES, PREVIOUS_FOOTBALL_RULES].includes(rules)
       && typeof value.style === 'string' && Object.hasOwn(FOOTBALL_STYLES, value.style)

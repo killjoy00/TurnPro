@@ -269,9 +269,15 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-hero { border-top: 2px solid var(--home); }
 .club-hero h2 { font-size: 1.45rem; margin-bottom: 8px; }
 .club-hero p + p { margin-top: 6px; }
-.basketball-rotation { margin: 12px 0; }
-.basketball-rotation label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 12px 0 0; }
-.basketball-rotation select { min-height: 36px; max-width: 100%; }
+.fixture-rotation { margin: 12px 0; }
+.fixture-rotation label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 12px 0 0; }
+.fixture-rotation select { min-height: 36px; max-width: 100%; }
+.rotation-units { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 8px; margin-top: 10px; }
+.rotation-unit { border: 1px solid var(--line); padding: 8px; min-width: 0; }
+.rotation-unit h5 { margin: 0; color: #c3e7e7; }
+.rotation-unit ul { padding: 0; margin: 4px 0 0; list-style: none; }
+.rotation-unit li { border-top: 1px solid var(--line); padding: 5px 0; }
+.rotation-unit li > small { display: block; }
 .season-record, .muted { color: var(--muted); }
 .club-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin: 10px 0 0; }
 .club-actions button[aria-pressed="true"], .roster-entry[aria-pressed="true"] { border-color: var(--home); }
@@ -1308,6 +1314,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .bench-lines h3 { font-size: .76rem; margin: 6px 0 2px; }
 .bench-lines ul { margin: 0; padding: 0; list-style: none; }
 .bench-lines li { display: flex; justify-content: space-between; gap: 5px; }
+.bench-lines li small { display: block; color: var(--muted); }
 .bench-lines strong { color: #bfeaf6; white-space: nowrap; }
 
 .tactical-broadcast .court-choice.field-receiver {
@@ -1489,8 +1496,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .scout-roster ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(167px, 100%), 1fr)); gap: 5px; padding: 0; }
 .scout-roster li { list-style: none; background: #132a3e; border-radius: 4px; padding: 6px 7px; }
 .scout-changes ul { padding-inline-start: 19px; color: var(--hub-muted); font-size: .85rem; }
-.fixture-spotlight .basketball-rotation { padding: 8px 0 0; }
-.fixture-spotlight .basketball-rotation summary { cursor: pointer; color: #e9f4f4; }
+.fixture-spotlight .fixture-rotation { padding: 8px 0 0; }
+.fixture-spotlight .fixture-rotation summary { cursor: pointer; color: #e9f4f4; }
 .season-scorecard, .scout-skills { display: grid; gap: 6px; margin: 8px 0; }
 .season-scorecard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .season-scorecard > div, .scout-skills > div { background: #102336; padding: 8px; border-radius: 4px; }

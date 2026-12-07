@@ -18,6 +18,7 @@ import { FIXTURE_START_V1, FIXTURE_START_V2, OPPONENT_POLICY_V1, OPPONENT_POLICY
 import type { AthleteBuild, MatchSnapshot, PlanCommand, Plans, Team, TurnEvent } from './match.ts'
 import { rivalSignature, simulateRivals, TURN_LIMITS, type Fixture } from './league.ts'
 import { prepareRivalFixture, withRivalPreparation } from './rival-strategy.ts'
+import { fixtureRotation } from './rotation-planning.ts'
 import { basketballRivalPlan, soccerRivalPlan, hockeyRivalPlan, footballRivalPlan, PERSONNEL_POLICY } from './rival-policy.ts'
 
 const RULES: Record<Sport, number> = {
@@ -82,10 +83,13 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     return { ...header, sport, match: tactics ? soccer.setTactics(match, tactics) : match, opponentPolicy }
   }
   if (sport === 'hockey') {
-    const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined, rivalLineups)
+    const rotation = legacy ? undefined : fixtureRotation(club, fixture)
+    const openingLine = rotation?.sport === 'hockey' ? rotation.openingLine : undefined
+    const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined, rivalLineups, openingLine)
     match.teams = ['Comets', rival]
     const tactics = !legacy && club.playbooks?.hockey
     return { ...header, sport, match: tactics ? hockey.setTactics(match, tactics) : match,
+      ...(openingLine ? { openingLine } : {}),
       opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V6, style: fixture.hockey }
   }
   const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined, rivalLineups)
@@ -107,6 +111,8 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
   const league = club.league && !club.league.rivals ? { ...club.league, rivals: initialRivalRosters(2) } : club.league
   const started = startFixture({ ...club, league }, rules)
   const start = captureStart(started, fixture, rules, false)
+  const rotation = fixtureRotation(club, fixture)
+  bench ??= rotation?.sport === 'basketball' ? rotation : undefined
   if (start.rival?.version === 2) {
     start.rivalry = rivalryFixture(started, fixture, start.rival.lineup)
     start.match.rivalEvidence = 1

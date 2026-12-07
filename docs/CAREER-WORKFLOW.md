@@ -4,7 +4,7 @@ The baseline is the single offline build at `e848ded`. Review the four-sport car
 
 | Task | Primary entry | Shared controls and state |
 | --- | --- | --- |
-| Prepare and play the next fixture | Club Overview | The club header starts or resumes the fixture. Match preparation owns the opening playbook, match focus, and basketball bench choice. Certified rehearsal uses those choices without touching the career save. |
+| Prepare and play the next fixture | Club Overview | The club header starts or resumes the fixture. Match preparation owns the opening playbook, match focus, basketball reserve pairing and hockey opening line. Rotations are saved for the upcoming fixture. Certified rehearsal uses those choices without touching the career save. |
 | Review the opponent and alternative lineups | Scouting and lineup advice on Overview | Scouting and partnerships generate proposals against the same public upcoming fixture. Squad is the place to set a lineup manually. |
 | Decide lineups and rest | Squad and the Schedule fixture-priority control | Club lineup legality covers all four sports, including keeper eligibility. Fixture priority applies at lineup capture. |
 | Inspect a build and compare a proposed loadout | Athlete | The current job, equipped abilities, and planned build are distinct. A build trial leaves the career save alone. |

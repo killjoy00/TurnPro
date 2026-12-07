@@ -1,5 +1,7 @@
 import { PERSONNEL_POLICY } from '../src/rival-policy.ts'
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import * as basketball from '../src/basketball.ts'
 import { planTurn as basketballAI } from '../src/opponent.ts'
@@ -7,6 +9,9 @@ import { createClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 
 const browser = await chromium.launch()
+const visuals = process.env.TURN_PRO_VISUAL_DIR
+if (visuals) await mkdir(visuals, { recursive: true })
+const capture = (page, filename) => visuals && page.screenshot({ path: join(visuals, `${filename}.png`), fullPage: true })
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   const errors = []
@@ -113,6 +118,11 @@ try {
   await touch.locator('.basketball-rotation summary').tap()
   await touch.getByLabel('Sixth player').selectOption('rowan')
   await touch.getByLabel('Shares the floor spot with').selectOption('1')
+  await touch.reload()
+  await touch.getByRole('button', { name: 'Club season' }).tap()
+  await touch.locator('.basketball-rotation summary').tap()
+  assert.match(await touch.locator('.fixture-rotation .rotation-units').innerText(), /Vale.*SG.*Rowan.*SG/s)
+  await capture(touch, 'rotation-basketball-phone')
   await touch.locator('#fixture-focus').selectOption('defensive-glass')
   assert.equal(await touch.locator('#sixth-player').inputValue(), 'rowan')
   await touch.getByRole('button', { name: 'Play fixture', exact: true }).tap()
@@ -130,9 +140,27 @@ try {
   assert.match(await touch.locator('#lineup').textContent(), /Rowan/)
   assert.equal(await touch.locator('#team-order').isVisible(), false)
   assert.equal(await touch.evaluate(() => document.documentElement.scrollWidth), 390)
+  await touch.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), createClub('hockey'))
+  await touch.reload()
+  await touch.getByRole('button', { name: 'Club season' }).tap()
+  await touch.locator('.fixture-rotation summary').tap()
+  await touch.getByLabel('Opening line').selectOption('1')
+  assert.match(await touch.locator('.fixture-rotation .rotation-units').innerText(), /Line 2 · Opening.*Rowan/s)
+  assert.equal(await touch.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(touch, 'rotation-hockey-phone')
+  await touch.getByRole('button', { name: 'Play fixture', exact: true }).tap()
+  assert.match(await touch.locator('#lineup-detail').innerText(), /On ice · Line 2/)
+  await touch.locator('#bench-panel summary').tap()
+  await touch.getByRole('button', { name: 'Schedule line change' }).tap()
+  assert.match(await touch.locator('#budget').innerText(), /1 \/ 3/)
+  await touch.locator('#commit').tap()
+  await touch.reload()
+  await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
+  assert.match(await touch.locator('#lineup-detail').innerText(), /On ice · Line 2/)
+  assert.match(await touch.locator('.timeline').first().innerText(), /schedule line 1/)
   await touch.close()
   assert.deepEqual(errors, [])
-  console.log('Four-sport launch, existing-save recovery, save priority, persistent display settings, final stakes, athlete honors and next-season scouting passed at 1280×800. Basketball substitution and resume passed on touch at 390×844.')
+  console.log('Four-sport launch, save recovery, display settings, final stakes and next-season scouting passed at 1280×800. Basketball and hockey rotation plans, orders and resume passed on touch at 390×844.')
 } finally {
   await browser.close()
 }

@@ -169,7 +169,7 @@ function faceoff(match: Match, team: Team) {
 }
 
 export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readonly AthleteBuild[], awaySignature?: RivalSignature,
-  rivalLineups?: RivalMatchLineups,
+  rivalLineups?: RivalMatchLineups, homeLine: Team = 0,
 ): Match {
   const line = () => Array<number>(5).fill(100)
   const match: Match = {
@@ -177,7 +177,7 @@ export function createMatch(seed: number, openingTeam: Team = 0, lineup?: readon
     turn: 1, holder: '', score: [0, 0], teams: ['Comets', 'Frost'],
     ...(awaySignature ? { awaySignature } : {}),
     ...(rivalLineups ? { rivalLineups } : {}),
-    lines: [0, 0], bench: [[line(), line()], [line(), line()]], athletes: [],
+    lines: [homeLine, 0], bench: [[line(), line()], [line(), line()]], athletes: [],
   }
   if (lineup) {
     match.club = { lineup, orders: Array<number>(11).fill(0), played: Array<boolean>(11).fill(false) }
@@ -256,13 +256,12 @@ export function lineupLines(match: Match, team: Team = 0) {
     active: match.lines[team] === line,
     skaters: LINE.map(([role], slot) => {
       if (match.lines[team] === line) {
-        const { name, stamina } = bySlot(match, team, slot)
-        return { role, name, stamina }
+        const { name, stamina, signature } = bySlot(match, team, slot)
+        return { role, name, stamina, signature }
       }
       const index = line * 5 + slot
-      const name = match.rivalLineups?.[team]?.[index].name
-        ?? (team === 0 ? match.club?.lineup[index].name : undefined) ?? NAMES[team][line][slot]
-      return { role, name,
+      const reserve = match.rivalLineups?.[team]?.[index] ?? (team === 0 ? match.club?.lineup[index] : undefined)
+      return { role, name: reserve?.name ?? NAMES[team][line][slot], signature: reserve?.signature,
         stamina: match.bench[team][line][slot] }
     }),
   }))

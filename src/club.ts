@@ -2,6 +2,7 @@ import { validPlaybooks, type ClubPlaybooks } from './club-playbooks.ts'
 import { reviewRivalDepartures, validAthleteRivalries, type AthleteRivalries } from './athlete-rivalries.ts'
 import { equippedTransfer, TRANSFER_LEVEL, validAthleteTransfer, validTransferSyllabus, type AthleteTransfer } from './cross-sport-development.ts'
 import { validCoaching, type Coaching } from './club-coaching.ts'
+import { validRotationPlan, type RotationPlan } from './rotation-planning.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { developRivals, initialRivalRosters, validRivalRosters } from './rival-rosters.ts'
@@ -154,6 +155,7 @@ export const CLUB_VERSION = 18
 export const MAX_CLUB_SAVE_SIZE = 512_000
 
 export interface Club extends SeasonRecord {
+  rotationPlan?: RotationPlan
   version: typeof CLUB_VERSION
   season: number
   history: SeasonRecord[]
@@ -790,7 +792,8 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     league = { ...league, otherResults: [...league.otherResults, other] }
   }
   const log = athleteSeasonLog(club)
-  const next = { ...club, roster, league, results: [...club.results, score], pending: null,
+  const { rotationPlan: _, ...previous } = club
+  const next = { ...previous, roster, league, results: [...club.results, score], pending: null,
     athleteLog: { ...log, games: [...log.games, participants] } }
   if (fixtureHonor(fixture, score)) {
     next.honorLineups = { ...club.honorLineups, [club.results.length]: played.map(appearance => starters[appearance.slot]) }
@@ -1146,6 +1149,7 @@ export function readClub(raw: string): Club {
     throw new Error('The lineups in this save are invalid.')
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
+  if (club.rotationPlan !== undefined && !validRotationPlan(club.rotationPlan, club)) throw new Error('The fixture rotation in this save is invalid.')
   if (club.playbooks !== undefined && !validPlaybooks(club.playbooks)) throw new Error('The club playbook in this save is invalid.')
   if (club.athleteRivalries !== undefined && !validAthleteRivalries(club.athleteRivalries, club)) throw new Error('The athlete rivalry history in this save is invalid.')
   const rosterIds = new Set(ids)
