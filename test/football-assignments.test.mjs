@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as football from '../src/football.ts'
+import { OPPONENT_POLICY_V4 } from '../src/fixture-start.ts'
 import { planTurn } from '../src/football-opponent.ts'
 import { createClub, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
@@ -58,6 +59,7 @@ test('rules v2 remains playable and v3 assignment plans round-trip in a club sav
   const previous = structuredClone(saved)
   previous.pending.rules = football.FORMATION_RULES_VERSION
   previous.pending.start.match.rulesVersion = football.FORMATION_RULES_VERSION
+  previous.pending.start.opponentPolicy = OPPONENT_POLICY_V4
   const old = openClubFixture(readClub(JSON.stringify(previous)))
   assert.ok(matchHas(old.match, back, 'protect'))
   assert.ok(!matchHas(old.match, back, left.kind))

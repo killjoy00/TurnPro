@@ -565,6 +565,12 @@ function movement(match: Match, player: Footballer, holder: Footballer, command?
   }, travel)
 }
 
+// Exact projected defensive reach for the versioned career opponent planner.
+export function previewPress(match: Match, command: Command): Point | undefined {
+  if(command.kind!=='press')return
+  return movement(match,athleteById(match,command.athlete),athleteById(match,match.holder),command)
+}
+
 export function previewMovement(match: Match, command: Command, plan?: readonly Command[]): Point | undefined {
   if (command.kind !== 'overlap' && command.kind !== 'track-overlap' && command.kind !== 'run' && command.kind !== 'cut-and-finish'
     && command.kind !== 'show-wide' && command.kind !== 'carry' && command.kind !== 'box-run' && command.kind !== 'mark-runner'

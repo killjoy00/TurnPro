@@ -4,6 +4,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import { clubAthlete, createClub, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, upgradeClubFixture } from '../src/club-fixture.ts'
+import { basketballRivalPlan, soccerRivalPlan, PERSONNEL_POLICY } from '../src/rival-policy.ts'
 import { OPPONENT_POLICY_V7, OPPONENT_POLICY_V8 } from '../src/fixture-start.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2 } from '../src/opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2 } from '../src/soccer-opponent.ts'
@@ -88,7 +89,11 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, name === 'basketball' ? OPPONENT_POLICY_V7 : OPPONENT_POLICY_V8)
+    assert.equal(active.pending.start.opponentPolicy, PERSONNEL_POLICY)
+    const signatureEra = structuredClone(active)
+    signatureEra.pending.start.opponentPolicy = name === 'basketball' ? OPPONENT_POLICY_V7 : OPPONENT_POLICY_V8
+    const historical = openClubFixture(readClub(JSON.stringify(signatureEra)))
+    assert.deepEqual(historical.opponent(historical.match, 0), plan(historical.match, 0, historical.defense))
     const earlierSave = openClubFixture(readClub(JSON.stringify(old)))
     assert.deepEqual(earlierSave.opponent(earlierSave.match, 0), earlier(earlierSave.match, 0, earlierSave.defense))
     const previous = structuredClone(active)
@@ -97,7 +102,8 @@ for (const data of sports) {
     const planV2 = name === 'basketball' ? basketballV2 : soccerV2
     assert.deepEqual(saved.opponent(saved.match, 1), planV2(saved.match, 1, saved.defense))
     const modern = openClubFixture(readClub(JSON.stringify(active)))
-    assert.deepEqual(modern.opponent(modern.match, 0), plan(modern.match, 0, modern.defense))
+    const personnel = name === 'basketball' ? basketballRivalPlan : soccerRivalPlan
+    assert.deepEqual(modern.opponent(modern.match, 0), personnel(modern.match, 0, modern.defense))
     delete old.pending.start
     assert.equal(upgradeClubFixture(old).pending.start.opponentPolicy, 1)
 
