@@ -67,3 +67,18 @@ The 192 × 144 WebP cells were packed from original generated illustrations. The
 The four rows in `src/art/reception-sequences.webp` show a basketball rebound, a lateral soccer keeper dive, an ice hockey butterfly save, and a football catch and tuck. Each row contains separately drawn ready, reach, contact and recovery poses. The ball's recorded destination stays on the playing surface. The replay starts the athlete's preparation during flight and draws the ball at hand height on the contact frame. A loose puck can rebound from the pads without briefly giving possession to the goalie.
 
 The source prompt used the original release atlas as a style reference and requested a transparent 4 × 4 sheet at the same three-quarter angle, with empty hands, full silhouettes and consistent equipment per row. To pack the source into 192 × 144 cells, use `python scripts/pack-athlete-art.py reception-sequences source.png src/art/reception-sequences.webp`. The replay tests check the contact drawing in all four sports and verify glove and receiver contact at 1×.
+
+## Illustrated screens and equipment contact
+
+`src/art/contact-sequences.webp` contains separately illustrated preparation, contact and recovery for four common plays. Each row is four 192 × 144 cells with a shared floor origin.
+
+| Sport | Drawings in playback order |
+| --- | --- |
+| Basketball | Step into position, lower the hips, absorb the screen contact, recover |
+| Soccer | Approach, open the receiving ankle, cushion the ball with the inside of the boot, step out |
+| Hockey | Glide, present the blade, draw it back to cushion the puck, recover the stick |
+| Football | Approach, open the handoff pocket, secure the ball, accelerate |
+
+The ball arrives on the third drawing. A blocked basketball drive starts the defender's brace before the ball handler recoils. The receiving foot, blade or running back's arm position offsets only the drawn ball.
+
+Rebuild with `python scripts/pack-athlete-art.py contact-sequences source.png src/art/contact-sequences.webp`. The source was generated for Turn Pro using the reception atlas as a style reference with transparent gutters, consistent fictional uniforms and independent full-body poses. The same color, equipment and silhouette passes apply to both teams. Review the kick-out, cross, bank breakout and away handoff in the 1× browser clips after changing registrations.

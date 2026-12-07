@@ -122,8 +122,8 @@ try {
               globalThis.replayTouches.set(contact, {
                 aligned: node.style.left === ball?.style.left && node.style.top === ball?.style.top,
                 actor: carrier?.dataset.athlete, pose: carrier?.dataset.pose,
-                ...(carrier?.querySelector('[data-sprite="reception-sequences"]') ?
-                  { keyframe: carrier.querySelector('[data-sprite="reception-sequences"]').dataset.actionKeyframe } : {}),
+                ...(carrier?.querySelector('[data-sprite="reception-sequences"], [data-sprite="contact-sequences"]') ?
+                  { keyframe: carrier.querySelector('[data-action-keyframe]').dataset.actionKeyframe } : {}),
               })
             }
           }
@@ -201,14 +201,16 @@ try {
     assert.ok(observed.poses.includes(pose), name)
     assert.ok(art.every(action => observed.art.includes(action)), `${name}: ${JSON.stringify(observed)}`)
     for (const action of art.filter(action => ['jump-release', 'cross-swing', 'stick-release', 'throw-release',
-      'glass-rebound', 'keeper-dive', 'butterfly-save', 'secure-catch'].includes(action))) {
+      'glass-rebound', 'keeper-dive', 'butterfly-save', 'secure-catch',
+      'screen-brace', 'first-touch', 'puck-cushion', 'handoff-tuck'].includes(action))) {
       assert.ok(observed.keyframes[action]?.length >= 3 && observed.keyframes[action].includes('2'),
         `${name}: expected illustrated load, contact and follow-through frames: ${JSON.stringify(observed.keyframes)}`)
     }
     if (touch) assert.ok(observed.touches[touch]?.aligned, name)
-    if (name === 'football-protection-and-catch' || name === 'soccer-keeper-save') assert.equal(observed.touches[touch]?.keyframe, '2', name)
+    if (['football-protection-and-catch', 'soccer-keeper-save', 'soccer-cross-and-first-touch',
+      'soccer-byline-cutback', 'hockey-bank-breakout'].includes(name)) assert.equal(observed.touches[touch]?.keyframe, '2', name)
     if (touch === 'exchange') {
-      assert.deepEqual(observed.touches.exchange, { aligned: true, actor: '1-o-1', pose: 'take-handoff' })
+      assert.deepEqual(observed.touches.exchange, { aligned: true, actor: '1-o-1', pose: 'take-handoff', keyframe: '2' })
     }
     if (sport === 'hockey') assert.ok(observed.contact.includes('ice'), name)
     assert.equal(observed.contact.includes('airborne'), airborne, name)
