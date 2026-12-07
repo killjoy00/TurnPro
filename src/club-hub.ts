@@ -1,3 +1,4 @@
+import { initialIdentity, intrinsicRatings, type AthleteIdentity } from './athlete-profile.ts'
 import { ATHLETIC_TRAITS } from './athletics.ts'
 import { baseSkill, profile, type Specialty } from './club.ts'
 import { drawClubCrest } from './club-crests.ts'
@@ -18,8 +19,15 @@ export function clubNavigation(selected: ClubSection) {
   </nav>`
 }
 
+export function aptitudeDetail(identity: AthleteIdentity, sport: Sport) {
+  const { label, ...ratings } = intrinsicRatings(identity, sport)
+  return Object.entries(ratings).filter(([, value]) => value !== 0)
+    .map(([attribute, value]) => `${value > 0 ? '+' + value : '−' + -value} ${attribute}`).join(' · ') || 'Even technical ratings'
+}
+
 export function scoutCards(pool: readonly Profile[], names: Record<Sport, string>, active: readonly Sport[], editable: boolean) {
   return pool.map(entry => {
+    const identity = initialIdentity(entry)
     const best = Math.max(...active.map(sport => baseSkill(entry, sport)))
     return `<div class="scout-card"><header><canvas data-club-portrait="${entry.id}" aria-hidden="true"></canvas>
       <div><h4>${entry.name}</h4><p>${entry.specialty}${entry.keeper ? ' · Goalkeeper' : ''}</p></div></header>
@@ -27,7 +35,7 @@ export function scoutCards(pool: readonly Profile[], names: Record<Sport, string
       <dl class="scout-skills" aria-label="Starting sport skill">${SPORTS.map(sport => {
         const skill = baseSkill(entry, sport)
         const bestFit = active.length > 1 && active.includes(sport) && skill === best
-        return `<div${bestFit ? ' class="scout-fit"' : ''}><dt>${names[sport]}</dt><dd>${skill}${bestFit ? '<small>Best fit</small>' : ''}</dd></div>`
+        return `<div${bestFit ? ' class="scout-fit"' : ''}><dt>${names[sport]}</dt><dd>${skill}<small title="${aptitudeDetail(identity, sport)}">${intrinsicRatings(identity, sport).label}</small>${bestFit ? '<small>Best fit</small>' : ''}</dd></div>`
       }).join('')}</dl>
       ${entry.potential ? `<p class="scout-potential"><b>${names[entry.potential]} potential</b> · Up to +5 skill through sport XP.</p>`
         : ''}

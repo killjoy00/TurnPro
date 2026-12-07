@@ -1,6 +1,6 @@
 import { placeJerseyTags, setMarkerDepth } from './match-marker-layout.ts'
 import type { AthleteSnapshot, ResolvedMove, TurnEvent } from './match.ts'
-import type { Point } from './math.ts'
+import { distance, type Point } from './math.ts'
 import type { SoundCue } from './match-sound.ts'
 import { athleteDirection, type AthletePose } from './basketball-art.ts'
 import { actionTiming, flightFrames, strideCycle, strideFrame, timedPath } from './replay-motion.ts'
@@ -577,7 +577,10 @@ export async function playResolution(
       if (event.kind === 'plan') continue
       if ((cue && cue.type !== 'ball') || event.kind === 'possession') status.textContent = event.text
       if (broadcast && event.kind === 'possession') await pause(160)
-      if (cue?.type === 'move') await movePlayers(cue.moves)
+      if (cue?.type === 'move') {
+        if (broadcast && cue.moves.some(move => distance(move.from, move.to) > 4)) feedback.sound('footwork')
+        await movePlayers(cue.moves)
+      }
       if (cue?.type === 'drive') await showDrive(cue.result, event.text)
       if (cue?.type === 'inbound') {
         await movePlayers(cue.moves)

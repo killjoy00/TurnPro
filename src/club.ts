@@ -1,11 +1,12 @@
+import { validCoaching, type Coaching } from './club-coaching.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
-import { initialIdentity, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
+import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { developRivals, initialRivalRosters, validRivalRosters } from './rival-rosters.ts'
 import { contributionExperience, isContributionGoal, isContributionKind, type ContributionTotals } from './career-contributions.ts'
 import {
   athleteSeason, athleteSeasonLog, availableDevelopmentGoals, type AthleteAppearance, type CampMilestone, type GoalFocus, type MasteryMilestone,
 } from './athlete-season.ts'
-import { matchTurnLimit as basketballTurnLimit } from './basketball.ts'
+import { isBasketballTactics, matchTurnLimit as basketballTurnLimit, RULES_VERSION as BASKETBALL_RULES, type BasketballTactics } from './basketball.ts'
 import { FOCUS_XP, focusMatchesAthlete, isFocusForSport, MATCH_FOCUSES, type MatchFocus } from './match-focus.ts'
 import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
 import { PROSPECTS, prospectClass, prospectProfile, prospectSeason, technicalCeiling, type Profile } from './prospects.ts'
@@ -26,6 +27,7 @@ import {
 } from './league.ts'
 
 export { schedule } from './league.ts'
+export { baseSkill } from './athlete-profile.ts'
 export type { SeasonMode, Sport } from './league.ts'
 export type { Specialty } from './progression.ts'
 export const SPECIALTIES: Record<Specialty, string> = {
@@ -154,12 +156,14 @@ export interface Club extends SeasonRecord {
   roster: ClubAthlete[]
   lineups: Record<Sport, string[]>
   camp: Camp
+  coaching?: Coaching
   priority: FixturePriority | null
   pending: {
     rules: number
     turns: PlanCommand[][]
     formations?: (Formation | null)[]
     footballSchemes?: (DefensiveScheme | null)[]
+    basketballTactics?: (BasketballTactics | null)[]
     soccerTactics?: (SoccerTactics | null)[]
     hockeyTactics?: (HockeyTactics | null)[]
     opponentPlans?: (PlanCommand[] | null)[]
@@ -204,6 +208,7 @@ export function nextSeason(club: Club, mode: SeasonMode): Club {
     (rival, sport) => rivalSportPerformance(club, rival, sport))
   return {
     ...previous, mode, season: club.season + 1,
+    ...(club.coaching ? { coaching: { ...club.coaching, active: null } } : {}),
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
       ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}) }],
     results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
@@ -390,8 +395,8 @@ export function respecializeBranch(club: Club, id: string, branch: Technique): C
 
 function replacement(club: Club, sport: Sport, slot: number): ClubAthlete | undefined {
   const ids = club.lineups[sport]
-  return club.roster.filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || profile(player.id).keeper))
-    .sort((a, b) => a.fatigue - b.fatigue || (baseSkill(profile(b.id), sport) + development(b, sport)) - (baseSkill(profile(a.id), sport) + development(a, sport)))[0]
+  return club.roster.filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || athleteCanKeep(player)))
+    .sort((a, b) => a.fatigue - b.fatigue || (athleteSportSkill(b, sport) + development(b, sport)) - (athleteSportSkill(a, sport) + development(a, sport)))[0]
 }
 
 export function fixtureLineup(club: Club, fixture: Fixture): { starters: string[]; rotation?: { out: string; in: string } } {
@@ -443,7 +448,7 @@ export function setStarter(club: Club, sport: Sport, slot: number, id: string): 
   if (existing >= 0) ids[existing] = ids[slot]
   ids[slot] = id
   const keeper = keeperSlot(sport)
-  if (keeper >= 0 && !profile(ids[keeper]).keeper) throw new Error('The goalkeeper slot needs a trained keeper.')
+  if (keeper >= 0 && !athleteCanKeep(clubAthlete(club, ids[keeper]))) throw new Error('The goalkeeper slot needs a trained keeper.')
   const changed = { ...club, lineups: { ...club.lineups, [sport]: ids } }
   if (changed.priority) {
     const error = priorityLineupError(changed, changed.priority, seasonSchedule(changed, changed.season))
@@ -530,13 +535,17 @@ export function development(player: ClubAthlete, sport: Sport): number {
   return Math.min(athleteIdentity(player).potential === sport ? 5 : 3, Math.floor(player.xp[sport] / 3))
 }
 
-export function baseSkill(entry: Profile, sport: Sport): number {
-  return entry[sport] ?? (sport === 'hockey' ? (entry.keeper || entry.soccer === 3 ? 3 : 2)
-    : entry.basketball === 3 || entry.specialty === 'Defender' ? 3 : 2)
+export function athleteIdentity(player: ClubAthlete): AthleteIdentity {
+  return player.identity ?? initialIdentity(profile(player.id), 1)
 }
 
-export function athleteIdentity(player: ClubAthlete): AthleteIdentity {
-  return player.identity ?? initialIdentity(profile(player.id))
+export function athleteSportSkill(player: ClubAthlete, sport: Sport): number {
+  const identity = athleteIdentity(player)
+  return identity.version === 2 ? identity.sports[sport].skill : baseSkill(profile(player.id), sport)
+}
+
+export function athleteCanKeep(player: ClubAthlete): boolean {
+  return player.identity?.version === 2 ? player.identity.keeper : Boolean(profile(player.id).keeper)
 }
 
 export function physicalProfile(player: ClubAthlete): Athletics {
@@ -552,7 +561,9 @@ export function awarenessProfile(player: ClubAthlete) {
 export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athletics = physicalProfile(player), legacyIdentity = false): AthleteBuild {
   const entry = profile(player.id)
   const trained = development(player, sport)
-  const skill = baseSkill(entry, sport) + trained
+  const identity = athleteIdentity(player)
+  const skill = (legacyIdentity ? baseSkill(entry, sport) : athleteSportSkill(player, sport)) + trained
+  const natural = intrinsicRatings(identity, sport, legacyIdentity)
   const drills = player.technical[sport]
   const pass = player.specialty === 'Playmaker' ? 2
     : player.specialty === 'Finisher' || player.specialty === 'Speedster' || player.specialty === 'Enforcer' ? -1 : 0
@@ -561,9 +572,9 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   const awareness = awarenessProfile(player)
   const result: AthleteBuild = {
     name: entry.name, ...(!legacyIdentity || prospectSeason(entry.id) ? { clubId: entry.id } : {}), stamina: 100 - player.fatigue, awareness: awareness.natural + awareness.film + awareness.job,
-    passing: clamp(4 + skill + pass, 2, 12) + drills.passing, finishing: clamp(4 + skill + finish, 2, 12) + drills.finishing,
-    defense: (player.specialty === 'Defender' ? 2 : 0) + (sport === 'hockey' || sport === 'football' ? trained : 0) + drills.defense,
-    keeping: entry.keeper ? 6 + skill : 0,
+    passing: clamp(4 + skill + pass + natural.passing, 2, 12) + drills.passing, finishing: clamp(4 + skill + finish + natural.finishing, 2, 12) + drills.finishing,
+    defense: (player.specialty === 'Defender' ? 2 : 0) + (sport === 'hockey' || sport === 'football' ? trained : 0) + natural.defense + drills.defense,
+    keeping: (legacyIdentity ? entry.keeper : athleteCanKeep(player)) ? 6 + skill + natural.keeping : 0,
   }
   if (player.specialty === 'Speedster') result.speedster = true
   if (player.specialty === 'Enforcer') result.enforcer = true
@@ -1026,11 +1037,12 @@ export function readClub(raw: string): Club {
       !Array.isArray(club.lineups[sport]) || club.lineups[sport].length !== ROLES[sport].length
         || new Set(club.lineups[sport]).size !== ROLES[sport].length
         || club.lineups[sport].some(id => !ids.includes(id))
-        || (keeperSlot(sport) >= 0 && !profile(club.lineups[sport][keeperSlot(sport)]).keeper))) {
+        || (keeperSlot(sport) >= 0 && !athleteCanKeep(clubAthlete(club, club.lineups[sport][keeperSlot(sport)]))))) {
     throw new Error('The lineups in this save are invalid.')
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
   const rosterIds = new Set(ids)
+  if (club.coaching !== undefined && !validCoaching(club.coaching, club, rosterIds)) throw new Error('The coaching plan in this save is invalid.')
   if (![...club.history, club].every((entry, index) => validAthleteSeasonLog(entry, index + 1, rosterIds))) {
     throw new Error('The athlete season history in this save is invalid.')
   }
@@ -1063,6 +1075,9 @@ export function readClub(raw: string): Club {
       || (club.pending.footballSchemes !== undefined && (upcoming.sport !== 'football' || !starting
         || !Array.isArray(club.pending.footballSchemes) || club.pending.footballSchemes.length !== club.pending.turns.length
         || club.pending.footballSchemes.some(scheme => scheme !== null && !isDefensiveScheme(scheme))))
+      || (club.pending.basketballTactics !== undefined && (upcoming.sport !== 'basketball' || !starting || club.pending.rules !== BASKETBALL_RULES
+        || !Array.isArray(club.pending.basketballTactics) || club.pending.basketballTactics.length !== club.pending.turns.length
+        || club.pending.basketballTactics.some(tactics => tactics !== null && !isBasketballTactics(tactics))))
       || (club.pending.soccerTactics !== undefined && (upcoming.sport !== 'soccer' || !starting
         || !Array.isArray(club.pending.soccerTactics) || club.pending.soccerTactics.length !== club.pending.turns.length
         || club.pending.soccerTactics.some(tactics => tactics !== null && !isSoccerTactics(tactics))))

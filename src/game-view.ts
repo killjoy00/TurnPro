@@ -67,6 +67,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
     pending: boolean
   }
   teamTactics?: {
+    enabled?(match: S): boolean
     attack: Record<string, { name: string; detail: string }>
     defense: Record<string, { name: string; detail: string }>
     current(match: S): { attack: string; defense: string }
@@ -329,7 +330,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) playback?.abort()
   }, { signal })
   let match = season?.match ?? sport.create(2026, nextBudget())
-  const tacticsPicker = local ? undefined : sport.teamTactics
+  const tacticsPicker = local || sport.teamTactics?.enabled?.(match) === false ? undefined : sport.teamTactics
   let opponentPlanningBase: S | undefined
   const matchMode = local ? 'local match' : season ? 'club fixture' : sport.trialAthlete ? 'practice' : 'quick match'
   let track = trackMatch(sport.id, matchMode)
@@ -392,7 +393,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   }
   tacticsPanel.hidden = !tacticsPicker
   if (tacticsPicker) {
-    tacticsPanel.setAttribute('aria-label', `${sport.id === 'hockey' ? 'Hockey' : 'Soccer'} team shape`)
+    const sportName = { basketball: 'Basketball', soccer: 'Soccer', hockey: 'Hockey', football: 'Football' }[sport.id]
+    tacticsPanel.setAttribute('aria-label', `${sportName} team shape`)
     attackShape.replaceChildren(...Object.entries(tacticsPicker.attack).map(([id, option]) => new Option(option.name, id)))
     defenseShape.replaceChildren(...Object.entries(tacticsPicker.defense).map(([id, option]) => new Option(option.name, id)))
     function changeTactics() {

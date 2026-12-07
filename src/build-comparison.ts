@@ -5,7 +5,7 @@ import * as hockey from './hockey.ts'
 import * as football from './football.ts'
 import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import {
-  athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, keeperSlot, profile,
+  athleteCanKeep, athleteIdentity, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, keeperSlot, profile,
   ratings, ROLES, signatureVariant, TECHNIQUES, type Club, type ClubAthlete, unlocked, unlockRequirement,
 } from './club.ts'
 import { seasonSports, type Sport } from './league.ts'
@@ -44,7 +44,7 @@ export function equippedLoadout(athlete: ClubAthlete, sport: Sport): Loadout {
 
 export function previewPositions(athlete: ClubAthlete, sport: Sport): number[] {
   return ROLES[sport].flatMap((_, slot) =>
-    slot === keeperSlot(sport) && !profile(athlete.id).keeper ? [] : [slot])
+    slot === keeperSlot(sport) && !athleteCanKeep(athlete) ? [] : [slot])
 }
 
 export function comparisonReadiness(club: Club, player: ClubAthlete, sport: Sport, loadout: Loadout) {
