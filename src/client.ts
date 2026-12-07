@@ -9,6 +9,7 @@ import athletePortraits from './art/portraits.webp'
 import rosterPortraits from './art/roster-portraits.webp'
 import backArt from './art/backs.webp'
 import keeperArt from './art/keepers.webp'
+import actionSequences from './art/action-sequences.webp'
 import footballContactArt from './art/football-contact.webp'
 import basketballMotion from './art/basketball-motion.webp'
 import soccerMotion from './art/soccer-motion.webp'
@@ -197,6 +198,8 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   resolveTurn: basketball.resolveTurn,
   draw: drawBasketball,
   baseAssignment: basketball.baseAssignment,
+  teamTactics: { enabled: basketball.tacticsEnabled, attack: basketball.ATTACK_SHAPES, defense: basketball.DEFENSE_SHAPES,
+    current: basketball.currentTactics, set: basketball.setTactics },
   clockDetail: match => {
     if (!basketball.fullCourt(match)) return 'Planning'
     const phase = match.phase === 'inbound' ? 'Inbound' : match.phase === 'transition' ? 'Fast break' : 'Half-court attack'
@@ -793,6 +796,7 @@ defense.addEventListener('change', () => showQuick(false))
 quickMode.addEventListener('change', () => showQuick(true))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
 installAuthoredAthletes({
+  'action-sequences': actionSequences,
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
   'football-motion': footballMotion, 'keepers-motion': keeperMotion,
   ready: readyArt, portraits: athletePortraits, 'roster-portraits': rosterPortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,

@@ -4,6 +4,7 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import * as hockey from '../src/hockey.ts'
 import * as football from '../src/football.ts'
+import { initialIdentity } from '../src/athlete-profile.ts'
 import { clubAthlete, createClub, physicalProfile, profile, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture } from '../src/club-fixture.ts'
 import { RIVALS, SPORTS } from '../src/league.ts'
@@ -59,6 +60,7 @@ for (const sport of SPORTS) {
     // Construct a real legacy-rules starting point, not a modern build with its IDs removed.
     const old = createClub(sport)
     old.league.rivals = initialRivalRosters(1)
+    for (const player of old.roster) player.identity = initialIdentity(profile(player.id), 1)
     const club = beginClubFixture(old)
     const { start, ...pending } = club.pending
     const legacy = load({ ...club, pending: {

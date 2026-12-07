@@ -1,4 +1,4 @@
-import { clubAthlete, fixtureLineup, keeperSlot, profile, ratings, ROLES, setStarter, type Club } from './club.ts'
+import { athleteCanKeep, clubAthlete, fixtureLineup, keeperSlot, profile, ratings, ROLES, setStarter, type Club } from './club.ts'
 import { type Fixture, type Sport } from './league.ts'
 import type { AthleteBuild } from './match.ts'
 import type { FocusId } from './match-focus.ts'
@@ -115,7 +115,7 @@ export function recommendLineup(fixture: Fixture, club: Club): ScoutRecommendati
     const baseline = value(club, sport, current, slot, target.weights)
     for (const athlete of club.roster) {
       const id = athlete.id
-      if (id === current || (slot === keeperSlot(sport) && !profile(id).keeper)) continue
+      if (id === current || (slot === keeperSlot(sport) && !athleteCanKeep(clubAthlete(club, id)))) continue
       const fromSlot = ids.indexOf(id)
       let projected: Club
       try { projected = setStarter(club, sport, slot, id) } catch { continue }

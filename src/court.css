@@ -1185,6 +1185,8 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast .court .marker:is(.queued, .revealed, [data-pose="recoil"]) .ground-marker { border: 2px dashed #ffecbc; }
 .tactical-broadcast .court .marker[data-pose="brace"] .ground-marker { outline: 2px solid #ffbf87; }
 .tactical-broadcast.hockey .court { --sprite-aspect: 1.61; }
+.tactical-broadcast.basketball .marker:has(canvas[data-action-keyframe]) { --sprite-aspect: .92; }
+.tactical-broadcast:is(.soccer, .football) .marker:has(canvas[data-action-keyframe]) { --sprite-aspect: 1.18; }
 .tactical-broadcast.soccer .marker:has(canvas[data-sprite="keepers"]),
 .tactical-broadcast.football .marker:has(canvas[data-sprite="football-contact"]) { --sprite-aspect: 1.33; }
 .tactical-broadcast .court .marker canvas {
@@ -1532,6 +1534,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .scout-traits, .scout-card header p { margin-block: 4px; }
 .scout-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .scout-skills > div { background: #1c354b; }
+.scout-skills dd small { display: block; overflow-wrap: anywhere; }
 .scout-skills > .scout-fit { box-shadow: inset 0 -2px #78b7ab; }
 .scout-fit small { margin-inline-start: 7px; color: #a9d4d2; font-weight: 500; white-space: nowrap; }
 .club-hub .scout-potential, .club-hub .drill-aptitude { color: #ffe1a5; }
@@ -1808,3 +1811,25 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .development-role-proposal { display:grid;gap:5px;border-top:1px solid #50716e;padding-top:8px; }
 .development-role-proposal ul { margin:0;padding-left:1.2em;font-size:.8rem; }
 .development-tradeoff { color:#f4cf93;font-size:.78rem; }
+
+.intrinsic-sport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .8rem;
+  margin: .65rem 0;
+  padding: .6rem .75rem;
+  border-inline-start: 2px solid var(--teal, #81d8c5);
+  background: rgba(67, 168, 162, .09);
+}
+.intrinsic-sport span { color: inherit; font-size: .85em; }
+
+.coach-program {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(122, 174, 172, .4);
+  border-radius: .5rem;
+}
+.coach-fields { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.coach-active li small { display: inline-block; margin-left: .5rem; }
+.coach-active [aria-current="step"] { font-weight: 700; }

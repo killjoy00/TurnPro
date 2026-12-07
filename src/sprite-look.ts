@@ -107,9 +107,10 @@ function goldFabric(r: number, g: number, b: number) {
 }
 
 export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, keeper?: 'soccer' | 'hockey', shadeSkin = true,
-  tile?: { width: number; height: number; sport: Sport | 'portrait' },
+  tile?: { width: number; height: number; sport: Sport | 'portrait' }, sharedSource = false,
 ) {
-  const from = keeper ? sourceComplexion[0] : sourceComplexion[look.row]
+  const from = sourceComplexion[keeper || sharedSource ? 0 : look.row]
+  const complexion = look.skin ?? (sharedSource ? sourceComplexion[look.row] : undefined)
   const fabric = tile ? clothBounds(pixels, tile.width, tile.height, tile.sport, keeper) : undefined
   for (let pixel = 0; pixel < pixels.length; pixel += 4) {
     if (!pixels[pixel + 3]) continue
@@ -128,10 +129,10 @@ export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, k
       base = look.kit
       light = (r * .24 + g * .54 + b * .22 - 73) * .93
       coverage = Math.min(1, (Math.min(g, b) - r - 6) / 12)
-    } else if (shadeSkin && look.skin && r > g + 14 && g > b + 5 && r > 79 && r < 244) {
+    } else if (shadeSkin && complexion && r > g + 14 && g > b + 5 && r > 79 && r < 244) {
       const warm = (r - b) / r
       if (warm > .19 && warm < .61) {
-        base = look.skin
+        base = complexion
         light = (.36 * (r - from[0]) + .47 * (g - from[1]) + .17 * (b - from[2])) * .87
         coverage = Math.min(1, (r - g - 14) / 12, (g - b - 5) / 7)
       }

@@ -2,7 +2,7 @@ import { validIdentity, type AthleteIdentity } from './athlete-profile.ts'
 import { rivalAttributes, sameRivalData, validFixtureRival, type FixtureRival, type RivalPlayer } from './rival-rosters.ts'
 import { RIVAL_SIGNATURE_SLOTS as FOOTBALL_SIGNATURES, isDefensiveScheme, isFormation, RULES_VERSION as FOOTBALL_RULES, FORMATION_RULES_VERSION as FORMATION_FOOTBALL_RULES, PREVIOUS_RULES_VERSION as PREVIOUS_FOOTBALL_RULES, type Match as FootballMatch } from './football.ts'
 import { isSoccerTactics, SHAPE_NAMES, RULES_VERSION as SOCCER_RULES, OVERLAP_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_SOCCER_RULES, type Match as SoccerMatch } from './soccer.ts'
-import { FULL_COURT, POSSESSION_TURNS, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
+import { FULL_COURT, POSSESSION_TURNS, isBasketballTactics, RULES_VERSION as BASKETBALL_RULES, FULL_COURT_RULES_VERSION, fullCourtRules, LANE_RULES_VERSION, PREVIOUS_RULES_VERSION as PREVIOUS_BASKETBALL_RULES, type Match as BasketballMatch } from './basketball.ts'
 import { RIVAL_SIGNATURE_SLOTS as HOCKEY_SIGNATURES, isHockeyTactics, RULES_VERSION as HOCKEY_RULES, type Match as HockeyMatch } from './hockey.ts'
 import { HOCKEY_STYLES, type HockeyStyle } from './hockey-opponent.ts'
 import { FOOTBALL_STYLES, type FootballStyle } from './football-opponent.ts'
@@ -181,6 +181,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
 
   switch (sport) {
     case 'basketball': return (fullCourtRules(rules) || rules === LANE_RULES_VERSION || rules === PREVIOUS_BASKETBALL_RULES)
+      && (match.homeTactics === undefined || rules === BASKETBALL_RULES && isBasketballTactics(match.homeTactics))
       && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_NAMES, value.defense)
       && (!fullCourtRules(rules) || (match.phase === 'inbound' && match.possessionClock === POSSESSION_TURNS
         && match.openingTeam === 0 && match.frontcourt === false && point(match.inboundFrom, FULL_COURT.width, FULL_COURT.length)))

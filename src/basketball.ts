@@ -41,6 +41,40 @@ export interface Athlete extends AthleteSnapshot {
   shooting: number
 }
 
+export const ATTACK_SHAPES = {
+  balanced: { name: 'Balanced', detail: 'Teammates use their regular floor spacing.' },
+  spread: { name: 'Five out', detail: 'Off-ball athletes space beyond the arc. The lane opens for drives, with fewer rebounders inside.' },
+  post: { name: 'Inside out', detail: 'A strong teammate shows at the low post. The rest offer outlets, with less room to drive.' },
+} as const
+
+export const DEFENSE_SHAPES = {
+  balanced: { name: 'Match up', detail: 'Defenders shade their usual marks toward the basket.' },
+  paint: { name: 'Pack the paint', detail: 'Two physical defenders protect the lane. Weak-side shooters can find room.' },
+  perimeter: { name: 'Pressure the arc', detail: 'Defenders close out to their marks. A cutter can slip behind them.' },
+} as const
+
+export interface BasketballTactics {
+  attack: keyof typeof ATTACK_SHAPES
+  defense: keyof typeof DEFENSE_SHAPES
+}
+
+export function isBasketballTactics(value: unknown): value is BasketballTactics {
+  return typeof value === 'object' && value !== null && Object.keys(value).length === 2
+    && 'attack' in value && typeof value.attack === 'string' && Object.hasOwn(ATTACK_SHAPES, value.attack)
+    && 'defense' in value && typeof value.defense === 'string' && Object.hasOwn(DEFENSE_SHAPES, value.defense)
+}
+
+export function currentTactics(match: Match): BasketballTactics {
+  return match.homeTactics ?? { attack: 'balanced', defense: 'balanced' }
+}
+
+export function setTactics(match: Match, value: unknown): Match {
+  if (!tacticsEnabled(match) || !isBasketballTactics(value)) throw new Error('Choose a legal full-court team system.')
+  return { ...match, homeTactics: { ...value } }
+}
+
+export function tacticsEnabled(match: Match) { return match.rulesVersion === RULES_VERSION }
+
 export interface Match extends MatchSnapshot {
   rulesVersion: number
   randomState: number
@@ -57,6 +91,7 @@ export interface Match extends MatchSnapshot {
     orders: [number, number]
   }
   inboundFrom?: Point
+  homeTactics?: BasketballTactics
 }
 
 export function fullCourtRules(rules: number) { return rules === FULL_COURT_RULES_VERSION || rules === RULES_VERSION }
@@ -478,6 +513,37 @@ export function previewDrive(match: Match, order: Command, friendly: readonly Co
   return resolveTurn(match, plans).events.find(event => event.drive)?.drive
 }
 
+const spreadSpots = [{ x: 25, y: 35 }, { x: 3, y: 14 }, { x: 47, y: 14 }, { x: 8, y: 30 }, { x: 42, y: 30 }]
+
+function frontcourtSystem(match: Match, player: Athlete, holder: Athlete) {
+  if (!match.homeTactics || player.team !== 0 || player.id === holder.id
+    || !inFrontcourt(match, holder.team, holder.position)) return
+  const { attack, defense } = match.homeTactics
+  const hoop = attackingBasket(match, holder.team)
+  const slot = Number(player.id.split('-')[1])
+  const ball = orient(match, holder.team, holder.position)
+  const side = ball.x <= COURT.width / 2 ? -1 : 1
+  if (holder.team === 0) {
+    if (attack === 'spread') return { label: 'Space beyond the arc', target: spreadSpots[slot] }
+    if (attack !== 'post') return
+    const postValue = (teammate: Athlete) => teammate.strength + contactBonus(teammate) + teammate.shooting * .2 + teammate.stamina * .035
+    const post = match.athletes.filter(teammate => teammate.team === 0 && teammate.id !== holder.id)
+      .sort((a, b) => postValue(b) - postValue(a))[0]
+    return post.id === player.id ? { label: 'Show at the low post', target: { x: 25 + side * 8, y: 10 } }
+      : { label: 'Offer a post outlet', target: spreadSpots[slot] }
+  }
+  if (defense === 'perimeter') {
+    const mark = matchedAthlete(match, player)
+    return { label: `Close out to ${mark.name}`, target: stepToward(mark.position, hoop, .8) }
+  }
+  if (defense !== 'paint') return
+  const rimValue = (defender: Athlete) => (defender.defense ?? 0) + contactBonus(defender) + defender.strength * .5 + defender.stamina * .035
+  const anchors = match.athletes.filter(defender => defender.team === 0).sort((a, b) => rimValue(b) - rimValue(a)).slice(0, 2)
+  const anchor = anchors.indexOf(player)
+  return anchor < 0 ? { label: 'Shade toward the lane', target: stepToward(matchedAthlete(match, player).position, hoop, 5) }
+    : { label: 'Protect the paint', target: orient(match, holder.team, { x: 25 + (anchor === 0 ? side * 6 : -side * 5), y: anchor === 0 ? 10 : 15 }) }
+}
+
 function assignment(match: Match, athlete: Athlete, command: Command | undefined): Point {
   const holder = athleteById(match, match.holder)
   const hoop = attackingBasket(match, holder.team)
@@ -520,6 +586,8 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
     const matchup = orient(match, holder.team, matchedAthlete(match, athlete).position)
     return orient(match, holder.team, { x: (matchup.x + lane) / 2, y: Math.max(16, Math.min(ball.y - 9, matchup.y - 11)) })
   }
+  const system = frontcourtSystem(match, athlete, holder)
+  if (system) return system.target
   if (athlete.team !== holder.team) {
     return stepToward(matchedAthlete(match, athlete).position, hoop, 4)
   }
@@ -637,7 +705,8 @@ export function baseAssignment(match: Match, id: string) {
   const holder = athleteById(match, match.holder)
   if (player.id === holder.id) return { label: 'Hold the ball' }
   return {
-    label: player.team === holder.team ? 'Keep floor spacing' : `Mark ${matchedAthlete(match, player).name}`,
+    label: frontcourtSystem(match, player, holder)?.label
+      ?? (player.team === holder.team ? 'Keep floor spacing' : `Mark ${matchedAthlete(match, player).name}`),
     target: projectAssignment(match, player),
   }
 }

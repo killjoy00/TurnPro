@@ -1,5 +1,5 @@
 import { athleteSeason } from './athlete-season.ts'
-import { clubAthlete, fixtureLineup, keeperSlot, nextFixture, profile, ratings, roleName, roleProgress, ROLES, setStarter, type Club } from './club.ts'
+import { athleteCanKeep, clubAthlete, fixtureLineup, keeperSlot, nextFixture, profile, ratings, roleName, roleProgress, ROLES, setStarter, type Club } from './club.ts'
 import { seasonSchedule, type Fixture, type Sport } from './league.ts'
 import { goalFitsPosition, parseStatGoal, type Stat } from './match-stats.ts'
 
@@ -85,7 +85,7 @@ export function developmentPlan(club:Club,id:string){
   let proposal:RoleProposal|undefined
   if(!club.pending&&nextFixture(club)&&fixtures.length&&starts<remaining){
     for(const slot of ROLES[sport].keys()){
-      if(slot===current||!goalFitsPosition(sport,stat.stat,slot)||slot===keeperSlot(sport)&&!profile(id).keeper)continue
+      if(slot===current||!goalFitsPosition(sport,stat.stat,slot)||slot===keeperSlot(sport)&&!athleteCanKeep(clubAthlete(club, id)))continue
       let projected:Club
       try{projected=setStarter(club,sport,slot,id)}catch{continue}
       const lineup=projected.lineups[sport]

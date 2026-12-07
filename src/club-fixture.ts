@@ -152,7 +152,10 @@ function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureSt
       : start.opponentPolicy === OPPONENT_POLICY_V2 ? basketballV2
         : start.opponentPolicy === OPPONENT_POLICY_V3 ? basketballV3 : basketballAI
     const opponent = (match: basketball.Match, team: Team) => plan(match, team, start.defense)
-    return { sport: start.sport, defense: start.defense, ...replay(pending, start, start.match, opponent, basketball.resolveTurn) }
+    return { sport: start.sport, defense: start.defense, ...replay(pending, start, start.match, opponent, basketball.resolveTurn, (match, index) => {
+      const tactics = pending.basketballTactics?.[index]
+      return tactics ? basketball.setTactics(match, tactics) : match
+    }) }
   }
   if (start.sport === 'soccer') {
     const opponent = start.opponentPolicy === PERSONNEL_POLICY ? soccerRivalPlan : start.opponentPolicy === OPPONENT_POLICY_V1 ? soccerV1 : start.opponentPolicy === OPPONENT_POLICY_V2 ? soccerV2
@@ -224,6 +227,13 @@ export function saveClubTurn(
     if (scheme !== undefined && !football.isDefensiveScheme(scheme)) throw new Error('This turn has an invalid defensive scheme.')
     if (scheme || pending.footballSchemes) {
       next.pending.footballSchemes = [...(pending.footballSchemes ?? pending.turns.map(() => null)), scheme ?? null]
+    }
+  }
+  if (fixture.sport === 'basketball') {
+    const tactics = (match as basketball.Match).homeTactics
+    if (tactics !== undefined && !basketball.isBasketballTactics(tactics)) throw new Error('This turn has invalid basketball tactics.')
+    if (tactics || pending.basketballTactics) {
+      next.pending.basketballTactics = [...(pending.basketballTactics ?? pending.turns.map(() => null)), tactics ? { ...tactics } : null]
     }
   }
   if (fixture.sport === 'soccer') {

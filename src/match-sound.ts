@@ -1,6 +1,6 @@
 import type { Sport } from './league.ts'
 
-export type SoundCue = 'order' | 'commit' | 'pass' | 'shot' | 'contact' | 'receive' | 'exchange' | 'board' | 'save' | 'stop' | 'score' | 'finish'
+export type SoundCue = 'order' | 'commit' | 'pass' | 'shot' | 'contact' | 'receive' | 'exchange' | 'footwork' | 'board' | 'save' | 'stop' | 'score' | 'finish'
 
 const KEY = 'turn-pro-match-sound'
 const WINNING_NOTES: Record<Sport, readonly number[]> = {
@@ -152,6 +152,21 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
     case 'exchange':
       texture(520, .085, .26)
       tone(125, .10, .22, .55)
+      break
+    case 'footwork':
+      if (sport === 'basketball') {
+        texture(520, .07, .15)
+        tone(1390, .072, .08, .52, .074, 'sine')
+        texture(2580, .07, .13, .076, 3)
+      } else if (sport === 'hockey') {
+        texture(2850, .19, .17, 0, 2.2)
+        texture(1860, .16, .12, .13, 1.7)
+      } else {
+        const studs = sport === 'football' ? 360 : 620
+        texture(studs, .08, .18)
+        texture(studs * 1.3, .09, .14, .11)
+        texture(studs, .065, .11, .21)
+      }
       break
     case 'board':
       texture(2200, .11, .33, 0, 2)

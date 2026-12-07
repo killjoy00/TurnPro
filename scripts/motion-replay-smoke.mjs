@@ -87,6 +87,7 @@ try {
       globalThis.replayStrides = new Map()
       globalThis.replayPoses = new Set()
       globalThis.replayActionArt = new Set()
+      globalThis.replayKeyframes = new Map()
       globalThis.replayContact = new Set()
       globalThis.replayTouches = new Map()
       globalThis.replayBall = undefined
@@ -112,6 +113,11 @@ try {
               })
             }
           }
+          if (attributeName === 'data-action-keyframe' && target.dataset.actionKeyframe !== undefined) {
+            const frames = globalThis.replayKeyframes.get(target.dataset.actionArt) ?? new Set()
+            frames.add(target.dataset.actionKeyframe)
+            globalThis.replayKeyframes.set(target.dataset.actionArt, frames)
+          }
           if (attributeName === 'data-stride' && target.dataset.stride !== undefined) {
             const marker = target.closest('[data-athlete]')
             if (!marker) continue
@@ -128,7 +134,7 @@ try {
           }
         }
       })
-      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stride', 'data-pose', 'data-action-art'] })
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stride', 'data-pose', 'data-action-art', 'data-action-keyframe'] })
     })
     await page.goto(game)
     if (saved) {
@@ -165,6 +171,7 @@ try {
       strides: [...globalThis.replayStrides].map(([id, phases]) => [id, phases.size]),
       poses: [...globalThis.replayPoses],
       art: [...globalThis.replayActionArt],
+      keyframes: Object.fromEntries([...globalThis.replayKeyframes].map(([action, frames]) => [action, [...frames]])),
       contact: [...globalThis.replayContact],
       touches: Object.fromEntries(globalThis.replayTouches),
       ball: globalThis.replayBall,
@@ -175,6 +182,10 @@ try {
     }
     assert.ok(observed.poses.includes(pose), name)
     assert.ok(art.every(action => observed.art.includes(action)), `${name}: ${JSON.stringify(observed)}`)
+    for (const action of art.filter(action => ['jump-release', 'cross-swing', 'stick-release', 'throw-release'].includes(action))) {
+      assert.ok(observed.keyframes[action]?.length >= 3 && observed.keyframes[action].includes('2'),
+        `${name}: expected illustrated load, contact and follow-through frames: ${JSON.stringify(observed.keyframes)}`)
+    }
     if (touch) assert.ok(observed.touches[touch]?.aligned, name)
     if (touch === 'exchange') {
       assert.deepEqual(observed.touches.exchange, { aligned: true, actor: '1-o-1', pose: 'take-handoff' })

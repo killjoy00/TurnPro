@@ -8,7 +8,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact'
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | 'action-sequences'
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -34,6 +34,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     backs: newAtlas(sources.backs),
     keepers: newAtlas(sources.keepers),
     'football-contact': newAtlas(sources['football-contact']),
+    'action-sequences': newAtlas(sources['action-sequences']),
     'basketball-motion': newAtlas(sources['basketball-motion']),
     'soccer-motion': newAtlas(sources['soccer-motion']),
     'hockey-motion': newAtlas(sources['hockey-motion']),
@@ -82,7 +83,8 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
     const context = surface.getContext('2d', { willReadFrequently: true })!
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
-    paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport), { width, height: size, sport: sport ?? 'portrait' })
+    paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport),
+      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet === 'action-sequences')
     if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
     if (sport && (look.cut !== 'balanced' || look.shoulders !== 1)) {
@@ -146,6 +148,13 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
     return { sheet: `${sport}-motion`, col, row: view * 3 + row,
       width: sport === 'hockey' ? 180 : MOTION_CELL, height: MOTION_CELL }
   }
+  if (!keeper && phase > 0 && phase < 10 && (
+    sport === 'basketball' && pose === 'shoot' || sport === 'football' && pose === 'pass'
+    || (sport === 'soccer' || sport === 'hockey') && (pose === 'pass' || pose === 'shoot')
+  )) {
+    const col = phase === 1 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3
+    return { sheet: 'action-sequences', row: sportColumn[sport], col, width: 192 }
+  }
   const drawing = actionPose(pose, phase).drawing
   if (keeper && (sport === 'hockey' || sport === 'soccer')) {
     const col = drawing === 'catch' || drawing === 'recoil' ? 1 : drawing === 'pass' || drawing === 'shoot' ? 2 : facing >= 5 ? 3 : 0
@@ -175,7 +184,9 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const sourceWidth = sprite.width ?? CELL
   const cellWidth = sourceWidth * CELL / cellHeight
   const basketball = sport === 'basketball'
-  const width = basketball ? 120 : sport === 'hockey' ? 196 : sprite.keeper ? 162 : sprite.sheet === 'football-contact' ? 128 : 100
+  const sequence = sprite.sheet === 'action-sequences'
+  const width = basketball ? (sequence ? 156 : 120) : sport === 'hockey' ? 196
+    : sprite.keeper ? 162 : sequence ? 144 : sprite.sheet === 'football-contact' ? 128 : 100
   const height = basketball ? 170 : 122
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
@@ -189,14 +200,19 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   ctx.scale((mirror ? -1 : 1) * scale * look.width * (diagonal ? .88 : 1), scale * look.height)
   if (diagonal) ctx.transform(1, 0, facing === 5 || facing === 7 ? .075 : -.04, 1, 0, 0)
   const motion = actionPose(pose, phase)
-  ctx.transform(1, 0, motion.lean, motion.height, 0, 0)
+  if (!sequence) ctx.transform(1, 0, motion.lean, motion.height, 0, 0)
   const style = sportActionArt(sport, pose, Boolean(sprite.keeper))
   delete canvas.dataset.celebrationFrame
+  delete canvas.dataset.actionKeyframe
   if (pose === 'celebrate' && !sprite.keeper) {
     if (sport === 'hockey' && sprite.sheet === 'ready') ctx.drawImage(source.image, -cellWidth / 2, -FEET, cellWidth, CELL)
     else paintCelebration(ctx, source.image, sport, look, cellWidth, FEET, phase)
     canvas.dataset.celebrationFrame = String(phase)
     delete canvas.dataset.actionArt
+  } else if (sequence && style) {
+    ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
+    canvas.dataset.actionArt = style
+    canvas.dataset.actionKeyframe = String(sprite.col)
   } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],
       [-cellWidth / 2, -FEET, cellWidth, CELL], style, phase)
