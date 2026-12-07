@@ -44,6 +44,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
   const identities = starters.map(id => structuredClone(athleteIdentity(clubAthlete(club, id))))
   const roster = !legacy && club.league?.rivals ? rivalLineup(club.league.rivals, fixture.rival, fixture.sport) : undefined
   const opponent: FixtureRival | undefined = roster && { version: club.league!.rivals!.version, lineup: roster }
+  const usePersonnel = opponent?.version === 2 && rules === RULES[fixture.sport]
   const rivalLineups: RivalMatchLineups | undefined = roster ? [null, roster] : undefined
   const header: Pick<FixtureStart, 'version' | 'opponentPolicy' | 'starters' | 'identities' | 'rival' | 'preparation'> = {
     version: legacy ? FIXTURE_START_V1 : FIXTURE_START_V2, opponentPolicy: OPPONENT_POLICY_V1,
@@ -62,7 +63,7 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     applyLineup(lineup, sport, match, rival)
     if (roster) applyRivalLineup(match, 1, roster)
     else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
-    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : opponent?.version === 2 ? PERSONNEL_POLICY : rules === basketball.RULES_VERSION ? OPPONENT_POLICY_V7
+    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : rules === basketball.RULES_VERSION ? OPPONENT_POLICY_V7
       : basketball.fullCourt(match) ? OPPONENT_POLICY_V3 : OPPONENT_POLICY_V2
     return { ...header, sport, match, opponentPolicy, defense: fixture.basketball }
   }
@@ -72,18 +73,18 @@ function captureStart(club: Club, fixture: Fixture, rules: number, legacy: boole
     applyLineup(lineup, sport, match, rival)
     if (roster) applyRivalLineup(match, 1, roster)
     else if (scouted?.sport === sport) match.athletes.find(player => player.id === `1-${scouted.slot}`)!.signature = scouted.signature
-    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : opponent?.version === 2 ? PERSONNEL_POLICY : rules === soccer.RULES_VERSION ? OPPONENT_POLICY_V8 : OPPONENT_POLICY_V5
+    const opponentPolicy = legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : rules === soccer.RULES_VERSION ? OPPONENT_POLICY_V8 : OPPONENT_POLICY_V5
     return { ...header, sport, match, opponentPolicy }
   }
   if (sport === 'hockey') {
     const match = hockey.createMatch(seed, 0, lineup, scouted?.sport === 'hockey' ? scouted.signature : undefined, rivalLineups)
     match.teams = ['Comets', rival]
-    return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : opponent?.version === 2 ? PERSONNEL_POLICY : OPPONENT_POLICY_V6, style: fixture.hockey }
+    return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V6, style: fixture.hockey }
   }
   const match = football.createMatch(seed, 0, lineup, scouted?.sport === 'football' ? scouted.signature : undefined, rivalLineups)
   match.rulesVersion = rules
   match.teams = ['Comets', rival]
-  return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : opponent?.version === 2 ? PERSONNEL_POLICY : OPPONENT_POLICY_V4, style: fixture.football }
+  return { ...header, sport, match, opponentPolicy: legacy ? OPPONENT_POLICY_V1 : usePersonnel ? PERSONNEL_POLICY : OPPONENT_POLICY_V4, style: fixture.football }
 }
 
 export interface BasketballBenchChoice { slot: number; reserve: string }

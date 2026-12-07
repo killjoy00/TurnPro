@@ -3,7 +3,7 @@ import { FORMATION_RULES_VERSION } from '../src/football.ts'
 import test from 'node:test'
 import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
-import { OPPONENT_POLICY_V5 } from '../src/fixture-start.ts'
+import { OPPONENT_POLICY_V4, OPPONENT_POLICY_V5, OPPONENT_POLICY_V6, OPPONENT_POLICY_V7 } from '../src/fixture-start.ts'
 import { athleteHonors, finalSeries, leagueTable, nextRivalDefenses, rivalDefenses, seasonCalendar, seasonOutcome, seasonSchedule, rivalPair, SPORTS } from '../src/league.ts'
 import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
@@ -109,6 +109,8 @@ test('settlement plays the other league match with both clubs’ scouted systems
   // distinguishes the combined alternate defenses from the original scoreline.
   const rounds = { basketball: [0, [0, 3], [0, 0]], soccer: [0, [0, 1], [1, 0]],
     hockey: [1, [1, 0], [3, 1]], football: [2, [7, 0], [0, 0]] }
+  const previousPolicies = { basketball: OPPONENT_POLICY_V7, soccer: OPPONENT_POLICY_V5,
+    hockey: OPPONENT_POLICY_V6, football: OPPONENT_POLICY_V4 }
   for (const sport of SPORTS) {
     const [offset, original, adapted] = rounds[sport]
     const club = createClub(sport)
@@ -116,6 +118,7 @@ test('settlement plays the other league match with both clubs’ scouted systems
     const otherScore = state => {
       const active = beginClubFixture(state)
       // Keep the existing golden scores tied to the rules and opponents they were recorded under.
+      active.pending.start.opponentPolicy = previousPolicies[sport]
       delete active.pending.start.rival
       delete active.pending.start.match.rivalLineups
       for (const player of active.pending.start.match.athletes.filter(player => player.team === 1)) delete player.rivalId
@@ -126,7 +129,6 @@ test('settlement plays the other league match with both clubs’ scouted systems
       if (sport === 'soccer') {
         active.pending.rules = soccer.OVERLAP_RULES_VERSION
         active.pending.start.match.rulesVersion = soccer.OVERLAP_RULES_VERSION
-        active.pending.start.opponentPolicy = OPPONENT_POLICY_V5
       }
       return settleFixture(active, [1, 0], openClubFixture(active).match.athletes).league.otherResults[0]
     }
