@@ -24,11 +24,13 @@ const LINE = [
 
 export const ATTACK_SHAPES = {
   balanced: { name: 'Balanced', detail: 'Skaters keep their usual support lanes.' },
+  crease: { name: 'Crash the crease', detail: 'A forward goes net-front once you enter the attacking zone. A clear shooting lane can gain a partial screen, with one fewer outlet.' },
   cycle: { name: 'Puck support', detail: 'Wings come closer and defenders trail the puck for shorter passes.' },
   stretch: { name: 'Stretch the rink', detail: 'Wings spread toward the boards and push up for longer outlets.' },
 } as const
 export const DEFENSE_SHAPES = {
   balanced: { name: 'Balanced', detail: 'Skaters cover their usual lanes.' },
+  trap: { name: 'Neutral-zone trap', detail: 'One forward angles the carrier toward the boards while the rest block the middle. Wide passes and quick regroups can escape.' },
   forecheck: { name: 'High forecheck', detail: 'Forwards step up to challenge the breakout. Space opens behind them.' },
   slot: { name: 'Protect the slot', detail: 'Skaters drop and narrow around the middle. The boards are easier to use.' },
 } as const
@@ -400,6 +402,22 @@ export function commandTarget(match: Match, order: Command): Point | undefined {
   }
 }
 
+function creaseForward(match: Match, holder: Skater): Skater | undefined {
+  if (holder.team !== 0 || match.homeTactics?.attack !== 'crease' || depth(match, 0, holder.position) < 63) return
+  const goal = attackGoal(match, 0)
+  const readiness = (player: Skater) => contactBonus(player) * 2 + (player.contact ?? 0) + player.stamina * .06
+    - distance(player.position, goal) * .25
+  return match.athletes.filter(player => player.team === 0 && player.slot < 3 && player.id !== holder.id)
+    .sort((a, b) => readiness(b) - readiness(a))[0]
+}
+
+function trapForward(match: Match, holder: Skater): Skater | undefined {
+  if (holder.team !== 1 || match.homeTactics?.defense !== 'trap' || Math.abs(holder.position.x - 50) > 23) return
+  const cover = (player: Skater) => (player.defense ?? 0) * 1.2 + (player.awareness ?? 7) * .3 + player.stamina * .04
+    - distance(player.position, holder.position) * .4
+  return match.athletes.filter(player => player.team === 0 && player.slot < 3).sort((a, b) => cover(b) - cover(a))[0]
+}
+
 function assignment(match: Match, athlete: Skater, holder: Skater): Point {
   if (athlete.slot === 5) {
     const own = attackGoal(match, otherTeam(athlete.team))
@@ -408,6 +426,17 @@ function assignment(match: Match, athlete: Skater, holder: Skater): Point {
   const [, x, y] = LINE[athlete.slot]
   const attacking = athlete.team === holder.team
   const tactics = athlete.team === 0 ? match.homeTactics : undefined
+  if (tactics?.attack === 'crease' && creaseForward(match, holder)?.id === athlete.id) {
+    const goal = attackGoal(match, 0)
+    const y = clamp(MID + (holder.position.y - MID) * .12, MID - 3, MID + 3)
+    return { x: goal.x - 6 * direction(match, 0), y }
+  }
+  if (tactics?.defense === 'trap' && holder.team === 1) {
+    const anchor = trapForward(match, holder)
+    if (anchor?.id === athlete.id) return { x: holder.position.x - 6 * direction(match, 0),
+      y: MID + (holder.position.y - MID) * .61 }
+    if (anchor) return orient(match, 0, { x: athlete.slot < 3 ? 43 : 30, y: MID + (y - MID) * .57 })
+  }
   let advance = attacking ? 12 : 0
   let width = 1
   if (attacking && tactics?.attack === 'cycle') {
@@ -426,7 +455,7 @@ function assignment(match: Match, athlete: Skater, holder: Skater): Point {
   return { x: clamp(base.x + (holder.position.x - 50) * 0.48, 4, 96), y: base.y }
 }
 
-export function shotEstimate(match: Match, player: Skater, screened = false, oneTimer = false) {
+export function shotEstimate(match: Match, player: Skater, screened: boolean | 'partial' = false, oneTimer = false) {
   const goal = attackGoal(match, player.team)
   const range = distance(player.position, goal)
   const pressure = nearby(match, player, 5).filter(defender => defender.slot !== 5).length
@@ -434,7 +463,7 @@ export function shotEstimate(match: Match, player: Skater, screened = false, one
   const mastery = pressure === 0 && masteryOrder(player, 'shoot')?.signature === 'sniper-instinct' ? 7 : 0
   const onTarget = clamp(92 - range * 1.4 - pressure * 9 + (player.finishing - 6) * 4
     - fatiguePenalty(player, 70, 0.25) + (pressure === 0 && player.technique === 'clean-look' ? 8 : 0) + mastery, 15, 94)
-  const save = clamp(58 + range * 0.37 - Math.abs(keeper.position.y - MID) - (screened ? 23 : 0)
+  const save = clamp(58 + range * 0.37 - Math.abs(keeper.position.y - MID) - (screened === 'partial' ? 11 : screened ? 23 : 0)
     - (oneTimer ? 15 : 0) + ((keeper.keeping ?? 8) - 8) * 3 + (keeper.technique === 'read-play' ? 8 : 0), 25, 90)
   return { range, pressure, onTarget, save, goal: Math.round(onTarget * (100 - save) / 100) }
 }
@@ -467,7 +496,10 @@ export function baseAssignment(match: Match, id: string) {
   if (player.id === holder.id) return { label: 'Hold the puck' }
   const attacking = player.team === holder.team
   const tactics = player.team === 0 ? currentTactics(match) : undefined
-  const label = player.slot === 5 ? 'Track the puck in goal'
+  const screen = attacking && tactics?.attack === 'crease' && creaseForward(match, holder)?.id === id
+  const trap = !attacking && tactics?.defense === 'trap' ? trapForward(match, holder) : undefined
+  const label = screen ? 'Go net-front' : trap?.id === id ? 'Angle the puck toward the boards'
+    : trap && player.slot < 5 ? 'Take away the middle' : player.slot === 5 ? 'Track the puck in goal'
     : attacking ? (tactics && tactics.attack !== 'balanced' ? ATTACK_SHAPES[tactics.attack].name : 'Support the puck carrier')
     : tactics && tactics.defense !== 'balanced' ? DEFENSE_SHAPES[tactics.defense].name : 'Keep defensive shape'
   return {
@@ -478,6 +510,60 @@ export function baseAssignment(match: Match, id: string) {
 
 function screensGoal(match: Match, shooter: Skater, position: Point) {
   return distance(position, attackGoal(match, shooter.team)) <= 11 && distance(position, shooter.position) > 2
+}
+
+function projectedSkater(match: Match, player: Skater, holder: Skater, order?: Command): Point {
+  const target = order && commandTarget(match, order)
+  const passing = order?.kind === 'pass' || order?.kind === 'wall-outlet'
+  const holding = order?.kind === 'shoot' || passing || order?.kind === 'one-timer' || player.id === holder.id
+  return target && !passing && order?.kind !== 'shoot' ? stepToward(player.position, target, orderedRange(player, order))
+    : holding ? player.position : stepToward(player.position, assignment(match, player, holder), orderedRange(player, order) * .4)
+}
+
+function partialScreen(match: Match, shooter: Skater, candidate: string | undefined, orders: ReadonlyMap<string, Command>) {
+  if (!candidate || candidate === shooter.id || orders.has(candidate)) return
+  const skater = athleteById(match, candidate)
+  const goal = attackGoal(match, shooter.team)
+  if (!screensGoal(match, shooter, skater.position) || distanceToSegment(skater.position, shooter.position, goal) > 2.6) return
+  const cleared = opponents(match, shooter.team).some(defender => defender.slot < 5 && distance(defender.position, skater.position) <= 2.4
+    && (defender.defense ?? 0) + contactBonus(defender) >= (skater.defense ?? 0) + contactBonus(skater))
+  return cleared ? undefined : skater
+}
+
+export function forecastShot(match: Match, command: Command, plan: readonly Command[]) {
+  const holder = athleteById(match, match.holder)
+  const orders = new Map(plan.concat(command).map(order => [order.athlete, order]))
+  const projected = { ...match, athletes: match.athletes.map(player => ({ ...player,
+    position: projectedSkater(match, player, holder, orders.get(player.id)),
+  })) }
+  const shooter = athleteById(projected, command.athlete)
+  const deliberate = projected.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
+    && screensGoal(projected, shooter, player.position))
+  const partial = deliberate ? undefined : partialScreen(projected, shooter, creaseForward(match, holder)?.id, orders)
+  const oneTimer = command.kind === 'one-timer' || command.kind === 'backdoor-tip' || postRun(command.kind)
+  const pass = orders.get(holder.id)
+  const receivingPass = pass && (pass.kind === 'pass' || pass.kind === 'wall-outlet') && pass.target === shooter.id
+  const atPost = !postRun(command.kind) && command.kind !== 'backdoor-tip' || distance(shooter.position, backPost(match, holder)) <= 2
+  return { ...shotEstimate(projected, shooter, partial ? 'partial' : Boolean(deliberate), oneTimer),
+    screen: (deliberate ?? partial)?.name, partial: Boolean(partial), receivingPass, atPost }
+}
+
+export function forecastDelivery(match: Match, order: Extract<Command, { kind: 'pass' | 'wall-outlet' }>, plan: readonly Command[]) {
+  const passer = athleteById(match, order.athlete)
+  const orders = new Map(plan.concat(order).map(command => [command.athlete, command]))
+  const projected = { ...match, athletes: match.athletes.map(player => ({ ...player,
+    position: projectedSkater(match, player, passer, orders.get(player.id)),
+  })) }
+  const receiver = athleteById(projected, order.target)
+  const banked = order.kind === 'wall-outlet'
+  const from = athleteById(match, receiver.id).position
+  const matched = banked && boardRun(orders.get(receiver.id)?.kind) && distance(from, receiver.position) >= 3
+  const reader = banked ? boardReader(projected, passer, receiver, new Set(orders.keys())) : undefined
+  if (reader) reader.athlete.position = reader.point
+  const bank = banked ? bankPoint(passer.position, receiver.position) : undefined
+  const lane = passLane(projected, passer, receiver, bank)
+  return { ...passEstimate(projected, passer, receiver, banked, matched), matched, destination: receiver.position,
+    defenders: lane.length, reader: reader?.athlete.name }
 }
 
 export function previewShot(match: Match, command: Command, plan: readonly Command[]) {
@@ -593,17 +679,12 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const { attack, defense } = match.homeTactics
     emit('plan', `${teamNames(match)[0]} set ${ATTACK_SHAPES[attack].name} with the puck and ${DEFENSE_SHAPES[defense].name} without it.`)
   }
+  const assignedScreen = creaseForward(match, original)?.id
   const movementStart = events.length
   for (const player of next.athletes) {
     const before = athleteById(match, player.id)
     const order = orders.get(before.id)
-    const target = order && commandTarget(match, order)
-    const passing = order?.kind === 'pass' || order?.kind === 'wall-outlet'
-    const resting = order?.kind === 'shoot' || passing || order?.kind === 'one-timer' || before.id === original.id
-    const pace = orderedRange(before, order)
-    player.position = target && !passing && order?.kind !== 'shoot'
-      ? stepToward(before.position, target, pace)
-      : resting ? before.position : stepToward(before.position, assignment(match, before, original), pace * 0.4)
+    player.position = projectedSkater(match, before, original, order)
     const traveled = distance(before.position, player.position)
     logAcceleration(events, before, attackingMovement(order), traveled)
     if (traveled) logMasteryOrder(events, player, order?.kind)
@@ -639,9 +720,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
 
   function shoot(shooter: Skater, oneTimer: boolean, creator?: Skater) {
     const goal = attackGoal(next, shooter.team)
-    const screen = next.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
+    const deliberate = next.athletes.find(player => player.team === shooter.team && orders.get(player.id)?.kind === 'screen'
       && screensGoal(next, shooter, player.position))
-    const shot = shotEstimate(next, shooter, Boolean(screen), oneTimer)
+    const partial = deliberate ? undefined : partialScreen(next, shooter, assignedScreen, orders)
+    const screen = deliberate ?? partial
+    const shot = shotEstimate(next, shooter, partial ? 'partial' : Boolean(deliberate), oneTimer)
     if (!shot.pressure && masteryOrder(shooter, 'shoot')?.signature === 'sniper-instinct') logMasteryOrder(events, shooter, 'shoot')
     const keeper = bySlot(next, otherTeam(shooter.team), 5)
     const detail = `${shot.goal}% goal chance${screen ? ` · ${screen.name} screens ${keeper.name}` : ''}`

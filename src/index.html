@@ -119,6 +119,12 @@
           <label for="football-defense">Defensive scheme</label>
           <select id="football-defense" aria-describedby="football-defense-detail"></select>
           <p id="football-defense-detail" aria-live="polite"></p>
+          <details id="football-defense-forecast" hidden>
+            <summary>Compare defensive reads</summary>
+            <p>Estimates for sample calls from the current rival lineup.</p>
+            <table><thead><tr><th scope="col">Sample call</th><th scope="col">Scheme only</th><th scope="col">With orders</th></tr></thead>
+              <tbody id="football-defense-reads"></tbody></table>
+          </details>
         </div>
         <div id="team-tactics" class="formation-panel team-tactics" role="group" hidden>
           <div id="team-tactics-controls">

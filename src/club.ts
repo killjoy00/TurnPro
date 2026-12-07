@@ -1,3 +1,4 @@
+import { validPlaybooks, type ClubPlaybooks } from './club-playbooks.ts'
 import { validCoaching, type Coaching } from './club-coaching.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
@@ -157,6 +158,7 @@ export interface Club extends SeasonRecord {
   lineups: Record<Sport, string[]>
   camp: Camp
   coaching?: Coaching
+  playbooks?: ClubPlaybooks
   priority: FixturePriority | null
   pending: {
     rules: number
@@ -1041,6 +1043,7 @@ export function readClub(raw: string): Club {
     throw new Error('The lineups in this save are invalid.')
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
+  if (club.playbooks !== undefined && !validPlaybooks(club.playbooks)) throw new Error('The club playbook in this save is invalid.')
   const rosterIds = new Set(ids)
   if (club.coaching !== undefined && !validCoaching(club.coaching, club, rosterIds)) throw new Error('The coaching plan in this save is invalid.')
   if (![...club.history, club].every((entry, index) => validAthleteSeasonLog(entry, index + 1, rosterIds))) {

@@ -1832,3 +1832,12 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .coach-fields { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
 .coach-active li small { display: inline-block; margin-left: .5rem; }
 .coach-active [aria-current="step"] { font-weight: 700; }
+
+.fixture-playbook { margin-block: .75rem; }
+.playbook-choices { display: grid; gap: .35rem; margin-block: .65rem; }
+.playbook-choices label { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.playbook-choices select { max-width: 100%; }
+.playbook-choices small { margin-bottom: .4rem; }
+#football-defense-forecast { flex-basis: 100%; min-width: 0; margin-top: .35rem; }
+#football-defense-forecast table { width: 100%; margin-top: .35rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#football-defense-forecast th, #football-defense-forecast td { padding: .25rem .35rem; text-align: left; border-block-end: 1px solid var(--line); }
