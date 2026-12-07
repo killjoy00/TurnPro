@@ -91,6 +91,17 @@ try {
       globalThis.replayContact = new Set()
       globalThis.replayTouches = new Map()
       globalThis.replayBall = undefined
+      globalThis.replayBoardOpacity = []
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args)
+        if (this.matches('.markers.playing')) {
+          for (const frame of animation.effect.getKeyframes()) {
+            if (frame.opacity !== undefined) globalThis.replayBoardOpacity.push(Number(frame.opacity))
+          }
+        }
+        return animation
+      }
       const observer = new MutationObserver(changes => {
         for (const { target, attributeName, addedNodes } of changes) {
           for (const node of addedNodes) {
@@ -175,7 +186,11 @@ try {
       contact: [...globalThis.replayContact],
       touches: Object.fromEntries(globalThis.replayTouches),
       ball: globalThis.replayBall,
+      boardOpacity: globalThis.replayBoardOpacity,
     }))
+    if (sport === 'football') assert.ok(observed.boardOpacity.length >= 4, `${name}: expected a recorded restart`)
+    assert.ok(observed.boardOpacity.every(opacity => opacity >= .7),
+      `${name}: the lineup should remain visible as play resets (${observed.boardOpacity})`)
     assert.ok(observed.strides.some(([, frames]) => frames >= strideFrames), `${name}: ${JSON.stringify(observed)}`)
     for (const team of strideTeams) {
       assert.ok(observed.strides.some(([id, frames]) => id.startsWith(`${team}-`) && frames > 1), `${name}: team ${team}`)

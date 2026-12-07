@@ -769,7 +769,9 @@ export async function playResolution(
         }
       }
       if ((cue?.type === 'reset' || cue?.type === 'formation') && !signal.aborted) {
-        const fade = board.animate([{ opacity: 1 }, { opacity: .15 }], { duration: 130 / speed, fill: 'forwards' })
+        // A reset cuts directly to the recorded positions. Keep both teams readable through the cut.
+        const restartOpacity = .74
+        const fade = board.animate([{ opacity: 1 }, { opacity: restartOpacity }], { duration: 85 / speed, fill: 'forwards' })
         animations.add(fade)
         await fade.finished.catch(() => undefined)
         animations.delete(fade)
@@ -791,7 +793,7 @@ export async function playResolution(
           for (const move of cue.moves) placePlayer(move.athlete, move.to)
         }
         settleBall(cue.holder, cue.reason === 'halftime' || cue.reason === 'period')
-        await animate(board, [{ opacity: .15 }, { opacity: 1 }], 170)
+        await animate(board, [{ opacity: restartOpacity }, { opacity: 1 }], 115)
         const restarts = { 'offside': 'Offside restart', 'goal-kick': 'Goal kick', kickoff: 'Kickoff',
           halftime: 'Halftime', faceoff: 'Faceoff', period: 'New period' }
         if (broadcast && cue.type === 'reset' && cue.reason) {

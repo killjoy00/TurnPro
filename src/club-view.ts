@@ -305,7 +305,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const incoming = prospects.find(prospect => prospect.id === signingDraft?.incoming)
     const review = editable && incoming && outgoing ? planSigning(club, incoming.id, outgoing) : undefined
     const signingReview = incoming && editable ? `<section class="signing-review" aria-labelledby="signing-heading">
-      <h4 id="signing-heading" tabindex="-1">Sign ${incoming.name}</h4>
+      <h4 id="signing-heading">Sign ${incoming.name}</h4>
       <label for="academy-departure">Academy place to open</label>
       <select id="academy-departure"><option value="">Choose an athlete</option>${academy.map(entry => {
         const roles = allowedSports.flatMap(sport => {
@@ -830,7 +830,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     if (data.reviewSigning || 'cancelSigning' in data) {
       signingDraft = data.reviewSigning ? { incoming: data.reviewSigning } : undefined
       render()
-      if (signingDraft) container.querySelector<HTMLElement>('#signing-heading')?.focus()
+      if (signingDraft) container.querySelector<HTMLElement>('#academy-departure')?.focus()
       else container.querySelector<HTMLElement>('[data-review-signing]')?.focus()
       return
     }
@@ -850,7 +850,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         message = error instanceof Error ? error.message : 'Could not complete this signing.'
       }
       render()
-      container.querySelector<HTMLElement>('[data-athlete-picker]')?.focus()
+      container.querySelector<HTMLElement>('#club-view-athlete [data-athlete-picker]')?.focus()
       return
     }
     if (data.scoutPlaybook) {
