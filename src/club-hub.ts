@@ -25,7 +25,7 @@ export function aptitudeDetail(identity: AthleteIdentity, sport: Sport) {
     .map(([attribute, value]) => `${value > 0 ? '+' + value : '−' + -value} ${attribute}`).join(' · ') || 'Even technical ratings'
 }
 
-export function scoutCards(pool: readonly Profile[], names: Record<Sport, string>, active: readonly Sport[], editable: boolean) {
+export function scoutCards(pool: readonly Profile[], names: Record<Sport, string>, active: readonly Sport[], editable: boolean, review = false) {
   return pool.map(entry => {
     const identity = initialIdentity(entry)
     const best = Math.max(...active.map(sport => baseSkill(entry, sport)))
@@ -41,7 +41,7 @@ export function scoutCards(pool: readonly Profile[], names: Record<Sport, string
         : ''}
       <ul class="scout-aptitudes" aria-label="Rank ${PROSPECT_TECHNICAL_RANK} skill potential">${entry.technicalPotential?.map(([sport, skill]) =>
         `<li><b>${DRILLS[sport][skill]}</b><span>${names[sport]} · Rank ${PROSPECT_TECHNICAL_RANK}${active.includes(sport) ? '' : ' · Outside schedule'}</span></li>`).join('') ?? ''}</ul>
-      <button type="button" data-recruit="${entry.id}" ${editable ? '' : 'disabled'}>Sign ${entry.name}</button></div>`
+      <button type="button" ${review ? 'data-review-signing' : 'data-recruit'}="${entry.id}" ${editable ? '' : 'disabled'}>${review ? 'Review signing' : 'Sign'} ${entry.name}</button></div>`
   }).join('')
 }
 

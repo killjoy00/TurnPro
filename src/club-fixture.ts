@@ -7,7 +7,7 @@ import * as basketball from './basketball.ts'
 import * as soccer from './soccer.ts'
 import * as hockey from './hockey.ts'
 import * as football from './football.ts'
-import { athleteIdentity, clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
+import { activeClubAthlete, athleteIdentity, clubAthlete, fixtureLineup, nextFixture, physicalProfile, ratings, settleFixture, startFixture, type Club, type Sport } from './club.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2, planTurnV3 as basketballV3, type DefenseStyle } from './opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, planTurnV4 as soccerV4, planTurnV5 as soccerV5 } from './soccer-opponent.ts'
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
@@ -114,7 +114,7 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
     if (start.sport !== 'basketball' || !Number.isInteger(bench.slot) || bench.slot < 0 || bench.slot >= 5
       || start.starters.includes(bench.reserve) || (club.priority && club.priority.fixture > club.results.length
         && club.priority.athlete === bench.reserve)) throw new Error('Choose an available sixth player and a position.')
-    const build = (id: string) => ratings(clubAthlete(club, id), 'basketball', bench.slot)
+    const build = (id: string) => ratings(activeClubAthlete(club, id), 'basketball', bench.slot)
     start.match.rotation = { slot: bench.slot, players: [build(start.starters[bench.slot]), build(bench.reserve)],
       active: 0, turns: [0, 0], orders: [0, 0] }
     start.starters.push(bench.reserve)

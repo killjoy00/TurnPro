@@ -90,6 +90,7 @@ const INITIAL_XP: Record<Sport, number> = { basketball: 0, soccer: 0, hockey: 0,
 const INITIAL_TECHNIQUES: Record<Sport, Technique | null> = { basketball: null, soccer: null, hockey: null, football: null }
 export const MAX_FILM_BONUS = 2
 export type TrainingFocus = Sport | AthleticTrait | 'film' | 'recovery'
+export const ACADEMY_PLACES = 3
 export const CAMP_SESSIONS = 2
 export const RECOVERY_SESSION = 28
 export const RESTED_FIXTURE_RECOVERY = 14
@@ -155,6 +156,7 @@ export interface Club extends SeasonRecord {
   history: SeasonRecord[]
   recruitedSeason: number
   roster: ClubAthlete[]
+  alumni?: Record<string, number>
   lineups: Record<Sport, string[]>
   camp: Camp
   coaching?: Coaching
@@ -216,7 +218,7 @@ export function nextSeason(club: Club, mode: SeasonMode): Club {
     results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
     ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
     camp: { week: 0, sessions: [] }, priority: null,
-    roster: club.roster.map(player => ({ ...player, fatigue: Math.max(0, player.fatigue - 30) })),
+    roster: club.roster.map(player => isAlumnus(club, player.id) ? player : { ...player, fatigue: Math.max(0, player.fatigue - 30) }),
   }
 }
 
@@ -228,6 +230,24 @@ export function clubAthlete(club: Club, id: string): ClubAthlete {
   const athlete = club.roster.find(player => player.id === id)
   if (!athlete) throw new Error('That athlete is outside your club.')
   return athlete
+}
+
+export function isAlumnus(club: Club, id: string): boolean {
+  return Boolean(club.alumni && Object.hasOwn(club.alumni, id))
+}
+
+export function activeRoster(club: Club): readonly ClubAthlete[] {
+  return club.alumni ? club.roster.filter(player => !isAlumnus(club, player.id)) : club.roster
+}
+
+export function activeClubAthlete(club: Club, id: string): ClubAthlete {
+  const athlete = clubAthlete(club, id)
+  if (isAlumnus(club, id)) throw new Error('This athlete has left the active squad.')
+  return athlete
+}
+
+export function academyRoster(club: Club): ClubAthlete[] {
+  return activeRoster(club).filter(player => prospectProfile(player.id))
 }
 
 function openWeek(club: Club): number {
@@ -243,11 +263,41 @@ export function availableProspects(club: Club): readonly Profile[] {
   return PROSPECTS.filter(entry => !club.roster.some(player => player.id === entry.id))
 }
 
-export function recruit(club: Club, id: string): Club {
+export function planSigning(club: Club, id: string, departure?: string) {
   openWeek(club)
   const prospect = availableProspects(club).find(candidate => candidate.id === id)
   if (!prospect) throw new Error('Choose one available prospect this season.')
-  return { ...club, recruitedSeason: club.season, roster: [...club.roster, makeAthlete(prospect)] }
+  const academy = academyRoster(club)
+  if (academy.length >= ACADEMY_PLACES && !departure) throw new Error('Choose an academy athlete to make room for this signing.')
+  if (departure && !academy.some(player => player.id === departure)) throw new Error('Choose a current academy athlete to release.')
+  const roster = [...club.roster, makeAthlete(prospect)]
+  if (!departure) return { club: { ...club, recruitedSeason: club.season, roster }, changes: [], priorityCleared: false, courseEnded: false }
+
+  const next: Club = { ...club, recruitedSeason: club.season, roster, alumni: { ...club.alumni, [departure]: club.season },
+    lineups: structuredClone(club.lineups) }
+  const changes = SPORTS.flatMap(sport => {
+    const lineup = next.lineups[sport]
+    const slot = lineup.indexOf(departure)
+    if (slot < 0) return []
+    let fill = slot
+    if (slot === keeperSlot(sport) && !replacement(next, sport, slot)) {
+      const keeper = activeRoster(next).find(player => athleteCanKeep(player) && lineup.includes(player.id))!
+      fill = lineup.indexOf(keeper.id)
+      lineup[slot] = keeper.id
+    }
+    lineup[fill] = replacement(next, sport, fill)!.id
+    return lineup.flatMap((incoming, index) => incoming === club.lineups[sport][index] ? [] : [{ sport, slot: index, incoming }])
+  })
+  const priorityCleared = Boolean(next.priority && (next.priority.athlete === departure
+    || priorityLineupError(next, next.priority, seasonSchedule(next, next.season))))
+  if (priorityCleared) next.priority = null
+  const courseEnded = next.coaching?.active?.athlete === departure
+  if (courseEnded && next.coaching) next.coaching = { ...next.coaching, active: null }
+  return { club: next, changes, priorityCleared, courseEnded }
+}
+
+export function recruit(club: Club, id: string, departure?: string): Club {
+  return planSigning(club, id, departure).club
 }
 
 export function campSessions(club: Club, week = nextFixture(club)?.week): readonly CampEntry[] {
@@ -263,12 +313,13 @@ function sameActivity(a: CampEntry, b: CampActivity) {
 
 export function canBookCamp(club: Club, activity: CampActivity): boolean {
   const sessions = campSessions(club)
-  return !club.pending && Boolean(nextFixture(club)) && sessions.length < CAMP_SESSIONS
+  return !club.pending && !isAlumnus(club, activity.athlete) && Boolean(nextFixture(club)) && sessions.length < CAMP_SESSIONS
     && !sessions.some(entry => sameActivity(entry, activity))
 }
 
 function bookCamp(club: Club, activity: CampActivity): Camp {
   const week = openWeek(club)
+  activeClubAthlete(club, activity.athlete)
   const sessions = campSessions(club, week)
   if (sessions.length >= CAMP_SESSIONS) throw new Error('Both camp sessions are used this week.')
   if (sessions.some(entry => sameActivity(entry, activity))) throw new Error('This athlete already used this activity this week.')
@@ -356,7 +407,7 @@ export function canSpecialize(player: ClubAthlete, specialty: Specialty): boolea
 
 export function specialize(club: Club, id: string, specialty: Specialty): Club {
   openWeek(club)
-  const athlete = clubAthlete(club, id)
+  const athlete = activeClubAthlete(club, id)
   if (!Object.hasOwn(SPECIALTIES, specialty)) throw new Error('Choose a valid specialty.')
   if (!canSpecialize(athlete, specialty)) throw new Error(`${specialty} requires ${specialtyRequirement(specialty)}.`)
   const player = { ...athlete, specialty }
@@ -369,7 +420,7 @@ export function specialize(club: Club, id: string, specialty: Specialty): Club {
 
 export function chooseMasteryBranch(club: Club, id: string, branch: Technique): Club {
   openWeek(club)
-  const player = clubAthlete(club, id)
+  const player = activeClubAthlete(club, id)
   const role = player.specialty
   if (player.mastery[role] < BRANCH_MASTERY || player.branches[role] || !canChooseBranch(role, branch)) {
     throw new Error('This mastery branch is unavailable.')
@@ -384,7 +435,7 @@ export function inPreseason(club: Club): boolean {
 
 export function respecializeBranch(club: Club, id: string, branch: Technique): Club {
   if (club.season < 2 || !inPreseason(club)) throw new Error('Change an existing branch before the opening fixture of a new season.')
-  const player = clubAthlete(club, id)
+  const player = activeClubAthlete(club, id)
   const role = player.specialty
   if (!player.branches[role] || !canChooseBranch(role, branch)) throw new Error('Choose an available branch for this specialty.')
   if (player.branches[role] === branch) return club
@@ -397,7 +448,7 @@ export function respecializeBranch(club: Club, id: string, branch: Technique): C
 
 function replacement(club: Club, sport: Sport, slot: number): ClubAthlete | undefined {
   const ids = club.lineups[sport]
-  return club.roster.filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || athleteCanKeep(player)))
+  return activeRoster(club).filter(player => !ids.includes(player.id) && (slot !== keeperSlot(sport) || athleteCanKeep(player)))
     .sort((a, b) => a.fatigue - b.fatigue || (athleteSportSkill(b, sport) + development(b, sport)) - (athleteSportSkill(a, sport) + development(a, sport)))[0]
 }
 
@@ -427,7 +478,7 @@ function priorityLineupError(club: Club, priority: FixturePriority, fixtures: re
 export function setFixturePriority(club: Club, athlete: string, fixture: number | null): Club {
   const week = openWeek(club)
   if (fixture === null) return { ...club, priority: null }
-  clubAthlete(club, athlete)
+  activeClubAthlete(club, athlete)
   const fixtures = seasonSchedule(club, club.season)
   if (!Number.isInteger(fixture) || fixture <= club.results.length || fixtures[fixture]?.week !== week) {
     throw new Error('Choose a later fixture in the current week.')
@@ -443,7 +494,7 @@ export function setFixturePriority(club: Club, athlete: string, fixture: number 
 
 export function setStarter(club: Club, sport: Sport, slot: number, id: string): Club {
   openWeek(club)
-  clubAthlete(club, id)
+  activeClubAthlete(club, id)
   const ids = [...club.lineups[sport]]
   if (!Number.isInteger(slot) || slot < 0 || slot >= ids.length) throw new Error('Choose a valid lineup position.')
   const existing = ids.indexOf(id)
@@ -480,7 +531,7 @@ export function unlocked(player: ClubAthlete, sport: Sport, technique: Technique
 
 export function equip(club: Club, id: string, sport: Sport, technique: Technique | null): Club {
   openWeek(club)
-  const player = clubAthlete(club, id)
+  const player = activeClubAthlete(club, id)
   if (!unlocked(player, sport, technique)) throw new Error('This ability is still locked.')
   const updated = { ...player, equipped: { ...player.equipped, [sport]: technique } }
   return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
@@ -525,7 +576,7 @@ export function learnSignature(club: Club, id: string, sport: Sport, signature: 
 
 export function equipSignature(club: Club, id: string, sport: Sport, signature: Signature | null): Club {
   openWeek(club)
-  const player = clubAthlete(club, id)
+  const player = activeClubAthlete(club, id)
   if (signature !== null && !player.learned[sport].includes(signature)) {
     throw new Error('Learn this signature play before equipping it.')
   }
@@ -626,7 +677,7 @@ export function developmentPositionAdvice(club: Club, id: string, focus: GoalFoc
 
 export function setDevelopmentGoal(club: Club, id: string, focus: GoalFocus | null): Club {
   openWeek(club)
-  clubAthlete(club, id)
+  activeClubAthlete(club, id)
   const existing = athleteSeason(club, club.season, id)
   if (existing.goal?.focus === focus || !existing.goal && focus === null) return club
   if (existing.progress && existing.progress.count >= existing.progress.target) {
@@ -657,6 +708,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
   }))
   const participants: AthleteAppearance[] = []
   const roster = club.roster.map(player => {
+    if (isAlumnus(club, player.id)) return player
     const appearance = played.find(({ slot }) => starters[slot] === player.id)
     if (!appearance) return { ...player, fatigue: Math.max(0, player.fatigue - RESTED_FIXTURE_RECOVERY) }
     const exertion = Math.max(0, 100 - player.fatigue - appearance.stamina)
@@ -1034,18 +1086,23 @@ export function readClub(raw: string): Club {
     (player.specialty === role || player.mastery[role] > 0) && !canSpecialize(player, role)))) {
     throw new Error('An athlete in this save has not met their specialty requirements.')
   }
+  if (club.alumni !== undefined && (!record(club.alumni) || Object.entries(club.alumni).some(([id, season]) =>
+    !ids.includes(id) || !prospectProfile(id) || !integer(season, prospectSeason(id) ?? 1, club.season)))) {
+    throw new Error('The academy departures in this save are invalid.')
+  }
+  const activeIds = activeRoster(club).map(player => player.id)
   if (new Set(ids).size !== ids.length || profiles.some(player => !ids.includes(player.id))
     || !record(club.lineups) || SPORTS.some(sport =>
       !Array.isArray(club.lineups[sport]) || club.lineups[sport].length !== ROLES[sport].length
         || new Set(club.lineups[sport]).size !== ROLES[sport].length
-        || club.lineups[sport].some(id => !ids.includes(id))
+        || club.lineups[sport].some(id => !activeIds.includes(id))
         || (keeperSlot(sport) >= 0 && !athleteCanKeep(clubAthlete(club, club.lineups[sport][keeperSlot(sport)]))))) {
     throw new Error('The lineups in this save are invalid.')
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
   if (club.playbooks !== undefined && !validPlaybooks(club.playbooks)) throw new Error('The club playbook in this save is invalid.')
   const rosterIds = new Set(ids)
-  if (club.coaching !== undefined && !validCoaching(club.coaching, club, rosterIds)) throw new Error('The coaching plan in this save is invalid.')
+  if (club.coaching !== undefined && !validCoaching(club.coaching, club, new Set(activeIds))) throw new Error('The coaching plan in this save is invalid.')
   if (![...club.history, club].every((entry, index) => validAthleteSeasonLog(entry, index + 1, rosterIds))) {
     throw new Error('The athlete season history in this save is invalid.')
   }
@@ -1062,7 +1119,7 @@ export function readClub(raw: string): Club {
     throw new Error('The training camp in this save is invalid.')
   }
   const priority = club.priority
-  if (priority !== null && (!record(priority) || !ids.includes(priority.athlete)
+  if (priority !== null && (!record(priority) || !activeIds.includes(priority.athlete)
     || !integer(priority.fixture, club.results.length, fixtures.length - 1) || !current
     || fixtures[priority.fixture].week !== current.week || priorityLineupError(club, priority, fixtures))) {
     throw new Error('The fixture priority in this save is invalid.')
@@ -1094,7 +1151,7 @@ export function readClub(raw: string): Club {
         || club.pending.athletics.length !== ROLES[upcoming.sport].length
         || club.pending.athletics.some(traits => !record(traits) || Object.keys(ATHLETIC_TRAITS)
           .some(trait => !integer(traits[trait as AthleticTrait], 0, MAX_TRAIT + 1)))))
-      || (starting !== undefined && (!validFixtureStart(starting, upcoming, club.pending.rules, ids)
+      || (starting !== undefined && (!validFixtureStart(starting, upcoming, club.pending.rules, activeIds)
         || !club.pending.opponentPlans || club.pending.opponentPlans.some(plan => plan === null)))
       || (club.pending.focus !== undefined && (!record(club.pending.focus)
         || !isFocusForSport(club.pending.focus.id, upcoming.sport)
