@@ -377,7 +377,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ${!club.pending ? '<div class="club-actions"><button type="button" data-cancel-fieldwork>End field assignment</button></div>' : ''}</div>`
         : fieldChoices.length ? `<p>Assign ${info.name} a coached play in two different fixture weeks to unlock rehearsals in that sport.</p>
         <form data-fieldwork><label class="lineup-choice">Field assignment <select name="focus">${fieldChoices.map(id => `<option value="${id}">${SPORT[MATCH_FOCUSES[id].sport]} · ${MATCH_FOCUSES[id].label}</option>`).join('')}</select></label>
-        <button type="submit">Assign ${info.name}</button></form>`
+        <button type="submit" class="top-action">Assign ${info.name}</button></form>`
         : club.pending ? '<p>Finish the current fixture to assign a coached play.</p>'
         : '<p>Choose a suitable starter in an uncertified sport with two fixture weeks left.</p>'}
       </section>` : ''

@@ -84,7 +84,6 @@ try {
     globalThis.lastImpactLabel = ''
     globalThis.authoredActions = new Set()
     globalThis.footballStrides = new Set()
-    globalThis.keeperSave = false
     globalThis.snapMarks = new Set()
     globalThis.celebrationFrames = new Set()
     globalThis.venueReactions = new Set()
@@ -108,9 +107,6 @@ try {
         }
         if (change.attributeName === 'data-pose' && change.target.matches('.marker') && change.target.dataset.pose) {
           globalThis.livePoses.add(change.target.dataset.pose)
-          if (change.target.dataset.pose === 'catch' && change.target.querySelector('canvas[data-sprite="keepers"]')) {
-            globalThis.keeperSave = true
-          }
         }
         for (const node of change.addedNodes) {
           if (!(node instanceof Element)) continue
@@ -193,7 +189,7 @@ try {
   await page.getByRole('button', { name: 'Shoot plays' }).click()
   await page.locator('#actions [data-kind="shoot"]').click()
   await page.getByRole('button', { name: 'Commit turn' }).click()
-  await page.waitForFunction(() => globalThis.keeperSave)
+  await page.waitForFunction(() => globalThis.authoredActions.has('butterfly-save/2'))
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.match(await page.locator('.timeline').first().innerText(), /stops the shot and leaves a rebound/)
 
@@ -214,7 +210,7 @@ try {
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
-  assert.deepEqual(await page.evaluate(() => ['throw-release/2', 'football/3', 'football/4'].filter(action =>
+  assert.deepEqual(await page.evaluate(() => ['throw-release/2', 'secure-catch/2', 'football/4'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
   assert.ok(await page.evaluate(() => globalThis.footballStrides.size >= 3))
   assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
