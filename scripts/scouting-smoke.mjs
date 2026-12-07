@@ -159,6 +159,8 @@ try {
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
   await capture(phone.locator('.signing-review'), 'academy-signing-review-phone')
   await confirmation.tap()
+  assert.ok(await phone.locator('#club-view-athlete [data-athlete-picker]')
+    .evaluate(picker => picker === document.activeElement))
   const renewed = await save(phone)
   assert.equal(renewed.alumni.cruz, 4)
   assert.ok(!renewed.lineups.basketball.includes('cruz'))

@@ -850,7 +850,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         message = error instanceof Error ? error.message : 'Could not complete this signing.'
       }
       render()
-      container.querySelector<HTMLElement>('[data-athlete-picker]')?.focus()
+      container.querySelector<HTMLElement>('#club-view-athlete [data-athlete-picker]')?.focus()
       return
     }
     if (data.scoutPlaybook) {
