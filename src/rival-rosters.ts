@@ -181,6 +181,15 @@ export function rivalLineup(rosters: RivalRosters, rival: Rival, sport: Sport): 
   })
 }
 
+export function trainRival(rosters: RivalRosters, rival: Rival, sport: Sport, id: string): RivalRosters {
+  if (rosters.version !== 2) return rosters
+  const slot = rivalLineup(rosters, rival, sport).findIndex(player => player.rivalId === id && player.training < MAX_TRAIT)
+  if (slot === -1) return rosters
+  const next = structuredClone(rosters)
+  next.squads[rival][sport][slot][1]++
+  return next
+}
+
 const swapSlots = { basketball: [2, 3], soccer: [8, 10], hockey: [1, 6], football: [7, 8] } as const
 const academySlot = { basketball: 4, soccer: 1, hockey: 7, football: 9 } as const
 type Form = { wins: number; draws: number; losses: number; scoring?: number; conceding?: number }

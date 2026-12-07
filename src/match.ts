@@ -72,6 +72,7 @@ export interface MatchSnapshot {
   holder: string
   score: [number, number]
   teams?: [string, string]
+  rivalEvidence?: 1
   athletes: readonly AthleteSnapshot[]
 }
 
@@ -127,6 +128,8 @@ export type TurnEvent = {
   achievement?: FocusAchievement
   contributions?: PlayContribution[]
   stats?: StatCredit[]
+  rivalStats?: { id: string; stat: StatCredit['stat'] }[]
+  rivalDuels?: import('./match-stats.ts').RivalDuel[]
   drive?: DriveResult
   ability?: { signature: Signature; athlete: string }
 } & (

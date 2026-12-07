@@ -1,5 +1,5 @@
 import type { Sport } from './league.ts'
-import type { AthleteSnapshot, TurnEvent } from './match.ts'
+import type { AthleteSnapshot, Team, TurnEvent } from './match.ts'
 import type { Specialty } from './progression.ts'
 
 const labels = {
@@ -12,6 +12,7 @@ const labels = {
 export type Stat = keyof typeof labels
 export type MatchStats = Partial<Record<Stat, number>>
 export type StatCredit = { athlete: string; stat: Stat }
+export type RivalDuel = { rival: string; athlete: string; stat: Stat; winner: Team }
 export type StatGoal = `stat/${Sport}/${Stat}`
 
 export const SPORT_STATS: Record<Sport, readonly Stat[]> = {
@@ -59,9 +60,33 @@ export function statName(stat: Stat) {
   return labels[stat]
 }
 
-export function creditStat(events: TurnEvent[], stat: Stat, athlete: Pick<AthleteSnapshot, 'id' | 'team'>) {
-  if (athlete.team !== 0) return
+const rivalFixtureEvents = new WeakSet<readonly TurnEvent[]>()
+
+export function recordRivalStats(events: readonly TurnEvent[]) {
+  rivalFixtureEvents.add(events)
+}
+
+type StatAthlete = Pick<AthleteSnapshot, 'id' | 'team' | 'rivalId' | 'clubId'>
+
+export function creditStat(events: TurnEvent[], stat: Stat, athlete: StatAthlete, opponent?: StatAthlete) {
   const event = events.at(-1)!
+  const recordRivals = rivalFixtureEvents.has(events)
+  if (recordRivals && opponent && opponent.team !== athlete.team) {
+    const [home, away] = athlete.team === 0 ? [athlete, opponent] : [opponent, athlete]
+    if (home.clubId && away.rivalId) {
+      const duels = event.rivalDuels ?? (event.rivalDuels = [])
+      if (!duels.some(duel => duel.rival === away.rivalId && duel.athlete === home.clubId && duel.stat === stat)) {
+        duels.push({ rival: away.rivalId, athlete: home.clubId, stat, winner: athlete.team })
+      }
+    }
+  }
+  if (athlete.team !== 0) {
+    if (!athlete.rivalId || !recordRivals) return
+    const credits = event.rivalStats ?? (event.rivalStats = [])
+    const id = athlete.rivalId
+    if (!credits.some(credit => credit.stat === stat && credit.id === id)) credits.push({ id, stat })
+    return
+  }
   const credits = event.stats ?? (event.stats = [])
   if (!credits.some(credit => credit.stat === stat && credit.athlete === athlete.id)) credits.push({ athlete: athlete.id, stat })
 }

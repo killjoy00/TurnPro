@@ -1,6 +1,6 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
 import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
-import { creditStat } from './match-stats.ts'
+import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { hasSignatureMove } from './athlete-abilities.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
@@ -655,6 +655,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
+  if (match.rivalEvidence === 1) recordRivalStats(events)
   if (estimate.doubleMove) logMasteryOrder(events, estimate.doubleMove, 'go')
   if (estimate.handoff) logMasteryOrder(events, estimate.handoff, estimate.coverKind)
   if (estimate.sweepMastery) logMasteryOrder(events, estimate.sweepMastery, play.kind)
@@ -789,7 +790,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       if (blitzer) {
         const defender = findAthlete(match.athletes, blitzer.athlete)
         creditPlay(events, 'defense', defender)
-        creditStat(events, 'sacks', defender)
+        creditStat(events, 'sacks', defender, quarterback)
       }
       advance(-yards)
     } else if (estimate.outletUnavailable) {
@@ -831,7 +832,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       creditStat(events, 'targets', receiver)
       if (estimate.coverageDefender) {
         creditPlay(events, 'defense', estimate.coverageDefender)
-        creditStat(events, 'interceptions', estimate.coverageDefender)
+        creditStat(events, 'interceptions', estimate.coverageDefender, quarterback)
       }
       giveBall(spot === 100 ? 20 : 100 - spot + Math.floor(roll() * 0.12))
     } else {
@@ -855,7 +856,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     if (match.yard + yards >= match.sticks && match.yard + yards < 100) creditPlay(events, 'creation', runner)
     if (estimate.runFit && yards <= 2 && match.yard + yards < match.sticks) {
       creditPlay(events, 'defense', estimate.runFit)
-      creditStat(events, 'stops', estimate.runFit)
+      creditStat(events, 'stops', estimate.runFit, runner)
     }
     for (const id of estimate.frontStops ?? []) {
       events.push({ kind: 'movement', text: `${findAthlete(match.athletes, id).name} meets the runner at the called gap · Front control.`,

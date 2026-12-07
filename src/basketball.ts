@@ -1,5 +1,5 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
-import { creditStat } from './match-stats.ts'
+import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -719,6 +719,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const next = structuredClone(match)
   const random = seededRandom(match.randomState)
   const events = revealPlans(match, plans, commandLabel)
+  if (match.rivalEvidence === 1) recordRivalStats(events)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, cue?: PlayCue, achievement?: FocusAchievement, ability?: TurnEvent['ability']) =>
     events.push({ kind, text, cue, ...(achievement ? { achievement } : {}), ...(ability ? { ability } : {}) })
   if (plans[0].some(command => command.kind === 'substitute')) substitute(next, events)
@@ -1031,7 +1032,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       })
       if (interceptor) {
         creditPlay(events, 'defense', interceptor)
-        creditStat(events, 'steals', interceptor)
+        creditStat(events, 'steals', interceptor, passer)
       }
       changePossession(!full ? 'After the turnover,' : interceptor ? 'After the interception,' : 'Pass out of bounds.', interceptor, out)
     }
@@ -1125,7 +1126,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     emit('turnover', `${defender.name} strips ${holder.name} on the drive (${Math.round(stripChance)}% turnover risk).`,
       { type: 'ball', action: 'strip', from: holder.position, to: defender.position, holder: defender.id })
     creditPlay(events, 'defense', defender)
-    creditStat(events, 'steals', defender)
+    creditStat(events, 'steals', defender, holder)
     if (guardingDriver(defender)) contactReward = { id: defender.id, stamina: secondEffortRefund(events, defender) }
     changePossession('After the strip,', defender)
   } else {

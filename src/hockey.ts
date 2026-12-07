@@ -1,6 +1,6 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
 import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
-import { creditStat } from './match-stats.ts'
+import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -666,6 +666,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
+  if (match.rivalEvidence === 1) recordRivalStats(events)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}) })
   const orders = new Map(plans.flat().map(order => [order.athlete, order]))
@@ -753,7 +754,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         emit('save', `${keeper.name} holds ${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} (${detail}).`, undefined,
           { type: 'ball', action: 'shot', from: shooter.position, to: keeper.position, holder: keeper.id })
         creditPlay(events, 'defense', keeper)
-        creditStat(events, 'saves', keeper)
+        creditStat(events, 'saves', keeper, shooter)
         creditStat(events, 'shots', shooter)
         if (screen) {
           creditPlay(events, 'support', screen)
@@ -766,7 +767,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('save', `${keeper.name} stops the shot and leaves a rebound (${detail}).`, undefined,
         { type: 'ball', action: 'shot', from: shooter.position, to: impact })
       creditPlay(events, 'defense', keeper)
-      creditStat(events, 'saves', keeper)
+      creditStat(events, 'saves', keeper, shooter)
     } else {
       impact = { x: goal.x, y: MID + 4 }
       emit('ball', `${shooter.name}’s ${oneTimer ? 'one-timer' : 'shot'} goes wide (${detail}).`, undefined,
@@ -843,7 +844,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         undefined, { type: 'ball', action: 'interception', from: carrier.position, to: interceptor.position, holder: interceptor.id })
       if (byLane) {
         creditPlay(events, 'defense', byLane)
-        creditStat(events, 'recoveries', byLane)
+        creditStat(events, 'recoveries', byLane, carrier)
       }
     }
   } else {
@@ -858,7 +859,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
       emit('turnover', `${pressure.name} wins the puck on the ${coveredPress ? 'covered ' : ''}forecheck.`, undefined,
         { type: 'ball', action: 'strip', from: carrier.position, to: pressure.position, holder: pressure.id })
       creditPlay(events, 'defense', pressure)
-      creditStat(events, 'recoveries', pressure)
+      creditStat(events, 'recoveries', pressure, carrier)
       contactReward = { id: pressure.id, stamina: secondEffortRefund(events, pressure) }
     } else {
       emit('ball', `${carrier.name} ${pressure ? `holds the puck under pressure from ${pressure.name}` : 'keeps the puck'}.`)
