@@ -315,7 +315,7 @@ try {
   assert.match(await page.locator('.league-outcome').innerText(), /Champion|Runner-up/)
   assert.equal(await page.locator('.fixture-schedule tbody tr').count(), 8)
   await clubSection(page, 'Schedule')
-  await page.getByText('Rival records', { exact: true }).click()
+  await page.getByText('Club rival records', { exact: true }).click()
   assert.match(await page.locator('.rival-records[open]').innerText(), /Forge/)
   assert.deepEqual(errors, [])
 
