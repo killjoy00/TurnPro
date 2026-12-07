@@ -96,8 +96,8 @@ try {
     const watch = new MutationObserver(changes => {
       for (const change of changes) {
         if (change.attributeName === 'data-sprite-frame' && change.target.closest('.markers.playing')) {
-          const { sprite, spriteFrame } = change.target.dataset
-          globalThis.authoredActions.add(`${sprite}/${spriteFrame}`)
+          const { sprite, spriteFrame, actionArt, actionKeyframe } = change.target.dataset
+          globalThis.authoredActions.add(actionKeyframe === undefined ? `${sprite}/${spriteFrame}` : `${actionArt}/${actionKeyframe}`)
         }
         if (change.attributeName === 'data-venue-reaction' && change.target.dataset.venueReaction) globalThis.venueReactions.add(change.target.dataset.venueReaction)
         if (change.attributeName === 'data-celebration-frame' && change.target.dataset.celebrationFrame !== undefined) {
@@ -162,7 +162,7 @@ try {
     }
     if (sport.sport === 'basketball') assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
     if (sport.sport === 'hockey') {
-      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('hockey/3')))
+      assert.ok(await page.evaluate(() => globalThis.authoredActions.has('stick-release/2')))
     }
     await page.waitForFunction(pose => globalThis.livePoses.has(pose), sport.sport === 'football' ? 'run' : 'shoot')
     const impact = page.locator('#match-impact strong')
@@ -214,7 +214,7 @@ try {
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
-  assert.deepEqual(await page.evaluate(() => ['football/2', 'football/3', 'football/4'].filter(action =>
+  assert.deepEqual(await page.evaluate(() => ['throw-release/2', 'football/3', 'football/4'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
   assert.ok(await page.evaluate(() => globalThis.footballStrides.size >= 3))
   assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
