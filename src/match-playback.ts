@@ -534,9 +534,9 @@ export async function playResolution(
       const name = result.blocker ? players.get(result.blocker)?.name : undefined
       const show = () => courtSignal(contact, 'contact', name ? (result.cause === 'defender' ? `${name} holds the lane` : `${name} in the lane`) : 'Lane closed',
         `${Math.round(result.distance)} ft · −${result.stamina} STA`)
-      await inPose(result.athlete, 'recoil', () => result.blocker
-        ? inPose(result.blocker, 'brace', show, travelDirection(blockerAt ?? point, point)) : show(),
-      blockerAt ? travelDirection(point, blockerAt) : undefined)
+      const recoil = () => inPose(result.athlete, 'recoil', show, blockerAt ? travelDirection(point, blockerAt) : undefined)
+      if (result.blocker) await inPose(result.blocker, 'brace', recoil, travelDirection(blockerAt ?? point, point))
+      else await recoil()
       return
     }
     const caption = document.createElement('span')
@@ -620,7 +620,8 @@ export async function playResolution(
         })?.id : undefined
         const catchPose: AthletePose | undefined = keeper ? 'save'
           : basketball && cue.action === 'rebound' ? 'rebound'
-          : football && thrown && cue.holder && cue.holder !== sender ? 'catch' : undefined
+          : cue.holder && cue.holder !== sender && (football && thrown
+            || (sport === 'soccer' || hockey) && cue.action === 'pass') ? 'catch' : undefined
         const contactAthlete = keeper ?? cue.holder
         const incoming = travelDirection(cue.to, cue.via ?? cue.from)
         const move = cue.receive
@@ -632,7 +633,9 @@ export async function playResolution(
         const receiverHeight = receiverBox?.height ?? senderHeight
         const hands = catchPose === 'rebound' ? .81 : catchPose === 'save' && !hockey ? .25 : football && catchPose ? .57 : undefined
         const signedReach = incoming >= 3 && incoming <= 5 ? -1 : 1
-        const reach = (receiverBox?.width ?? 30) * signedReach * (catchPose === 'save' && !hockey ? .31 : hands ? .19 : 0)
+        const footOrBlade = (sport === 'soccer' || hockey) && catchPose === 'catch'
+          && contactAthlete !== undefined && players.get(contactAthlete)?.role !== 'GK'
+        const reach = (receiverBox?.width ?? 30) * signedReach * (catchPose === 'save' && !hockey ? .31 : hands ? .19 : footOrBlade ? hockey ? .25 : .19 : 0)
         const airborne = broadcast && (cue.delivery === 'cross' || basketball && (hard || thrown)
           || football && (hard || thrown) || hands !== undefined)
         const launch = airborne && cue.delivery !== 'cross'
@@ -694,25 +697,36 @@ export async function playResolution(
             const bank = broadcast && hockey && cue.via && index === 2
             if (bank) feedback.sound('board')
             const finalSegment = index === points.length - 1
+            const exchangeAt = handoff && move && index === 1 ? move.athlete : undefined
+            const exchangeFacing = exchangeAt ? travelDirection(to, from) : 0
+            const exchangeBox = exchangeAt ? receiver?.querySelector('canvas')?.getBoundingClientRect() : undefined
+            const exchangeLift = (exchangeBox?.height ?? 44) * .43
+            const exchangeReach = (exchangeBox?.width ?? 28) * (exchangeFacing >= 3 && exchangeFacing <= 5 ? -.15 : .15)
             const throwBall = airborne ? flyBall(from, to, duration, launch, peak, finalSegment ? landing : 0, finalSegment ? reach : 0)
               : simpleArc ? animate(ball, flightFrames(from, to, 0, 15, 0).map(({ point, offset, lift }) =>
                 ({ ...location(point), offset, translate: ballLift(lift) })), duration, 'linear')
+                : broadcast && (exchangeAt || finalSegment && footOrBlade)
+                  ? animate(ball, [
+                    { ...location(from), translate: ballLift(0) },
+                    { ...location(to), translate: exchangeAt ? ballLift(exchangeLift, exchangeReach) : ballLift(0, reach) },
+                  ], duration, 'linear')
                 : travel(ball, from, to, duration)
             if (broadcast && finalSegment && catchPose && contactAthlete && contactAthlete !== sender) {
               // Start loading while the ball travels. The flight promise owns the contact frame.
               const windup = actionTiming(sport, catchPose)?.windup ?? 0
               arrival = pause(Math.max(0, duration - windup)).then(() => reception(throwBall))
             }
+            const exchange = broadcast && exchangeAt ? pause(duration - actionTiming(sport, 'take-handoff')!.windup)
+              .then(() => inPose(exchangeAt, 'take-handoff', async () => {
+                holder = exchangeAt
+                updateHolder(holder)
+                feedback.sound('exchange')
+                await Promise.all([receiveBall(exchangeLift, exchangeReach), touch(to, 'exchange', 118)])
+              }, exchangeFacing, undefined, false, throwBall)) : undefined
             Object.assign(ball.style, location(to))
             await Promise.all([throwBall, airborne ? undefined : trace(from, to, duration),
               bank ? iceSpray(from, points[0]) : undefined,
-              handoff && index === 2 ? run?.(duration) : undefined])
-            if (broadcast && handoff && move && index === 1 && !signal.aborted) {
-              holder = move.athlete
-              updateHolder(holder)
-              feedback.sound('exchange')
-              await inPose(holder, 'take-handoff', () => touch(to, 'exchange', 118), travelDirection(to, from))
-            }
+              handoff && index === 2 ? run?.(duration) : undefined, exchange])
           }
           source && source.classList.remove('dribbling')
           await playerTravel

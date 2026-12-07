@@ -13,6 +13,7 @@ FORMATS = {
     "keepers": (2, 4, 192, .295),
     "football-contact": (3, 2, 144, .32),
     "reception-sequences": (4, 4, 192, (.41, .51, .49, .47)),
+    "contact-sequences": (4, 4, 192, (.41, .43, .43, .38)),
 }
 CELL_HEIGHT = 144
 FEET = 132

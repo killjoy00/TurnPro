@@ -85,6 +85,12 @@ test('a first-time strike skips the full setup but keeps a release and follow-th
   const quick = actionTiming('soccer', 'shoot', true)
   assert.ok(quick.windup < normal.windup && quick.release > 0 && quick.recovery > 0)
   assert.ok(actionTiming('football', 'pass').windup > actionTiming('hockey', 'pass').windup)
-  assert.equal(actionTiming('football', 'take-handoff').windup, 0)
   assert.equal(actionTiming('soccer', 'run'), undefined)
+})
+
+test('the screen, first touch, puck reception and handoff have preparation and recovery beats', () => {
+  for (const [sport, pose] of [['basketball', 'brace'], ['soccer', 'catch'], ['hockey', 'catch'], ['football', 'take-handoff']]) {
+    const timing = actionTiming(sport, pose)
+    assert.ok(timing.windup >= 70 && timing.release > 0 && timing.recovery >= 80, sport)
+  }
 })

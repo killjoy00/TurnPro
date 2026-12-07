@@ -8,7 +8,8 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | 'action-sequences' | 'reception-sequences'
+type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences'
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -36,6 +37,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     'football-contact': newAtlas(sources['football-contact']),
     'action-sequences': newAtlas(sources['action-sequences']),
     'reception-sequences': newAtlas(sources['reception-sequences']),
+    'contact-sequences': newAtlas(sources['contact-sequences']),
     'basketball-motion': newAtlas(sources['basketball-motion']),
     'soccer-motion': newAtlas(sources['soccer-motion']),
     'hockey-motion': newAtlas(sources['hockey-motion']),
@@ -85,7 +87,7 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
     paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport),
-      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet === 'action-sequences' || sprite.sheet === 'reception-sequences')
+      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet.endsWith('-sequences'))
     if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
     if (sport && (look.cut !== 'balanced' || look.shoulders !== 1)) {
@@ -141,6 +143,13 @@ function receptionArt(sport: Sport, pose: AthletePose, keeper: boolean) {
   if (sport === 'football' && pose === 'catch') return 'secure-catch'
 }
 
+function contactArt(sport: Sport, pose: AthletePose, keeper: boolean) {
+  if (sport === 'basketball' && pose === 'brace') return 'screen-brace'
+  if (sport === 'soccer' && pose === 'catch' && !keeper) return 'first-touch'
+  if (sport === 'hockey' && pose === 'catch' && !keeper) return 'puck-cushion'
+  if (sport === 'football' && pose === 'take-handoff') return 'handoff-tuck'
+}
+
 function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
   if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
     ? { sheet: 'hockey', col: 3, row, width: 240 }
@@ -156,8 +165,9 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
     return { sheet: `${sport}-motion`, col, row: view * 3 + row,
       width: sport === 'hockey' ? 180 : MOTION_CELL, height: MOTION_CELL }
   }
-  if (phase < 11 && receptionArt(sport, pose, keeper)) {
-    return { sheet: 'reception-sequences', row: sportColumn[sport], col: phase < 2 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3,
+  const reception = receptionArt(sport, pose, keeper)
+  if (phase < 10 && (reception || contactArt(sport, pose, keeper))) {
+    return { sheet: reception ? 'reception-sequences' : 'contact-sequences', row: sportColumn[sport], col: phase < 2 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3,
       width: 192, ...(keeper && (sport === 'soccer' || sport === 'hockey') ? { keeper: sport } : {}) }
   }
   if (!keeper && phase > 0 && phase < 10 && (
@@ -196,7 +206,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const sourceWidth = sprite.width ?? CELL
   const cellWidth = sourceWidth * CELL / cellHeight
   const basketball = sport === 'basketball'
-  const sequence = sprite.sheet === 'action-sequences' || sprite.sheet === 'reception-sequences'
+  const sequence = sprite.sheet.endsWith('-sequences')
   const width = basketball ? (sequence ? 156 : 120) : sport === 'hockey' ? 196
     : sprite.keeper ? 162 : sequence ? 144 : sprite.sheet === 'football-contact' ? 128 : 100
   const height = basketball ? 170 : 122
@@ -223,7 +233,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
     delete canvas.dataset.actionArt
   } else if (sequence) {
     ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
-    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? style!
+    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? contactArt(sport, pose, Boolean(sprite.keeper)) ?? style!
     canvas.dataset.actionKeyframe = String(sprite.col)
   } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],

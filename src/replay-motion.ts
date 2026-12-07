@@ -10,19 +10,19 @@ const pauses: Record<Sport, Partial<Record<AthletePose, Timing>>> = {
     shoot: { windup: 120, release: 45, recovery: 104 },
     catch: { windup: 0, release: 30, recovery: 74 },
     rebound: { windup: 145, release: 53, recovery: 115 },
-    brace: { windup: 0, release: 48, recovery: 92 },
+    brace: { windup: 76, release: 48, recovery: 92 },
     recoil: { windup: 0, release: 38, recovery: 108 },
   },
   soccer: {
     pass: { windup: 108, release: 41, recovery: 102 },
     shoot: { windup: 125, release: 42, recovery: 110 },
-    catch: { windup: 0, release: 33, recovery: 72 },
+    catch: { windup: 94, release: 33, recovery: 86 },
     save: { windup: 136, release: 51, recovery: 146 },
   },
   hockey: {
     pass: { windup: 65, release: 35, recovery: 85 },
     shoot: { windup: 94, release: 33, recovery: 96 },
-    catch: { windup: 0, release: 30, recovery: 77 },
+    catch: { windup: 84, release: 34, recovery: 85 },
     save: { windup: 110, release: 61, recovery: 155 },
   },
   football: {
@@ -30,7 +30,7 @@ const pauses: Record<Sport, Partial<Record<AthletePose, Timing>>> = {
     catch: { windup: 113, release: 52, recovery: 112 },
     brace: { windup: 0, release: 41, recovery: 82 },
     handoff: { windup: 70, release: 32, recovery: 85 },
-    'take-handoff': { windup: 0, release: 28, recovery: 62 },
+    'take-handoff': { windup: 96, release: 32, recovery: 82 },
   },
 }
 
