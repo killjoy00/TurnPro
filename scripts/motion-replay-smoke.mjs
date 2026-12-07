@@ -91,6 +91,17 @@ try {
       globalThis.replayContact = new Set()
       globalThis.replayTouches = new Map()
       globalThis.replayBall = undefined
+      globalThis.replayBoard = { frames: 0, lowestOpacity: 1 }
+      function sampleReplay() {
+        const board = document.querySelector('.markers.playing')
+        if (board) {
+          globalThis.replayBoard.frames++
+          globalThis.replayBoard.lowestOpacity = Math.min(
+            globalThis.replayBoard.lowestOpacity, Number(getComputedStyle(board).opacity))
+        }
+        requestAnimationFrame(sampleReplay)
+      }
+      requestAnimationFrame(sampleReplay)
       const observer = new MutationObserver(changes => {
         for (const { target, attributeName, addedNodes } of changes) {
           for (const node of addedNodes) {
@@ -175,7 +186,10 @@ try {
       contact: [...globalThis.replayContact],
       touches: Object.fromEntries(globalThis.replayTouches),
       ball: globalThis.replayBall,
+      board: globalThis.replayBoard,
     }))
+    assert.ok(observed.board.frames > 4 && observed.board.lowestOpacity >= .7,
+      `${name}: the lineup should remain visible as play resets (${JSON.stringify(observed.board)})`)
     assert.ok(observed.strides.some(([, frames]) => frames >= strideFrames), `${name}: ${JSON.stringify(observed)}`)
     for (const team of strideTeams) {
       assert.ok(observed.strides.some(([id, frames]) => id.startsWith(`${team}-`) && frames > 1), `${name}: team ${team}`)
