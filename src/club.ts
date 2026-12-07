@@ -1,4 +1,5 @@
 import { validPlaybooks, type ClubPlaybooks } from './club-playbooks.ts'
+import { reviewRivalDepartures, validAthleteRivalries, type AthleteRivalries } from './athlete-rivalries.ts'
 import { validCoaching, type Coaching } from './club-coaching.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
 import { baseSkill, initialIdentity, intrinsicRatings, validIdentity, type AthleteIdentity } from './athlete-profile.ts'
@@ -161,6 +162,7 @@ export interface Club extends SeasonRecord {
   camp: Camp
   coaching?: Coaching
   playbooks?: ClubPlaybooks
+  athleteRivalries?: AthleteRivalries
   priority: FixturePriority | null
   pending: {
     rules: number
@@ -213,6 +215,7 @@ export function nextSeason(club: Club, mode: SeasonMode): Club {
     (rival, sport) => rivalSportPerformance(club, rival, sport))
   return {
     ...previous, mode, season: club.season + 1,
+    ...(club.athleteRivalries ? { athleteRivalries: reviewRivalDepartures(club.athleteRivalries, rivals) } : {}),
     ...(staff.completed ? { coaching: { ...staff, completed: staff.completed, active: null } } : {}),
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
       ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}) }],
@@ -1107,6 +1110,7 @@ export function readClub(raw: string): Club {
   }
   if (!seasonValid(club, club.season)) throw new Error('The season schedule in this save is invalid.')
   if (club.playbooks !== undefined && !validPlaybooks(club.playbooks)) throw new Error('The club playbook in this save is invalid.')
+  if (club.athleteRivalries !== undefined && !validAthleteRivalries(club.athleteRivalries, club)) throw new Error('The athlete rivalry history in this save is invalid.')
   const rosterIds = new Set(ids)
   if (club.coaching !== undefined && !validCoaching(club.coaching, club, new Set(activeIds))) throw new Error('The coaching plan in this save is invalid.')
   if (![...club.history, club].every((entry, index) => validAthleteSeasonLog(entry, index + 1, rosterIds))) {

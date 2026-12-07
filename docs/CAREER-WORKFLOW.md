@@ -1,0 +1,29 @@
+# Career and match workflow
+
+The baseline is the single offline build at `e848ded`. Review the four-sport career at 1280 × 844 and 390 × 844, with the default display settings and with reduced motion. Compare screens at match scale. Use the existing camera focus for close work without losing the full-field overview.
+
+| Task | Primary entry | Shared controls and state |
+| --- | --- | --- |
+| Prepare and play the next fixture | Club Overview | The club header starts or resumes the fixture. Match preparation owns the opening playbook, match focus, and basketball bench choice. Certified rehearsal uses those choices without touching the career save. |
+| Review the opponent and alternative lineups | Scouting and lineup advice on Overview | Scouting and partnerships generate proposals against the same public upcoming fixture. Squad is the place to set a lineup manually. |
+| Decide lineups and rest | Squad and the Schedule fixture-priority control | Club lineup legality covers all four sports, including keeper eligibility. Fixture priority applies at lineup capture. |
+| Inspect a build and compare a proposed loadout | Athlete | The current job, equipped abilities, and planned build are distinct. A build trial leaves the career save alone. |
+| Allocate camp time and book coaching | Training | Camp is charged once per activity. The athlete sheet and calendar explain the downstream effects. |
+| Compare and sign a prospect | Recruitment | A replacement must be reviewed and confirmed. Alumni remain available in Squad. |
+| Review the season and rivalry | Schedule | Show the verified opponent and final score, then link back to the athlete or fixture context where available. |
+| Plan, commit, and review a turn | Match | The board remains visible with a few explicit orders. Match Tools contains display and find-athlete controls. Shots, routes, queued costs and results share the same selected athlete. |
+
+## Presentation standards
+
+- Use the existing illustrated Modern Tactical Broadcast surfaces, kits and portraits. Reserve the strongest highlights for possession, the selected athlete, verified decisive events and the next actionable control.
+- Group settings around the decision they affect. Keep the play or resume action visible. Put matchup alternatives behind one named entry and keep its expanded state when applying an option in the current view.
+- Use per-sport comparison labels and actual athlete portraits. Keep native buttons, lists, summaries, and structured headings, with names that make sense without color or imagery.
+- Keep text panels separate from playable surfaces and keep the main path usable at 390 px without sideways scrolling. Verify that all controls can still be reached after changing a plan, resolving a turn or returning from rehearsal.
+- Keep animation and atmosphere in the illustrated replay system. Preserve ground anchors, meaningful contact frames, reduced motion, speed and skip. Use the production art packing guide for reproducible assets.
+
+## Baseline findings
+
+- The opponent scouting and lineup suggestions precede the settings they refer to. On a phone this pushes the match focus and opening playbook well below the fixture heading.
+- The Athlete and Training views both expose skills and signatures. Keep their shared rules in one implementation and distinguish inspection and practice from camp booking.
+- Preseason is a contextual planning step. Keep its goals and ability decisions tied to the same athlete rather than creating another independent loadout.
+- The match screen mixes tactical selectors and display tools. Preserve the existing direct-order budget while making the purpose of each control visible.

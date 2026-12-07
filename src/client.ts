@@ -35,6 +35,7 @@ import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, ty
 import { BRANCH_MASTERY, DRILLS, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
 import { fieldworkAchievement, fieldworkProgress } from './club-coaching.ts'
+import { rivalTitle } from './athlete-rivalries.ts'
 import { createBuildTrial, equippedLoadout, type BuildTrial } from './build-comparison.ts'
 import type { BuildDraft } from './build-comparison-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
@@ -690,8 +691,11 @@ function showQuick(resetDefense: boolean) {
 function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   if (!club) return
   const opening = !club.pending ? nextFixture(club) : undefined
-  const entrance = opening ? { stage:opening.stage, week:opening.week } : undefined
   const active = club.pending ? upgradeClubFixture(club) : beginClubFixture(club, focus, bench)
+  const rivalry = active.pending?.start?.rivalry?.featured
+  const featured = active.pending?.start?.rival?.lineup.find(player => player.rivalId === rivalry?.id)
+  const entrance = opening ? { stage: opening.stage, week: opening.week,
+    rival: featured && rivalry ? `${featured.name} · ${rivalTitle[rivalry.reason]}` : undefined } : undefined
   const session = openClubFixture(active)
   if (active !== club) updateClub(active)
   changeScreen('fixture')
@@ -732,6 +736,13 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       return milestones
     })
     if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
+    for (const rival of next.athleteRivalries?.athletes ?? []) {
+      const prior = previous.athleteRivalries?.athletes.find(entry => entry.id === rival.id)
+      if (rival.last.season !== next.season || rival.last.fixture !== next.results.length - 1) continue
+      if (!prior) milestones.unshift(`New athlete rival · ${rival.name}, ${rivalTitle[rival.reason]}`)
+      else if (rival.phase === 'settled' && prior.phase !== 'settled') milestones.unshift(`Rivalry settled · ${rival.name}`)
+      else if (rival.wins > prior.wins) milestones.unshift(`Rematch won · ${rival.name}`)
+    }
     const progress = fieldworkProgress(previous)
     if (progress && !previous.coaching?.certifications?.[session.sport] && next.coaching?.certifications?.[session.sport]) {
       milestones.unshift('Coaching certification earned · Match rehearsals unlocked')

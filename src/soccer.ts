@@ -1,5 +1,5 @@
 import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
-import { creditStat } from './match-stats.ts'
+import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
 import { focusAchievement, type FocusAchievement } from './match-focus.ts'
@@ -825,7 +825,7 @@ function resolvePass(
   markers.includes(defender) && orders.get(defender.id)?.kind === 'rotate-box' ? { signature: 'box-rotation', athlete: defender.id } : undefined)
   if (defenders.length) {
     creditPlay(rewards.events, 'defense', defender)
-    creditStat(rewards.events, 'interceptions', defender)
+    creditStat(rewards.events, 'interceptions', defender, holder)
   }
 }
 
@@ -838,6 +838,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const random = seededRandom(match.randomState)
   const roll = () => random.next() * 100
   const events: TurnEvent[] = revealPlans(match, plans, commandLabel)
+  if (match.rivalEvidence === 1) recordRivalStats(events)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, achievement?: FocusAchievement, cue?: PlayCue, ability?: TurnEvent['ability']) =>
     events.push({ kind, text, ...(achievement ? { achievement } : {}), ...(cue ? { cue } : {}), ...(ability ? { ability } : {}) })
   if (match.homeTactics) {
@@ -938,7 +939,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
         creditStat(events, 'chances', creator)
       }
       creditPlay(events, 'defense', keeper)
-      creditStat(events, 'saves', keeper)
+      creditStat(events, 'saves', keeper, shooter)
     } else {
       next.score[shooter.team] += 1
       events.push({ kind: 'score', team: shooter.team, points: 1,
@@ -1033,7 +1034,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
           focusAchievement('press-recovery', challenger),
           { type: 'ball', action: 'strip', from: holder.position, to: challenger.position, holder: challenger.id })
         creditPlay(events, 'defense', challenger)
-        creditStat(events, 'tackles', challenger)
+        creditStat(events, 'tackles', challenger, holder)
         contactReward = { id: challenger.id, stamina: secondEffortRefund(events, challenger) }
       } else {
         emit('ball', `${holder.name} shields the ball from ${challenger.name}${coveredPress ? ' and the covered press' : ''}.`)

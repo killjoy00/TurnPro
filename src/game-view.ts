@@ -155,7 +155,7 @@ export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   match: S
   history: LoggedTurn[]
   venueHost: VenueHost
-  entrance?: { stage:'regular'|'cup'|'final'; week:number }
+  entrance?: { stage:'regular'|'cup'|'final'; week:number; rival?:string }
   focus?: MatchFocus
   rehearsal?: { rewind(): void; canRewind(): boolean }
   fieldwork?: { athlete: string; met: boolean }
@@ -1583,9 +1583,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let previousSize = size()
   if (previousSize !== initialSize) renderBoard()
   if (season?.entrance && match.turn===1 && broadcastView() && !motion.matches) {
-    const {stage,week}=season.entrance
-    atmosphere.sequence({kind:'intro',tag:stage==='regular'?`Week ${week} · League fixture`:stage==='cup'?'Cup fixture':'Championship final',
-      title:VENUES[venueHost].names[sport.id],detail:venueHost===teams[0]?'Home fixture':'Road fixture',teams})
+    const {stage,week,rival}=season.entrance
+    const competition=stage==='regular'?`Week ${week} · League fixture`:stage==='cup'?'Cup fixture':'Championship final'
+    atmosphere.sequence({kind:'intro',tag:rival?`${competition} · Rival rematch`:competition,
+      title:VENUES[venueHost].names[sport.id],detail:rival??(venueHost===teams[0]?'Home fixture':'Road fixture'),teams})
     atmosphere.react('intro',true,signal,1200)
   }
   const resize = new ResizeObserver(() => {

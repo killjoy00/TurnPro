@@ -1,5 +1,6 @@
 import type { MatchStats } from './match-stats.ts'
 import { settleFieldwork } from './club-coaching.ts'
+import { rivalryFixture, settleAthleteRivalries } from './athlete-rivalries.ts'
 import { applyRivalLineup, initialRivalRosters, rivalLineup, type FixtureRival, type RivalMatchLineups } from './rival-rosters.ts'
 import type { ContributionTotals } from './career-contributions.ts'
 import { tallyFixtureTurn } from './fixture-contributions.ts'
@@ -106,6 +107,10 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
   const league = club.league && !club.league.rivals ? { ...club.league, rivals: initialRivalRosters(2) } : club.league
   const started = startFixture({ ...club, league }, rules)
   const start = captureStart(started, fixture, rules, false)
+  if (start.rival?.version === 2) {
+    start.rivalry = rivalryFixture(started, fixture, start.rival.lineup)
+    start.match.rivalEvidence = 1
+  }
   if (start.rival && fixture.stage === 'regular') {
     start.rival.otherScore = simulateRivals(fixture, {
       rulesVersion: rules, opponentPolicy: start.opponentPolicy, alternateDefenses: league?.alternateDefenses, rivals: league?.rivals,
@@ -134,6 +139,7 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
   const history: LoggedTurn[] = []
   const contributions = new Map<string, ContributionTotals>()
   const stats = start.version === FIXTURE_START_V2 ? new Map<string, MatchStats>() : undefined
+  const rivalAppearances = new Set<string>()
   const opponentPlans: C[][] = []
   for (const [index, orders] of pending.turns.entries()) {
     const stored = pending.opponentPlans?.[index] as C[] | null | undefined
@@ -142,6 +148,13 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
     const reply = stored ?? opponent(match, 1)
     opponentPlans.push(reply.map(order => ({ ...order })))
     const next = resolve(match, [orders as C[], reply])
+    if (start.rivalry) {
+      for (const athlete of match.athletes) if (athlete.rivalId) rivalAppearances.add(athlete.rivalId)
+      for (const event of next.events) {
+        const cue = event.cue
+        if (cue?.type === 'line-change') for (const athlete of cue.athletes) if (athlete.rivalId) rivalAppearances.add(athlete.rivalId)
+      }
+    }
     tallyFixtureTurn(contributions, start, match, next.events, stats)
     history.push({ turn: match.turn, score: next.match.score, events: next.events })
     match = next.match
@@ -152,7 +165,7 @@ function replay<S extends VersionedMatch, C extends PlanCommand>(
       throw new Error('The match focus does not match the saved plays.')
     }
   }
-  return { match, history, opponentPlans, opponent, contributions, stats }
+  return { match, history, opponentPlans, opponent, contributions, stats, rivalAppearances }
 }
 
 function replayFromStart(pending: NonNullable<Club['pending']>, start: FixtureStart) {
@@ -261,9 +274,12 @@ export function saveClubTurn(
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
   // Rebuild from the committed orders so resuming or retrying cannot duplicate match credit.
-  const { contributions, stats, history } = replayFromStart(next.pending, pending.start)
-  const settle = (score: typeof match.score, players: typeof match.athletes, played?: ReturnType<typeof hockey.clubAppearances>) =>
-    settleFieldwork(next, settleFixture(next, score, players, played, contributions, stats), history.flatMap(turn => turn.events))
+  const { contributions, stats, history, rivalAppearances } = replayFromStart(next.pending, pending.start)
+  const settle = (score: typeof match.score, players: typeof match.athletes, played?: ReturnType<typeof hockey.clubAppearances>) => {
+    const settled = settleFieldwork(next, settleFixture(next, score, players, played, contributions, stats), history.flatMap(turn => turn.events))
+    return pending.start?.rivalry && pending.start.rival
+      ? settleAthleteRivalries(next, settled, fixture, history, pending.start.rival.lineup, rivalAppearances) : settled
+  }
   if (fixture.sport === 'basketball' && (match as basketball.Match).rotation) {
     const game = match as basketball.Match
     const rotation = game.rotation!

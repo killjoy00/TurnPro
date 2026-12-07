@@ -15,6 +15,7 @@ import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abili
 import type { Fixture, Sport } from './league.ts'
 import { validRivalPreparation, type RivalPreparation } from './rival-strategy.ts'
 import { PERSONNEL_POLICY } from './rival-policy.ts'
+import { validRivalryFixture, type RivalryFixture } from './athlete-rivalries.ts'
 
 export const FIXTURE_START_V1 = 1
 export const FIXTURE_START_V2 = 2
@@ -38,6 +39,7 @@ export type FixtureStart = SportStart & {
   identities?: AthleteIdentity[]
   rival?: FixtureRival
   preparation?: RivalPreparation
+  rivalry?: RivalryFixture
   opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
     | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8 | typeof PERSONNEL_POLICY
   starters: string[]
@@ -121,6 +123,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const capturedStyle = sport === 'basketball' ? value.defense : sport === 'soccer' ? (Array.isArray(match.shapes) ? match.shapes[1] : undefined) : value.style
   if (value.preparation !== undefined && ((opponent as FixtureRival | undefined)?.version !== 2 || !validRivalPreparation(value.preparation, sport, capturedStyle))) return false
   const opponentLineup = (opponent as FixtureRival | undefined)?.lineup
+  if (value.rivalry !== undefined ? !opponentLineup || match.rivalEvidence !== 1 || !validRivalryFixture(value.rivalry, opponentLineup)
+    : match.rivalEvidence !== undefined) return false
   const lineup = match.rivalLineups
   if (opponentLineup && (sport === 'hockey' || sport === 'football')) {
     if (!Array.isArray(lineup) || lineup.length !== 2 || lineup[0] !== null || !Array.isArray(lineup[1])

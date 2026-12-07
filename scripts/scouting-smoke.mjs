@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
+import * as basketball from '../src/basketball.ts'
 import { createClub, recruit, setStarter, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
 import { teamCombinations } from '../src/team-building.ts'
 
@@ -14,6 +15,7 @@ const capture = (target, name) => visuals && target.screenshot({ path: join(visu
 const section = (page, name) => page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name, exact: true }).click()
 const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
 const errors = []
+const openReport = page => page.locator('.opponent-report > summary').click()
 const browser = await chromium.launch()
 
 async function openClub(page, club) {
@@ -60,6 +62,7 @@ try {
     ['football', 'Blitz-heavy', /edge rush/],
   ]) {
     await openClub(desktop, createClub(sport))
+    await openReport(desktop)
     const report = desktop.getByRole('region', { name: 'Forge scouting report' })
     assert.match(await report.innerText(), new RegExp(system))
     assert.match(await report.innerText(), response)
@@ -77,6 +80,7 @@ try {
   const alternative = teamCombinations(tiredClub,nextFixture(tiredClub)).find(pair=>pair.plan)
   assert.ok(alternative)
   await openClub(desktop,tiredClub)
+  await openReport(desktop)
   const partnerships = desktop.locator('.scout-combinations')
   await partnerships.locator('summary').click()
   const card = partnerships.locator('.partnership-card').filter({hasText:alternative.title})
@@ -92,6 +96,7 @@ try {
       i===0?new Map([[active.pending.start.starters[0],{assists:3,shots:3,makes:3}]]):undefined)
   }
   await openClub(desktop,rematchClub)
+  await openReport(desktop)
   const rematch=desktop.getByRole('region',{name:'Forge scouting report'})
   assert.match(await rematch.locator('.rematch-preparation').innerText(),/3 assists · Season 1, fixture 1/)
   assert.match(await rematch.innerText(),/Deny passes/)
@@ -107,6 +112,7 @@ try {
     if (fixture.stage === 'regular') first.league.otherResults.push([0, 0])
   }
   await openClub(phone, nextSeason(first, 'hockey'))
+  await openReport(phone)
   const report = phone.getByRole('region', { name: 'Forge scouting report' })
   await report.getByText('Offseason roster changes', { exact: true }).tap()
   assert.match(await report.locator('.scout-changes').innerText(), /joined from the academy/)
@@ -117,6 +123,7 @@ try {
   await capture(report, 'offseason-hockey-roster-phone')
 
   await openClub(phone, createClub('hockey'))
+  await openReport(phone)
   assert.match(await report.innerText(), /Aggressive forecheck/)
   assert.match(await report.innerText(), /bank pass with Show at the boards/)
   const focus = phone.getByRole('combobox', { name: 'Match focus' })
@@ -136,6 +143,7 @@ try {
   await phone.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.match(await phone.locator('#match-focus').innerText(), /Beat the forecheck/)
   await phone.getByRole('button', { name: 'Back to club' }).tap()
+  await openReport(phone)
   assert.match(await report.innerText(), /Aggressive forecheck/)
   assert.equal(await report.getByRole('button', { name: /Set focus/ }).count(), 0)
   function nextAcademySeason(club) {
@@ -172,6 +180,32 @@ try {
   assert.ok(await phone.locator('#alumni-season-history').isVisible())
   assert.equal(await phone.locator('[data-slot="2"] option[value="cruz"]').count(), 0)
   await capture(phone.locator('.club-alumni'), 'academy-alumni-phone')
+
+  let rivalry = beginClubFixture(createClub('basketball'))
+  const session = openClubFixture(rivalry)
+  let match = session.match
+  while (rivalry.pending) {
+    const reply = session.opponent(match, 1)
+    const played = basketball.resolveTurn(match, [[], reply])
+    rivalry = saveClubTurn(rivalry, [], played.match, undefined, reply, played.events)
+    match = played.match
+  }
+  const personalRival = rivalry.athleteRivalries.athletes[0]
+  while (nextFixture(rivalry).rival !== personalRival.club) rivalry = finish(rivalry)
+  await openClub(phone, rivalry)
+  const brief = phone.getByRole('article', { name: 'Returning athlete rival' })
+  assert.match(await brief.innerText(), /Quinn · #03/)
+  assert.match(await brief.innerText(), /Training rank 1/)
+  assert.equal(await phone.locator('.opponent-report').evaluate(node => node.open), false)
+  assert.ok(await phone.getByRole('combobox', { name: 'Match focus' }).isVisible())
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(phone.locator('.fixture-spotlight'), 'athlete-rival-workflow-phone')
+  await section(phone, 'Schedule')
+  await phone.getByText('Athlete rivalries', { exact: true }).tap()
+  assert.match(await phone.locator('.career-rival-history').innerText(), /Comets 0–3 Forge/)
+  await section(phone, 'Overview')
+  await phone.getByRole('button', { name: 'Play fixture', exact: true }).tap()
+  assert.equal((await save(phone)).pending.start.rivalry.featured.id, personalRival.id)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

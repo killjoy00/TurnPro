@@ -1,7 +1,8 @@
 import { openingPlaybook, PLAYBOOK_OPTIONS, scoutPlaybook, setClubPlaybook } from './club-playbooks.ts'
 import { cancelCourse, cancelFieldwork, courseProgress, eligibleCourseWeeks, enrollCourse, fieldworkOptions, fieldworkProgress, runCourseSession, startFieldwork } from './club-coaching.ts'
+import { rivalCounter, rivalPhase, rivalTitle, scheduledRivalries } from './athlete-rivalries.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
-import { parseStatGoal, roleStatGoal } from './match-stats.ts'
+import { parseStatGoal, roleStatGoal, statName } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
 import { applyDevelopmentRole, displacedDevelopmentGoals } from './development-planning.ts'
@@ -84,6 +85,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let choosingSeason = false
   let benchChoice: BasketballBenchChoice | undefined
   let playbookOpen = false
+  let opponentReportOpen = false
   let signingDraft: { incoming: string; departure?: string } | undefined
   let openAlumnus: string | undefined
   let chosenFocus: FocusId | '' | undefined
@@ -517,6 +519,30 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       if (fixture?.sport === 'football') return `${slot < 11 ? 'Offense' : 'Defense'} · ${player.role}`
       return player.role
     }
+    const rivalsForFixture = fixture && scout?.lineup ? scheduledRivalries(club, fixture, scout.lineup) : []
+    const featuredId = club.pending?.start?.rivalry?.featured?.id ?? (!club.pending ? rivalsForFixture[0]?.id : undefined)
+    const featured = rivalsForFixture.find(entry => entry.id === featuredId)
+    const featuredPlayer = scout?.lineup?.find(entry => entry.rivalId === featuredId)
+    const rivalBrief = featured && featuredPlayer ? `<article class="career-rival-card" aria-label="Returning athlete rival">
+      <canvas data-rival-portrait="${featured.id}" data-name="${featured.name}" data-rival="${featured.club}" aria-hidden="true"></canvas>
+      <div><small>${rivalPhase[featured.phase]} · ${rivalTitle[featured.reason]}</small>
+        <h4>${featured.name} · #${featuredPlayer.number}</h4>
+        <p>${scoutRole(featuredPlayer)} · ${featuredPlayer.specialty}
+          ${featuredPlayer.build?.technique ? ` · ${TECHNIQUES[featuredPlayer.build.technique].label}` : ''}
+          ${featuredPlayer.signature ? ` · ${SIGNATURES[featuredPlayer.signature].label}` : ''}</p>
+        <p>Training rank ${featuredPlayer.training}${featured.camps ? ` · ${featured.camps} rivalry ${featured.camps === 1 ? 'session' : 'sessions'} earned` : ''}</p>
+        <p>${rivalCounter(featured.sport, featured.reason)}</p>
+      </div></article>` : ''
+    const personalRecords = club.athleteRivalries?.athletes.length ? `<details class="club-panel career-rival-history">
+      <summary>Athlete rivalries</summary>
+      <ul>${club.athleteRivalries.athletes.map(entry => `<li>
+        <canvas data-rival-portrait="${entry.id}" data-name="${entry.name}" data-rival="${entry.club}" aria-hidden="true"></canvas>
+        <div><b>${entry.name} · ${rivalTitle[entry.reason]}</b>
+          <p>${entry.club} · ${SPORT[entry.sport]} · ${rivalPhase[entry.phase]}</p>
+          <p>Rivalry began in season ${entry.first.season}, fixture ${entry.first.fixture + 1} · Comets ${entry.first.score.join('–')} ${entry.club}</p>
+          <p>Comets record · ${entry.wins}W ${entry.draws}D ${entry.losses}L · Latest ${entry.last.score.join('–')} in season ${entry.last.season}, fixture ${entry.last.fixture + 1}</p>
+          ${entry.last.duel ? `<p>${statName(entry.last.duel.stat)} · ${profile(entry.last.duel.athlete).name} vs ${entry.name} · Won by ${entry.last.duel.winner === 0 ? profile(entry.last.duel.athlete).name : entry.name}</p>` : ''}</div>
+      </li>`).join('')}</ul></details>` : ''
     const opposition = (players: RivalPlayer[]) => players.map(player => `<li><b>#${player.number} ${player.name}</b>
       <span>${scoutRole(player)} · ${player.specialty}${player.signature ? ` · ${SIGNATURES[player.signature].label}` : ''}</span></li>`).join('')
     const rivalPlayers = fixture && scout?.lineup && scout.threats ? `<div class="scout-lineup">
@@ -593,13 +619,14 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         <span>vs</span>
         <div><canvas data-club-crest="${fixture.rival}" width="60" height="60" aria-hidden="true"></canvas><b>${fixture.rival}</b></div>
       </div><p class="fixture-venue">${location(fixture)}</p>` : ''}
-      ${scouting}
+      ${rivalBrief}
       ${series ? seriesReport(series) : ''}
       ${outcome && outcome !== 'Finished' ? `<p class="league-outcome"><b>${outcome}</b>${rank ? ` · League rank ${rank}` : ''}</p>` : ''}
       ${thisSeasonCups.length ? `<p class="cup-titles">This season · ${thisSeasonCups.map(sport => SPORT[sport] + ' Cup').join(' · ')}</p>` : ''}
       ${fixture?.stage === 'cup' ? '<p class="muted">Win to lift the cup. A draw leaves it with the rival. League standings are separate.</p>' : ''}
       ${playbookPanel}${benchSetup}${focusPicker}
       ${fixture && editable && certified.includes(fixture.sport) ? '<div class="club-actions"><button type="button" data-action="rehearse">Rehearse upcoming fixture</button></div>' : ''}
+      ${scouting ? `<details class="opponent-report" ${opponentReportOpen ? 'open' : ''}><summary>Scouting and lineup advice</summary>${scouting}</details>` : ''}
       </section>`
     const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
       <dl class="season-scorecard"><div><dt>League rank</dt><dd>${rank || '—'}</dd></div><div><dt>League points</dt><dd>${wins * 3 + draws}</dd></div>
@@ -773,7 +800,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
           </div></details>
         </section>
-        <div>${leaguePanel}<details class="club-panel rival-records"><summary>Rival records</summary>
+        <div>${personalRecords}${leaguePanel}<details class="club-panel rival-records"><summary>Club rival records</summary>
           <div class="schedule-scroll"><table class="schedule"><thead><tr><th scope="col">Club</th>
             <th scope="col">Basketball defense</th><th scope="col">Soccer defense</th><th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
           </tr></thead><tbody>${rivalRows}</tbody></table></div></details>
@@ -783,6 +810,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     </div>`
     paintClubHub(container)
     container.querySelector('.club-status')!.textContent = message
+    const opponentReport = container.querySelector<HTMLDetailsElement>('.opponent-report')
+    opponentReport?.addEventListener('toggle', () => {
+      if (opponentReport.isConnected) opponentReportOpen = opponentReport.open
+    })
     const seasonLog = container.querySelector<HTMLDetailsElement>('#club-athlete-season')!
     seasonLog.addEventListener('toggle', () => {
       if (seasonLog.isConnected) seasonLogOpen = seasonLog.open

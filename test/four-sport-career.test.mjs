@@ -113,6 +113,7 @@ test('a four-sport season plays 12 league fixtures, four cups, and four legs for
   assert.deepEqual(readClub(JSON.stringify(club)), club)
 
   const finalist = { ...club, results: itinerary.map(() => [2, 0]) }
+  delete finalist.athleteRivalries
   assert.deepEqual(seasonSchedule(finalist, 1).slice(16).map(fixture => fixture.sport), SPORTS)
   let completed = finalist
   while (nextFixture(completed)) completed = playFixture(completed)
