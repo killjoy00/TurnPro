@@ -8,7 +8,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | 'action-sequences'
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | 'action-sequences' | 'reception-sequences'
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -35,6 +35,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     keepers: newAtlas(sources.keepers),
     'football-contact': newAtlas(sources['football-contact']),
     'action-sequences': newAtlas(sources['action-sequences']),
+    'reception-sequences': newAtlas(sources['reception-sequences']),
     'basketball-motion': newAtlas(sources['basketball-motion']),
     'soccer-motion': newAtlas(sources['soccer-motion']),
     'hockey-motion': newAtlas(sources['hockey-motion']),
@@ -84,7 +85,7 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
     paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport),
-      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet === 'action-sequences')
+      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet === 'action-sequences' || sprite.sheet === 'reception-sequences')
     if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
     if (sport && (look.cut !== 'balanced' || look.shoulders !== 1)) {
@@ -133,6 +134,13 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
   return true
 }
 
+function receptionArt(sport: Sport, pose: AthletePose, keeper: boolean) {
+  if (sport === 'basketball' && pose === 'rebound') return 'glass-rebound'
+  if (sport === 'soccer' && pose === 'save' && keeper) return 'keeper-dive'
+  if (sport === 'hockey' && pose === 'save' && keeper) return 'butterfly-save'
+  if (sport === 'football' && pose === 'catch') return 'secure-catch'
+}
+
 function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
   if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
     ? { sheet: 'hockey', col: 3, row, width: 240 }
@@ -147,6 +155,10 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
     const view = facing === 2 ? 1 : facing === 6 ? 2 : 0
     return { sheet: `${sport}-motion`, col, row: view * 3 + row,
       width: sport === 'hockey' ? 180 : MOTION_CELL, height: MOTION_CELL }
+  }
+  if (phase < 11 && receptionArt(sport, pose, keeper)) {
+    return { sheet: 'reception-sequences', row: sportColumn[sport], col: phase < 2 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3,
+      width: 192, ...(keeper && (sport === 'soccer' || sport === 'hockey') ? { keeper: sport } : {}) }
   }
   if (!keeper && phase > 0 && phase < 10 && (
     sport === 'basketball' && pose === 'shoot' || sport === 'football' && pose === 'pass'
@@ -184,7 +196,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   const sourceWidth = sprite.width ?? CELL
   const cellWidth = sourceWidth * CELL / cellHeight
   const basketball = sport === 'basketball'
-  const sequence = sprite.sheet === 'action-sequences'
+  const sequence = sprite.sheet === 'action-sequences' || sprite.sheet === 'reception-sequences'
   const width = basketball ? (sequence ? 156 : 120) : sport === 'hockey' ? 196
     : sprite.keeper ? 162 : sequence ? 144 : sprite.sheet === 'football-contact' ? 128 : 100
   const height = basketball ? 170 : 122
@@ -209,9 +221,9 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
     else paintCelebration(ctx, source.image, sport, look, cellWidth, FEET, phase)
     canvas.dataset.celebrationFrame = String(phase)
     delete canvas.dataset.actionArt
-  } else if (sequence && style) {
+  } else if (sequence) {
     ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
-    canvas.dataset.actionArt = style
+    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? style!
     canvas.dataset.actionKeyframe = String(sprite.col)
   } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],

@@ -132,8 +132,47 @@ try {
   await capture(phone, 'phone-camera')
   await phone.locator('#commit').tap()
   assert.equal(await phone.locator('.court').getAttribute('data-camera'), null)
+
+  let coaching = createClub('football')
+  coaching.coaching = { completed: { specialist: 1, crossSport: 0 }, active: null }
+  await phone.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), coaching)
+  await phone.reload()
+  await phone.getByRole('button', { name: 'Club season', exact: true }).tap()
+  await section(phone, 'Training')
+  await phone.getByLabel('Field assignment').selectOption('fake-conversion')
+  await phone.getByRole('button', { name: 'Assign Reed', exact: true }).tap()
+  assert.match(await phone.locator('#fieldwork-heading + .coach-active').innerText(), /0\/2 weeks credited/)
+  assert.equal(JSON.parse(await saved(phone)).coaching.assignment.athlete, 'reed')
+  await capture(phone, 'field-assignment')
+  await section(phone, 'Overview')
+  assert.equal(await phone.getByLabel('Match focus').inputValue(), 'fake-conversion')
+  assert.match(await phone.locator('.fixture-focus').innerText(), /Reed · Eligible for credit/)
+  assert.equal(await phone.getByRole('button', { name: 'Rehearse upcoming fixture' }).count(), 0)
+
+  for (let i = 0; i < 2; i++) {
+    const sample = beginClubFixture(coaching)
+    coaching = settleFixture(sample, [0, 1], openClubFixture(sample).match.athletes)
+  }
+  coaching.coaching.certifications = { football: { athlete: 'reed', focus: 'fake-conversion', season: 1, fixtures: [0, 1] } }
+  await phone.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), coaching)
+  await phone.reload()
+  await phone.getByRole('button', { name: 'Club season', exact: true }).tap()
+  const unchanged = await saved(phone)
+  await phone.getByRole('button', { name: 'Rehearse upcoming fixture' }).tap()
+  const retry = phone.getByRole('button', { name: 'Retry last turn' })
+  assert.ok(await retry.isDisabled())
+  await phone.locator('#commit').tap()
+  const previous = await phone.locator('.timeline').first().innerText()
+  await retry.tap()
+  assert.equal(await phone.locator('.timeline').count(), 0)
+  await phone.locator('#commit').tap()
+  assert.equal(await phone.locator('.timeline').first().innerText(), previous)
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await capture(phone, 'rehearsal')
+  await phone.getByRole('button', { name: 'Back to club' }).tap()
+  assert.equal(await saved(phone), unchanged)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }
-console.log('Preseason goals and branch changes, both build trials, desktop matchup cards, and phone camera jumps passed.')
+console.log('Preseason goals, build trials, camera jumps, coaching assignment, rehearsal retry and career save isolation passed.')

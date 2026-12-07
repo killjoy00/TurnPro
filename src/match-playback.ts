@@ -59,7 +59,7 @@ export async function playResolution(
     return { left: `${projected.x * 100}%`, top: `${projected.y * 100}%` }
   }
 
-  const ballLift = (lift: number) => `-50% calc(-50% - ${lift}px)`
+  const ballLift = (lift: number, reach = 0) => `calc(-50% + ${reach}px) calc(-50% - ${lift}px)`
 
   async function animate(element: HTMLElement, frames: Keyframe[], duration: number, easing = 'ease-out') {
     if (signal.aborted) return
@@ -83,7 +83,7 @@ export async function playResolution(
   }
 
   async function inPose(id: string, pose: AthletePose, task: () => Promise<void>,
-    direction?: number, cycle = 390, firstTime = false,
+    direction?: number, cycle = 390, firstTime = false, contactAt?: Promise<void>,
   ) {
     const marker = markers.get(id)
     const canvas = marker?.querySelector<HTMLCanvasElement>('.hooper, .field-athlete')
@@ -97,7 +97,7 @@ export async function playResolution(
     let previousHeading = -1
     const render = (frame: number) => {
       const heading = facing()
-      if (!signal.aborted && (frame !== previousFrame || heading !== previousHeading)) {
+      if (!signal.aborted && marker.dataset.pose === pose && (frame !== previousFrame || heading !== previousHeading)) {
         drawPose(canvas, player, heading, pose, frame)
         previousFrame = frame
         previousHeading = heading
@@ -119,7 +119,7 @@ export async function playResolution(
     try {
       if (timing?.windup) {
         start(elapsed => Math.min(3, Math.floor(elapsed * 4 / timing.windup)))
-        await pause(timing.windup)
+        await (contactAt ?? pause(timing.windup))
         cancelAnimationFrame(nextFrame)
       }
       if (signal.aborted) return
@@ -137,8 +137,10 @@ export async function playResolution(
       cancelAnimationFrame(nextFrame)
       const side = holder ? players.get(holder)?.team : undefined
       const stance = holder === id ? 'dribble' : side !== undefined && side !== player.team ? 'guard' : 'ready'
-      if (!signal.aborted) drawPose(canvas, player, facing(), stance)
-      delete marker.dataset.pose
+      if (marker.dataset.pose === pose) {
+        if (!signal.aborted) drawPose(canvas, player, facing(), stance)
+        delete marker.dataset.pose
+      }
     }
   }
 
@@ -297,13 +299,13 @@ export async function playResolution(
     }
   }
 
-  async function receiveBall(landing: number) {
+  async function receiveBall(landing: number, reach = 0) {
     const cushion = landing ? landing * .48 : hockey ? 0 : 3
     ball.dataset.flight = 'receive'
     try {
       await animate(ball, [
-        { translate: ballLift(landing), scale: 1.05 },
-        { translate: ballLift(cushion), scale: .93, offset: .54 },
+        { translate: ballLift(landing, reach), scale: 1.05 },
+        { translate: ballLift(cushion, reach * .44), scale: .93, offset: .54 },
         { translate: ballLift(0), scale: 1 },
       ], football ? 184 : hockey ? 105 : 142)
     } finally {
@@ -312,7 +314,7 @@ export async function playResolution(
     }
   }
 
-  async function flyBall(from: Point, to: Point, duration: number, launch: number, peak: number, landing: number) {
+  async function flyBall(from: Point, to: Point, duration: number, launch: number, peak: number, landing: number, reach = 0) {
     const frames = flightFrames(from, to, launch, peak, landing)
     const start = project(from)
     const end = project(to)
@@ -322,12 +324,12 @@ export async function playResolution(
     shadow.setAttribute('aria-hidden', 'true')
     board.append(shadow)
     particles.add(shadow)
-    Object.assign(ball.style, location(to), { translate: ballLift(landing), rotate: football ? `${heading}deg` : '0deg' })
+    Object.assign(ball.style, location(to), { translate: ballLift(landing, reach), rotate: football ? `${heading}deg` : '0deg' })
     ball.dataset.flight = 'airborne'
     try {
       await Promise.all([
         animate(ball, frames.map(({ point, offset, lift }) => ({
-          ...location(point), offset, translate: ballLift(lift), scale: 1 + lift * .003,
+          ...location(point), offset, translate: ballLift(lift, reach * offset ** 2), scale: 1 + lift * .003,
           rotate: football ? `${heading + 13 * Math.sin(offset * 6 * Math.PI) * Math.sin(offset * Math.PI)}deg`
             : `${offset * (basketball ? 240 : 360)}deg`,
         })), duration, 'linear'),
@@ -611,17 +613,31 @@ export async function playResolution(
         const thrown = cue.action === 'pass' || cue.action === 'interception'
         const role = cue.action === 'kick' && football ? 'kick' : hard ? 'shoot'
           : handoff ? 'handoff' : thrown ? 'pass' : cue.action === 'carry' ? 'dribble' : undefined
+        // A pad save may leave the puck loose at the keeper's position.
+        const keeper = event.kind === 'save' ? cue.holder ?? [...players.values()].find(player => {
+          const at = positions.get(player.id)
+          return player.role === 'GK' && at?.x === cue.to.x && at.y === cue.to.y
+        })?.id : undefined
+        const catchPose: AthletePose | undefined = keeper ? 'save'
+          : basketball && cue.action === 'rebound' ? 'rebound'
+          : football && thrown && cue.holder && cue.holder !== sender ? 'catch' : undefined
+        const contactAthlete = keeper ?? cue.holder
+        const incoming = travelDirection(cue.to, cue.via ?? cue.from)
         const move = cue.receive
         if (football) footballScorer = move?.athlete
         const receiver = move && markers.get(move.athlete)
-        const catchReceiver = cue.holder ? markers.get(cue.holder) : undefined
+        const catchReceiver = contactAthlete ? markers.get(contactAthlete) : undefined
         const senderHeight = source?.querySelector('canvas')?.getBoundingClientRect().height ?? 50
-        const receiverHeight = catchReceiver?.querySelector('canvas')?.getBoundingClientRect().height ?? senderHeight
+        const receiverBox = catchReceiver?.querySelector('canvas')?.getBoundingClientRect()
+        const receiverHeight = receiverBox?.height ?? senderHeight
+        const hands = catchPose === 'rebound' ? .81 : catchPose === 'save' && !hockey ? .25 : football && catchPose ? .57 : undefined
+        const signedReach = incoming >= 3 && incoming <= 5 ? -1 : 1
+        const reach = (receiverBox?.width ?? 30) * signedReach * (catchPose === 'save' && !hockey ? .31 : hands ? .19 : 0)
         const airborne = broadcast && (cue.delivery === 'cross' || basketball && (hard || thrown)
-          || football && (hard || thrown))
+          || football && (hard || thrown) || hands !== undefined)
         const launch = airborne && cue.delivery !== 'cross'
           ? hard ? basketball ? senderHeight * .63 : senderHeight * .13 : senderHeight * .42 : 0
-        const landing = airborne && catchReceiver ? receiverHeight * (cue.delivery === 'cross' ? .06 : .34) : 0
+        const landing = airborne && catchReceiver ? receiverHeight * (hands ?? (cue.delivery === 'cross' ? .06 : .34)) : 0
         const peak = Math.max(cue.delivery === 'cross' ? 20 : 10, senderHeight * (hard ? .58 : football ? .34 : .18))
         const simpleArc = !broadcast && (cue.delivery === 'cross' || basketball && hard || football && (cue.action === 'pass' || cue.action === 'kick'))
         let arrival: Promise<unknown> | undefined
@@ -632,34 +648,38 @@ export async function playResolution(
           return move.athlete === sender ? task() : inPose(move.athlete, 'run', task,
             travelDirection(move.from, move.to))
         } : undefined
-        const reception = async () => {
-          // A pad save may leave the puck loose at the keeper's position.
-          const keeper = event.kind === 'save' ? cue.holder ?? [...players.values()].find(player => {
-            const at = positions.get(player.id)
-            return player.role === 'GK' && at?.x === cue.to.x && at.y === cue.to.y
-          })?.id : undefined
-          const incoming = travelDirection(cue.to, cue.via ?? cue.from)
+        const reception = async (contactAt?: Promise<void>) => {
+          const held = () => {
+            if (cue.holder) {
+              holder = cue.holder
+              updateHolder(holder)
+            }
+          }
           if (keeper) {
-            await inPose(keeper, 'catch', async () => {
+            await inPose(keeper, 'save', async () => {
+              feedback.sound('receive')
+              held()
               if (hockey) await iceSpray(cue.to, cue.from)
-              else await Promise.all([receiveBall(landing), touch(cue.to, 'glove')])
-            }, incoming)
+              else await Promise.all([receiveBall(landing, reach), touch(cue.to, 'glove')])
+            }, incoming, undefined, false, contactAt)
           } else if (cue.holder && ['rebound', 'strip', 'interception'].includes(cue.action)) {
             if (event.kind === 'turnover') impactShown = feedback.impact(event)
             const title = cue.action === 'rebound'
               ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             const name = players.get(cue.holder)?.name
-            feedback.sound('receive')
-            await inPose(cue.holder, 'catch', async () => {
-              await Promise.all([receiveBall(landing), courtSignal(cue.to, 'possession', title, name)])
-            }, incoming)
+            await inPose(cue.holder, catchPose ?? 'catch', async () => {
+              feedback.sound('receive')
+              held()
+              await Promise.all([receiveBall(landing, reach), courtSignal(cue.to, 'possession', title, name)])
+            }, incoming, undefined, false, contactAt)
           } else if (cue.action === 'pass' && cue.holder && cue.holder !== sender) {
             const kind = football || basketball ? 'gather' : hockey ? 'stick' : 'trap'
-            feedback.sound('receive')
             await inPose(cue.holder, 'catch', async () => {
-              await Promise.all([receiveBall(landing), touch(cue.to, kind)])
-            }, incoming)
+              feedback.sound('receive')
+              held()
+              await Promise.all([receiveBall(landing, reach), touch(cue.to, kind)])
+            }, incoming, undefined, false, contactAt)
           }
         }
         const release = async () => {
@@ -673,10 +693,16 @@ export async function playResolution(
             const to = points[index]
             const bank = broadcast && hockey && cue.via && index === 2
             if (bank) feedback.sound('board')
-            const throwBall = airborne ? flyBall(from, to, duration, launch, peak, landing)
+            const finalSegment = index === points.length - 1
+            const throwBall = airborne ? flyBall(from, to, duration, launch, peak, finalSegment ? landing : 0, finalSegment ? reach : 0)
               : simpleArc ? animate(ball, flightFrames(from, to, 0, 15, 0).map(({ point, offset, lift }) =>
                 ({ ...location(point), offset, translate: ballLift(lift) })), duration, 'linear')
                 : travel(ball, from, to, duration)
+            if (broadcast && finalSegment && catchPose && contactAthlete && contactAthlete !== sender) {
+              // Start loading while the ball travels. The flight promise owns the contact frame.
+              const windup = actionTiming(sport, catchPose)?.windup ?? 0
+              arrival = pause(Math.max(0, duration - windup)).then(() => reception(throwBall))
+            }
             Object.assign(ball.style, location(to))
             await Promise.all([throwBall, airborne ? undefined : trace(from, to, duration),
               bank ? iceSpray(from, points[0]) : undefined,

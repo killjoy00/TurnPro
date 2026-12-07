@@ -148,6 +148,7 @@ export interface FixtureFeedback {
   focus?: MatchFocus
   reward?: string
   recap?: ReturnType<typeof fixtureRecap>
+  fieldworkMet?: boolean
 }
 
 export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
@@ -156,6 +157,8 @@ export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   venueHost: VenueHost
   entrance?: { stage:'regular'|'cup'|'final'; week:number }
   focus?: MatchFocus
+  rehearsal?: { rewind(): void; canRewind(): boolean }
+  fieldwork?: { athlete: string; met: boolean }
   reviewAthlete(id: string): void
   opponent(match: S, team: Team): C[]
   saveTurn(orders: readonly C[], match: S, formation: Formation | undefined, opponent: readonly C[],
@@ -246,8 +249,15 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let steps: readonly PracticeStep[] = []
   let coached = false
   let guidedMatch = false
-  let feedback: FixtureFeedback = { milestones: [], focus: season?.focus }
+  let feedback: FixtureFeedback = { milestones: [], focus: season?.focus, fieldworkMet: season?.fieldwork?.met }
   const focusPanel = element('match-focus')
+  const fieldworkPanel = element('match-fieldwork')
+  const rehearsalTools = element('rehearsal-tools')
+  const rewindButton = element<HTMLButtonElement>('rehearsal-rewind')
+  rehearsalTools.hidden = !season?.rehearsal
+  rewindButton.addEventListener('click', () => {
+    if (!playback) season?.rehearsal?.rewind()
+  }, { signal })
   let guidedStep: PracticeStep | undefined
   const matchesStep = (order: C, step: PracticeStep) =>
     order.athlete === step.athlete && order.kind === step.kind && order.target === step.target
@@ -316,7 +326,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
   }
-  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, venuePicker, planJumps, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions]
+  const planningControls = [teamOrder, compactView, cameraFocus, athletePicker, venuePicker, planJumps, markers, lineup, budgetPreset, practice, checklist, formationPanel, defensiveSchemePanel, tacticsPanel, benchPanel, orders, assignmentToggle, actions, rewindButton]
   function endPlayback() {
     playback?.abort()
     playback = undefined
@@ -972,6 +982,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   defenseForecast.addEventListener('toggle', renderDefenseForecast, { signal })
 
   function renderPlan() {
+    rewindButton.disabled = !season?.rehearsal?.canRewind()
+    fieldworkPanel.hidden = !season?.fieldwork
+    if (season?.fieldwork) {
+      const fieldwork = feedback.fieldworkMet ? 'Play verified. Credit is awarded when the fixture ends.' : 'Complete the selected focus with this athlete.'
+      const text = `Coaching assignment · ${season.fieldwork.athlete} · ${fieldwork}`
+      if (fieldworkPanel.textContent !== text) fieldworkPanel.textContent = text
+    }
     const focus = feedback.focus
     focusPanel.hidden = !focus
     focusPanel.classList.toggle('focus-earned', Boolean(focus?.athlete))

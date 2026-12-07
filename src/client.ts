@@ -10,6 +10,7 @@ import rosterPortraits from './art/roster-portraits.webp'
 import backArt from './art/backs.webp'
 import keeperArt from './art/keepers.webp'
 import actionSequences from './art/action-sequences.webp'
+import receptionSequences from './art/reception-sequences.webp'
 import footballContactArt from './art/football-contact.webp'
 import basketballMotion from './art/basketball-motion.webp'
 import soccerMotion from './art/soccer-motion.webp'
@@ -33,6 +34,7 @@ import { chooseMasteryBranch, clubAthlete, development, equip, equipSignature, l
 import { beginClubFixture, openClubFixture, saveClubTurn, upgradeClubFixture, type BasketballBenchChoice } from './club-fixture.ts'
 import { BRANCH_MASTERY, DRILLS, specialtyRank } from './progression.ts'
 import { mountClub } from './club-view.ts'
+import { fieldworkAchievement, fieldworkProgress } from './club-coaching.ts'
 import { createBuildTrial, equippedLoadout, type BuildTrial } from './build-comparison.ts'
 import type { BuildDraft } from './build-comparison-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
@@ -570,7 +572,7 @@ const startGuide = document.getElementById('start-guide') as HTMLButtonElement
 const skipGuide = document.getElementById('skip-guide') as HTMLButtonElement
 const resumeQuick = document.getElementById('resume-quick') as HTMLButtonElement
 let guideSeen = false
-let screen: 'quick' | 'club' | 'fixture' | 'trial' = 'quick'
+let screen: 'quick' | 'club' | 'fixture' | 'trial' | 'rehearsal' = 'quick'
 let returningBuild: BuildDraft | undefined
 let route = new AbortController()
 let club: Club | null = null
@@ -650,7 +652,7 @@ function changeScreen(next: typeof screen) {
   quickMode.hidden = next !== 'quick'
   document.getElementById('restart')!.hidden = next !== 'quick'
   document.getElementById('quick-defense')!.hidden = next !== 'quick'
-  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' ? 'Back to club' : next === 'trial' ? 'Back to builds' : 'Club season'
+  clubNav.textContent = next === 'club' ? 'Quick match' : next === 'fixture' || next === 'rehearsal' ? 'Back to club' : next === 'trial' ? 'Back to builds' : 'Club season'
   renderQuickStart()
 }
 
@@ -693,6 +695,10 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   const session = openClubFixture(active)
   if (active !== club) updateClub(active)
   changeScreen('fixture')
+  const assignment = fieldworkProgress(active)
+  const fieldwork = assignment?.available && active.pending?.focus?.id === assignment.focus
+    ? { athlete: profile(assignment.athlete).name, met: session.history.some(turn => fieldworkAchievement(assignment, turn.events)) }
+    : undefined
   const saveTurn = (orders: readonly PlanCommand[], match: VersionedMatch, formation: football.Formation | undefined,
     opponent: readonly PlanCommand[], events: readonly TurnEvent[]) => {
     const previous = club!
@@ -700,8 +706,9 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
     const starting = previous.pending?.start
     const earned = pendingFocus && creditFocus(pendingFocus, events)
     const next = saveClubTurn(previous, orders, match, formation, opponent, events)
+    if (assignment && fieldwork && fieldworkAchievement(assignment, events)) fieldwork.met = true
     updateClub(next)
-    if (next.pending) return { milestones: [], focus: next.pending.focus }
+    if (next.pending) return { milestones: [], focus: next.pending.focus, fieldworkMet: fieldwork?.met }
     let reward: string | undefined
     const milestones = next.roster.flatMap((athlete, index) => {
       const before = previous.roster[index]
@@ -725,15 +732,57 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       return milestones
     })
     if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
-    return { milestones, focus: earned, reward, recap: fixtureRecap(previous, next, next.season, session.sport) }
+    const progress = fieldworkProgress(previous)
+    if (progress && !previous.coaching?.certifications?.[session.sport] && next.coaching?.certifications?.[session.sport]) {
+      milestones.unshift('Coaching certification earned · Match rehearsals unlocked')
+    } else if (progress && (next.coaching?.assignment?.fixtures.length ?? 0) > progress.fixtures.length) {
+      milestones.unshift('Coaching assignment · First fixture credited')
+    }
+    return { milestones, focus: earned, reward, fieldworkMet: fieldwork?.met, recap: fixtureRecap(previous, next, next.season, session.sport) }
   }
   const savedFocus = active.pending?.focus
   const reviewAthlete = (id: string) => showClub({ id, sport: session.sport })
-  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
-  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
-  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
-  else if (session.sport === 'football') mountFootball(route.signal, { ...session, saveTurn, focus: savedFocus, reviewAthlete, entrance })
+  const options = { saveTurn, focus: savedFocus, fieldwork, reviewAthlete, entrance }
+  if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, ...options })
+  else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, ...options })
+  else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, ...options })
+  else mountFootball(route.signal, { ...session, ...options })
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
+}
+
+function rehearseFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
+  if (!club || club.pending) return
+  const fixture = nextFixture(club)
+  if (!fixture || !club.coaching?.certifications?.[fixture.sport]) return
+  let sample = beginClubFixture(club, focus, bench)
+  const snapshots: Club[] = []
+  function mountRehearsal() {
+    const session = openClubFixture(sample)
+    changeScreen('rehearsal')
+    const rehearsal = {
+      canRewind: () => snapshots.length > 0,
+      rewind() {
+        const previous = snapshots.pop()
+        if (!previous) return
+        sample = previous
+        mountRehearsal()
+      },
+    }
+    const saveTurn = (orders: readonly PlanCommand[], match: VersionedMatch, formation: football.Formation | undefined,
+      opponent: readonly PlanCommand[], events: readonly TurnEvent[]) => {
+      const result = saveClubTurn(sample, orders, match, formation, opponent, events)
+      snapshots.push(sample)
+      sample = result
+      return { milestones: [], focus: result.pending?.focus }
+    }
+    const options = { saveTurn, rehearsal, focus: sample.pending?.focus, reviewAthlete: () => showClub() }
+    if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, ...options })
+    else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, ...options })
+    else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, ...options })
+    else mountFootball(route.signal, { ...session, ...options })
+    document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
+  }
+  mountRehearsal()
 }
 
 function buildTrialView<S extends VersionedMatch, C extends PlanCommand>(sport: SportView<S, C>, sample: S, id: string): SportView<S, C> {
@@ -766,6 +815,7 @@ function showClub(history?: { id: string; sport: Sport }) {
     getClub: () => club,
     update: updateClub,
     start: enterFixture,
+    rehearse: rehearseFixture,
     practiceBuild,
     recruit: id => updateClub(recruit(club!, id)),
     chooseBranch: (id, branch) => updateClub(chooseMasteryBranch(club!, id, branch)),
@@ -803,6 +853,7 @@ quickMode.addEventListener('change', () => showQuick(true))
 clubNav.addEventListener('click', () => screen === 'club' ? showQuick(true) : showClub())
 installAuthoredAthletes({
   'action-sequences': actionSequences,
+  'reception-sequences': receptionSequences,
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
   'football-motion': footballMotion, 'keepers-motion': keeperMotion,
   ready: readyArt, portraits: athletePortraits, 'roster-portraits': rosterPortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,

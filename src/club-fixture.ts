@@ -1,4 +1,5 @@
 import type { MatchStats } from './match-stats.ts'
+import { settleFieldwork } from './club-coaching.ts'
 import { applyRivalLineup, initialRivalRosters, rivalLineup, type FixtureRival, type RivalMatchLineups } from './rival-rosters.ts'
 import type { ContributionTotals } from './career-contributions.ts'
 import { tallyFixtureTurn } from './fixture-contributions.ts'
@@ -260,7 +261,9 @@ export function saveClubTurn(
   }
   if (match.turn <= (fixture.sport === 'basketball' ? basketball.matchTurnLimit(pending.rules) : TURN_LIMITS[fixture.sport])) return next
   // Rebuild from the committed orders so resuming or retrying cannot duplicate match credit.
-  const { contributions, stats } = replayFromStart(next.pending, pending.start)
+  const { contributions, stats, history } = replayFromStart(next.pending, pending.start)
+  const settle = (score: typeof match.score, players: typeof match.athletes, played?: ReturnType<typeof hockey.clubAppearances>) =>
+    settleFieldwork(next, settleFixture(next, score, players, played, contributions, stats), history.flatMap(turn => turn.events))
   if (fixture.sport === 'basketball' && (match as basketball.Match).rotation) {
     const game = match as basketball.Match
     const rotation = game.rotation!
@@ -271,9 +274,9 @@ export function saveClubTurn(
         slot: i === 0 ? slot : 5, stamina: build.stamina, orders: rotation.orders[i],
       }] : [])
     })
-    return settleFixture(next, game.score, game.athletes, played, contributions, stats)
+    return settle(game.score, game.athletes, played)
   }
-  if (fixture.sport === 'hockey') return settleFixture(next, match.score, match.athletes, hockey.clubAppearances(match as hockey.Match), contributions, stats)
-  if (fixture.sport === 'football') return settleFixture(next, match.score, match.athletes, football.clubAppearances(match as football.Match), contributions, stats)
-  return settleFixture(next, match.score, match.athletes, undefined, contributions, stats)
+  if (fixture.sport === 'hockey') return settle(match.score, match.athletes, hockey.clubAppearances(match as hockey.Match))
+  if (fixture.sport === 'football') return settle(match.score, match.athletes, football.clubAppearances(match as football.Match))
+  return settle(match.score, match.athletes)
 }
