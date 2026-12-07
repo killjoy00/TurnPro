@@ -1031,7 +1031,8 @@ try {
     }
   }
   assert.equal(await hub.getByLabel('Sixth player').inputValue(), 'rowan')
-  assert.equal(await savedHub(), originalHub)
+  assert.deepEqual(JSON.parse(await savedHub()), { ...JSON.parse(originalHub),
+    rotationPlan: { version: 1, fixture: 0, sport: 'basketball', reserve: 'rowan', slot: 1 } })
   await hub.getByText('Opening team system', { exact: true }).tap()
   await hub.getByLabel('Opening attack').selectOption('post')
   await hub.getByLabel('Opening defense').selectOption('perimeter')
