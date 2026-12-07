@@ -2,7 +2,7 @@ import { BRANCH_MASTERY, DRILLS, MASTERY_BRANCHES, SPECIALTY_NAMES, TECHNICAL_SK
 import {
   compareBuilds, comparisonPassives, comparisonSignatures, equippedLoadout, previewPositions, type Loadout,
 } from './build-comparison.ts'
-import { SIGNATURES, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
 import { clubAthlete, profile, ROLES, TECHNIQUES, unlocked, type Club, type Sport } from './club.ts'
 import { SPORTS } from './league.ts'
 import type { Technique } from './match.ts'
@@ -19,6 +19,22 @@ export function startBuildDraft(club: Club, id: string, sport: Sport): BuildDraf
   const player = clubAthlete(club, id)
   const slot = club.lineups[sport].indexOf(id)
   return { id, sport, slot: slot >= 0 ? slot : previewPositions(player, sport)[0], situation: 0, loadout: equippedLoadout(player, sport) }
+}
+
+export function branchBuildDraft(club: Club, id: string, sport: Sport, branch: Technique, signature: Signature): BuildDraft {
+  const draft = startBuildDraft(club, id, sport)
+  const path = ADVANCED_SIGNATURES[signature]!
+  const move = path.moves[branch === path.primary ? 0 : 1]
+  draft.loadout = { passive: branch, branch, signature }
+  const slots = [draft.slot, ...previewPositions(clubAthlete(club, id), sport).filter(slot => slot !== draft.slot)]
+  for (const slot of slots) {
+    const comparison = compareBuilds(club, id, sport, slot, draft.loadout)
+    const exact = comparison.examples.findIndex(example => example.added.some(order => order.label.startsWith(move)))
+    if (exact >= 0) return { ...draft, slot, situation: exact }
+  }
+  const comparison = compareBuilds(club, id, sport, draft.slot, draft.loadout)
+  const situation = comparison.examples.findIndex(example => example.added.length || example.removed.length)
+  return { ...draft, situation: Math.max(0, situation) }
 }
 
 function buildCard(title: string, loadout: Loadout, state: ReturnType<typeof compareBuilds>, trial: boolean) {
@@ -102,7 +118,7 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
       ${changeList('Gains', example.added)}${changeList('Gives up', example.removed)}
       ${!example.added.length && !example.removed.length ? '<p>Same direct orders in this situation.</p>' : ''}
     </section>`).join('')}
-    <p>Examples use this athlete’s stamina and position. Conditional passives and reactions use the triggers on the build cards.</p>
+    <p>Each listed action costs one direct order. Examples use this athlete’s stamina and position. Conditional passives and reactions use the triggers on the build cards.</p>
   </div>
   <div class="build-practice">
     <label>Match situation <select id="build-situation" aria-label="Match situation">

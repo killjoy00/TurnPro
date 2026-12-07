@@ -7,7 +7,7 @@ The baseline is the single offline build at `e848ded`. Review the four-sport car
 | Prepare and play the next fixture | Club Overview | The club header starts or resumes the fixture. Match preparation owns the opening playbook, match focus, basketball reserve pairing and hockey opening line. Rotations are saved for the upcoming fixture. Certified rehearsal uses those choices without touching the career save. |
 | Review the opponent and alternative lineups | Scouting and lineup advice on Overview | Scouting and partnerships generate proposals against the same public upcoming fixture. Squad is the place to set a lineup manually. |
 | Decide lineups and rest | Squad and the Schedule fixture-priority control | Club lineup legality covers all four sports, including keeper eligibility. Fixture priority applies at lineup capture. |
-| Inspect a build and compare a proposed loadout | Athlete | The current job, equipped abilities, and planned build are distinct. A build trial leaves the career save alone. |
+| Inspect a build and compare a proposed loadout | Athlete | Specialization branches show the current sport’s passive and signature paths, including choices still locked. Compare a branch in a playable situation before confirming it. A build trial leaves the career save alone. |
 | Allocate camp time and book coaching | Training | Camp is charged once per activity. The athlete sheet and calendar explain the downstream effects. |
 | Compare and sign a prospect | Recruitment | A replacement must be reviewed and confirmed. Alumni remain available in Squad. |
 | Review the season and rivalry | Schedule | Show the verified opponent and final score, then link back to the athlete or fixture context where available. |
