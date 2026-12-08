@@ -16,6 +16,7 @@ export function renderSeasonReview(club: Club, season: number, open: boolean) {
       `<option value="${index + 1}" ${index + 1 === season ? 'selected' : ''}>Season ${index + 1}</option>`).reverse().join('')}</select></label>
     <div class="career-record-banner"><canvas data-club-crest="Comets" width="64" height="64" aria-hidden="true"></canvas>
       <div><h4>Comets · Season ${season}</h4><p>${review.result ?? 'In progress'} · ${review.games} fixtures played</p>
+        ${record.calendar === 'cup-fortnight-v1' ? '<small>Cup fortnight</small>' : ''}
         ${review.trophies.length ? `<p>${review.trophies.map(sport => SPORT_NAMES[sport] + ' Cup').join(' · ')}</p>` : ''}</div></div>
     ${!review.games ? '<p>Play a fixture to start this season’s review.</p>' : ''}
     ${record.objective ? `<p><b>Season objective</b> · ${objectiveGoal(record.objective)}

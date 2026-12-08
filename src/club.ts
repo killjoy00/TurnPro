@@ -27,8 +27,8 @@ import {
 } from './progression.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, UNTRAINED, type Athletics, type AthleticTrait } from './athletics.ts'
 import {
-  BETWEEN_WEEK_RECOVERY, fixtureHonor, nextRivalDefenses, RIVALS, rivalSportPerformance, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
-  type Fixture, type LeagueProgress, type Score, type SeasonMode, type SeasonRecord, type Sport,
+  BETWEEN_WEEK_RECOVERY, fixtureHonor, isCupCalendar, nextRivalDefenses, RIVALS, rivalSportPerformance, SAME_WEEK_RECOVERY, schedule, seasonCalendar, seasonSchedule, seasonSports, simulateRivals, SPORTS, TURN_LIMITS,
+  type CupCalendar, type Fixture, type LeagueProgress, type Score, type SeasonMode, type SeasonRecord, type Sport,
 } from './league.ts'
 
 export { schedule } from './league.ts'
@@ -213,8 +213,15 @@ export function createClub(mode: SeasonMode): Club {
   }
 }
 
-export function nextSeason(club: Club, mode: SeasonMode): Club {
+export function canPlanCupFortnight(club: Club): boolean {
+  return Boolean(club.coaching?.completed.specialist && !club.pending && !nextFixture(club))
+}
+
+export function nextSeason(club: Club, mode: SeasonMode, nextCalendar: CupCalendar = 'cups'): Club {
   if (nextFixture(club) || club.pending) throw new Error('Finish the current season first.')
+  if (nextCalendar === 'cup-fortnight-v1' && (mode !== 'all' || !canPlanCupFortnight(club))) {
+    throw new Error('Finish a specialist coaching course to plan the four-sport cup fortnight.')
+  }
   const { calendar, honorLineups, athleteLog, objective, clinicUsed: _, ...previous } = club
   const { assignment, ...staff } = club.coaching ?? { completed: undefined }
   const rivals = developRivals({ ...(club.league?.rivals ?? initialRivalRosters()), version: 2 }, club.season + 1,
@@ -226,7 +233,7 @@ export function nextSeason(club: Club, mode: SeasonMode): Club {
     history: [...club.history, { mode: club.mode, results: club.results, league: club.league, ...(honorLineups ? { honorLineups } : {}),
       ...(calendar ? { calendar } : {}), ...(athleteLog ? { athleteLog } : {}), ...(objective ? { objective } : {}) }],
     results: [], league: { seedOffset: (club.season * 257) >>> 0, otherResults: [], alternateDefenses: nextRivalDefenses(club), rivals }, pending: null,
-    ...(mode === 'all' ? { calendar: 'cups' as const } : {}),
+    ...(mode === 'all' ? { calendar: nextCalendar } : {}),
     camp: { week: 0, sessions: [] }, priority: null,
     roster: club.roster.map(player => isAlumnus(club, player.id) ? player : { ...player, fatigue: Math.max(0, player.fatigue - 30) }),
   }
@@ -802,7 +809,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
     next.honorLineups = { ...club.honorLineups, [club.results.length]: played.map(appearance => starters[appearance.slot]) }
   }
   const newWeek = nextFixture(next)?.week !== fixture.week
-  const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0
+  const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar ? SAME_WEEK_RECOVERY : 0
   if (newWeek || next.priority?.fixture === club.results.length) next.priority = null
   if (recovery) next.roster = roster.map(player => ({ ...player, fatigue: Math.max(0, player.fatigue - recovery) }))
   return newWeek ? bookNewWeekCourse(next) : next
@@ -887,7 +894,8 @@ function isScore(score: unknown): score is Score {
 
 function seasonValid(input: unknown, season: number, complete = false): input is SeasonRecord {
   if (!record(input) || !isMode(input.mode) || !Array.isArray(input.results) || !input.results.every(isScore)) return false
-  if (input.calendar !== undefined && (input.calendar !== 'cups' || input.mode !== 'all' || input.league === null)) return false
+  if (input.calendar !== undefined && (!isCupCalendar(input.calendar) || input.mode !== 'all' || input.league === null
+    || input.calendar === 'cup-fortnight-v1' && season < 2)) return false
   const fixtures = seasonCalendar({ mode: input.mode, calendar: input.calendar as SeasonRecord['calendar'], results: [], league: null })
   const leagueFixtures = fixtures.filter(fixture => fixture.stage === 'regular')
   const fitsSport = (score: Score, fixture?: Fixture) => Boolean(fixture && (fixture.sport === 'football' || score.every(value => value <= 54)))

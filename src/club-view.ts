@@ -22,7 +22,7 @@ import { prospectSeason, technicalCeiling } from './prospects.ts'
 import { aptitudeDetail, CLUB_SECTIONS, clubNavigation, paintClubHub, scoutCards, type ClubSection } from './club-hub.ts'
 import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import {
-  ACADEMY_PLACES, academyRoster, activeRoster, athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, planSigning, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
+  ACADEMY_PLACES, academyRoster, activeRoster, athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canPlanCupFortnight, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, planSigning, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, setDevelopmentGoal, setTransferEquipped, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
@@ -182,6 +182,11 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <button data-season="hockey">Ice hockey · 4 fixtures</button><button data-season="football">American football · 4 fixtures</button>
           ${club ? '<button data-action="cancel">Back to completed season</button>' : ''}
         </div>
+        ${club ? `<section class="cup-fortnight-choice" aria-labelledby="cup-fortnight-title"><h3 id="cup-fortnight-title">Cup fortnight</h3>
+          ${canPlanCupFortnight(club) ? `<p>Play six league weeks, then two weeks with two cups each. Use the extra weeks for camp, and plan recovery between the paired cups.</p>
+            <button type="button" data-season="all" data-cup-fortnight>Choose cup fortnight</button>`
+            : '<p>Complete a specialist coaching course to unlock the four-sport cup fortnight in a later season.</p>'}
+        </section>` : ''}
       </section>${saveControls(Boolean(club))}
       <p class="club-status" role="status"></p>`
       container.querySelector('.club-status')!.textContent = message
@@ -525,7 +530,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }).join('')
     const protectedFixture = priority && games[priority.fixture]
     const protectedStamina = priority && Math.min(100, 100 - clubAthlete(club, priority.athlete).fatigue
-      + (priority.fixture - club.results.length) * (RESTED_FIXTURE_RECOVERY + (club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0)))
+      + (priority.fixture - club.results.length) * (RESTED_FIXTURE_RECOVERY + (club.calendar ? SAME_WEEK_RECOVERY : 0)))
     const priorityForm = fixture && (priority || later.length) ? `<div class="fixture-priority">
       ${priority && protectedFixture ? `<p><b>${profile(priority.athlete).name}</b> is protected for ${matchup(protectedFixture)} · Projected starting stamina ${protectedStamina}.</p>` : ''}
       ${rotation && rotation.rotation ? `<p>${profile(rotation.rotation.in).name} replaces ${profile(rotation.rotation.out).name} in the next lineup.</p>` : ''}
@@ -929,9 +934,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${content('recruitment', recruitment)}
       ${content('schedule', `<div class="career-duo">
         <section class="club-panel" id="club-calendar"><h3>Season calendar</h3>
+          ${club.calendar === 'cup-fortnight-v1' ? '<p class="calendar-track">Cup fortnight · Two cup weeks after league play</p>' : ''}
           ${weekGames ? `<ol class="week-itinerary" aria-label="This week’s fixtures">${weekGames}</ol>` : ''}
           ${priorityForm}
-          ${club.calendar === 'cups' ? `<p class="muted league-rule">Recover ${SAME_WEEK_RECOVERY} fatigue between fixtures and ${BETWEEN_WEEK_RECOVERY} between weeks. Athletes who sit out recover another ${RESTED_FIXTURE_RECOVERY}.</p>` : ''}
+          ${club.calendar ? `<p class="muted league-rule">Recover ${SAME_WEEK_RECOVERY} fatigue between fixtures and ${BETWEEN_WEEK_RECOVERY} between weeks. Athletes who sit out recover another ${RESTED_FIXTURE_RECOVERY}.</p>` : ''}
           <details class="full-calendar" ${!fixture ? 'open' : ''}><summary>Full season schedule</summary><div class="schedule-scroll">
           <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
           </div></details>
@@ -1266,7 +1272,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     if (data.season) {
       const mode = data.season as SeasonMode
       const current = controller.getClub()
-      controller.update(current ? nextSeason(current, mode) : createClub(mode))
+      controller.update(current ? nextSeason(current, mode, 'cupFortnight' in data ? 'cup-fortnight-v1' : 'cups') : createClub(mode))
       reviewingSeason = undefined
       academyCompare = undefined
       athlete = 'reed'
