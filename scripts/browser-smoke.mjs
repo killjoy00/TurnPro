@@ -596,9 +596,9 @@ try {
     await fork.scrollIntoViewIfNeeded()
     await advanced.screenshot({ path: join(capture, 'phone-advanced-speedster-path.png') })
   }
-  await clubSection(advanced, 'Training')
-  await advanced.locator('.training-page [data-athlete-sport="soccer"]').tap()
-  await advanced.getByRole('button', { name: 'Learn change of pace for Soccer' }).tap()
+  await path.getByRole('button', { name: 'Learn change of pace for Soccer' }).tap()
+  assert.match(await path.innerText(), /Equipped in the signature slot/)
+  assert.equal(JSON.parse(await advanced.evaluate(() => localStorage.getItem('turn-pro-club-v1'))).roster.find(player => player.id === 'vale').branches.Speedster, 'first-step')
   assert.equal(await advanced.getByRole('combobox', { name: 'Soccer signature for Vale' }).inputValue(), 'change-of-pace')
   await advanced.getByText('Compare athlete builds', { exact: true }).tap()
   await advanced.getByRole('combobox', { name: 'Build sport' }).selectOption('soccer')
