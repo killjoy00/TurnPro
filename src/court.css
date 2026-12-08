@@ -1571,9 +1571,26 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .club-hub .sport-stats h4 small { display: inline; margin-left: 5px; font-weight: 500; }
 .club-hub .sport-stats > li { border: 0; }
 .training-page > header {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 26%); gap: 12px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(150px, 26%); gap: 12px; align-items: center;
   margin-bottom: 13px; border-bottom: 1px solid var(--hub-line); padding-bottom: 13px;
 }
+.training-page > header canvas {
+  width: 58px; height: 58px; background: #15273a; border: 1px solid #476782; border-radius: .35rem;
+}
+.training-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.training-coaches .coach-program { margin: 0; min-width: 0; }
+.training-coaches h4 { margin-block: 0 .45rem; }
+.training-coaches:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.course-calendar {
+  list-style: none; padding: 0; margin-block: .8rem; display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem;
+}
+.course-calendar li {
+  display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: .55rem;
+  background: #182f43; border: 1px solid #486681; border-radius: .3rem;
+}
+.course-calendar li small { color: var(--hub-muted); margin: 0; }
+.course-calendar li[aria-current="step"] { border-color: #a8eadf; }
 .training-page .camp, .training-page .training-skills { margin: 0; border: 1px solid #486681; border-radius: 5px; padding: 12px; }
 .training-page .signature-lessons { margin-block-start: 10px; }
 .training-page summary { cursor: pointer; font-weight: 650; }
@@ -1605,7 +1622,10 @@ html[data-contrast="high"] .marker { border-width: 2px; }
   .career-banner .club-actions button { width: 100%; }
   .club-hub :is(.club-athlete-header, .preseason-heading) { grid-template-columns: auto minmax(0, 1fr); }
   :is(.club-athlete-header, .preseason-heading) .athlete-picker-label { grid-column: 1 / -1; }
-  .training-page > header { grid-template-columns: minmax(0, 1fr); }
+  .training-page > header { grid-template-columns: auto minmax(0, 1fr); }
+  .training-page > header .athlete-picker-label { grid-column: 1 / -1; }
+  .course-calendar { grid-template-columns: minmax(0, 1fr); }
+  .course-calendar li { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
   .career-nav button, .career-sports button, .club-hub .athlete-picker-label select { min-height: 42px; }
   .continue-athlete { grid-template-columns: auto minmax(0, 1fr); }
   .continue-athlete button { grid-column: 2; justify-self: start; }
