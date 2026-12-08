@@ -62,6 +62,8 @@ Fixture introductions use the frozen opening unit and actual opponent roster. A 
 
 Introductions and intervals are brief. The dismiss button and normal planning interactions clear the card. Reduced motion skips the entrance animation. The venue smoke captures the four introductions and the earned cup screen from a resolved match.
 
+The outer surfaces use a basketball scorer's table, soccer dugouts and technical areas, hockey bench equipment, and football staff and equipment bays. They draw from each club's palette and clip to the sideline apron. Small seat motions use the same projection as the stands, tick at 5 Hz, and pause during the play animation and when the page is hidden. Reduced motion leaves the illustrated sidelines and crowd still.
+
 ## Illustrated release sequences
 
 The four rows in `src/art/action-sequences.webp` contain independently illustrated load, preparation, contact and follow-through drawings for a basketball jump shot, soccer strike, hockey stick release and quarterback throw. Every pose is registered to the floor. The basketball jump keeps the same floor origin while the athlete clears it. Gear tint and team colors are applied per frame. The third drawing appears at the beginning of the ball flight. The ball still follows the recorded event path. Existing catch, save, block and handoff sprites run at their own timing.
