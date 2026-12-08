@@ -43,7 +43,7 @@ import type { BuildDraft } from './build-comparison-view.ts'
 import { teamNames, type AthleteSnapshot, type MatchSnapshot, type PlanCommand, type TurnEvent } from './match.ts'
 import { installGamepad } from './gamepad.ts'
 import { installDisplaySettings } from './display-settings.ts'
-import { installMatchSound } from './match-sound.ts'
+import { installMatchSound, soundScene } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
 import { drawFootballMarks } from './surfaces.ts'
@@ -830,6 +830,7 @@ function showClub(history?: { id: string; sport: Sport }) {
   const initialDraft = screen === 'trial' ? returningBuild : undefined
   returningBuild = undefined
   changeScreen('club')
+  soundScene('club')
   const signal = route.signal
   mountClub(clubScreen, {
     getClub: () => club,

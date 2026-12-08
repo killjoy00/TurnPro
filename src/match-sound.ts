@@ -1,8 +1,13 @@
 import type { Sport } from './league.ts'
+import { soundBed, type SoundScene } from './sound-beds.ts'
 
 export type SoundCue = 'order' | 'commit' | 'pass' | 'shot' | 'contact' | 'receive' | 'exchange' | 'footwork' | 'board' | 'save' | 'stop' | 'score' | 'finish'
 
 const KEY = 'turn-pro-match-sound'
+const MIX_KEY = 'turn-pro-audio-mix'
+const CHANNELS = ['effects', 'ambience', 'music'] as const
+type Channel = typeof CHANNELS[number]
+const levels: Record<Channel, number> = { effects: 100, ambience: 50, music: 25 }
 const WINNING_NOTES: Record<Sport, readonly number[]> = {
   basketball: [220, 330, 440, 554],
   soccer: [261.63, 329.63, 392, 523.25],
@@ -11,17 +16,45 @@ const WINNING_NOTES: Record<Sport, readonly number[]> = {
 }
 let muted = false
 let context: AudioContext | undefined
-let mix: GainNode | undefined
+let mix: Record<Channel, GainNode> | undefined
 let noise: AudioBuffer | undefined
+let scene: SoundScene = 'basketball'
+let bed: { source: AudioBufferSourceNode; gain: GainNode } | undefined
+const beds = new Map<SoundScene, AudioBuffer>()
 const active = new Set<AudioScheduledSourceNode>()
+const lastPulse: Partial<Record<'footwork' | 'contact', number>> = {}
 
 export function installMatchSound() {
   const setting = document.getElementById('match-sound') as HTMLSelectElement
   try { muted = localStorage.getItem(KEY) === 'off' } catch { /* Use the default in private storage. */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem(MIX_KEY) ?? '{}')
+    for (const channel of CHANNELS) if ([0, 25, 50, 75, 100].includes(saved[channel])) levels[channel] = saved[channel]
+  } catch { /* Use the default mix when preferences are unavailable. */ }
+  for (const channel of CHANNELS) {
+    const control = document.getElementById(`audio-${channel}`) as HTMLSelectElement
+    control.replaceChildren(...[0, 25, 50, 75, 100].map(level => new Option(level ? `${level}%` : 'Off', String(level))))
+    control.value = String(levels[channel])
+    control.addEventListener('change', () => {
+      levels[channel] = Number(control.value)
+      setMixer()
+      unlockMatchSound()
+      try { localStorage.setItem(MIX_KEY, JSON.stringify(levels)) } catch { /* Keep this session's mix. */ }
+    })
+  }
+  document.addEventListener('pointerdown', unlockMatchSound, { passive: true })
+  document.addEventListener('keydown', unlockMatchSound)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) fadeBed()
+    else restartBed()
+  })
   setting.value = muted ? 'off' : 'on'
   setting.addEventListener('change', () => {
     muted = setting.value === 'off'
-    if (muted) for (const node of active) node.stop()
+    if (muted) {
+      fadeBed()
+      for (const node of active) try { node.stop() } catch { /* Already ended. */ }
+    }
     else {
       unlockMatchSound()
       playMatchSound('commit', 'basketball')
@@ -30,21 +63,65 @@ export function installMatchSound() {
   })
 }
 
+function setMixer() {
+  if (!context || !mix) return
+  for (const channel of CHANNELS) mix[channel].gain.setTargetAtTime(levels[channel] / 100, context.currentTime, .04)
+}
+
+function fadeBed() {
+  if (!context || !bed) return
+  const { source, gain } = bed
+  gain.gain.setTargetAtTime(0, context.currentTime, .065)
+  source.stop(context.currentTime + .23)
+  bed = undefined
+}
+
+function restartBed() {
+  if (!context || !mix || muted || bed || document.hidden) return
+  let buffer = beds.get(scene)
+  if (!buffer) {
+    buffer = soundBed(context, scene)
+    beds.set(scene, buffer)
+  }
+  const source = context.createBufferSource()
+  const gain = context.createGain()
+  source.buffer = buffer
+  source.loop = true
+  source.connect(gain).connect(mix[scene === 'club' ? 'music' : 'ambience'])
+  gain.gain.setValueAtTime(0, context.currentTime)
+  gain.gain.setTargetAtTime(scene === 'club' ? .62 : .82, context.currentTime, .18)
+  source.onended = () => { source.disconnect(); gain.disconnect() }
+  source.start()
+  bed = { source, gain }
+}
+
+export function soundScene(next: SoundScene) {
+  if (scene !== next) fadeBed()
+  scene = next
+  restartBed()
+}
+
 // Called from the player's commit or settings gesture so the browser can allow audio.
 export function unlockMatchSound() {
   if (muted || !window.AudioContext) return
   try {
     if (!context) {
       context = new AudioContext()
-      mix = context.createGain()
-      mix.gain.value = .26
+      const main = context.createGain()
+      main.gain.value = .26
       const limiter = context.createDynamicsCompressor()
-      mix.connect(limiter).connect(context.destination)
+      main.connect(limiter).connect(context.destination)
+      mix = { effects: context.createGain(), ambience: context.createGain(), music: context.createGain() }
+      for (const channel of CHANNELS) {
+        mix[channel].gain.value = levels[channel] / 100
+        mix[channel].connect(main)
+      }
       noise = context.createBuffer(1, Math.floor(context.sampleRate * 1.45), context.sampleRate)
       const samples = noise.getChannelData(0)
       for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1
     }
     if (context.state !== 'running') void context.resume().catch(() => undefined)
+    restartBed()
   } catch { /* Match controls also work without Web Audio. */ }
 }
 
@@ -53,10 +130,14 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
   const output = mix
   if (muted || !audio || !output || signal?.aborted) return
   const start = audio.currentTime + .008
+  if (cue === 'footwork' || cue === 'contact') {
+    if (start - (lastPulse[cue] ?? -1) < .09) return
+    lastPulse[cue] = start
+  }
 
-  function envelope(node: AudioScheduledSourceNode, input: AudioNode, time: number, length: number, volume: number) {
+  function envelope(node: AudioScheduledSourceNode, input: AudioNode, time: number, length: number, volume: number, channel: Channel) {
     const gain = audio!.createGain()
-    input.connect(gain).connect(output!)
+    input.connect(gain).connect(output![channel])
     gain.gain.setValueAtTime(.001, time)
     gain.gain.exponentialRampToValueAtTime(volume, time + .016)
     gain.gain.exponentialRampToValueAtTime(.001, time + length)
@@ -75,15 +156,17 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
   }
 
   function tone(frequency: number, length: number, volume: number, shift = 1, delay = 0, wave: OscillatorType = 'triangle') {
+    if (!levels.effects) return
     const note = audio!.createOscillator()
     const time = start + delay
     note.type = wave
     note.frequency.setValueAtTime(frequency, time)
     note.frequency.exponentialRampToValueAtTime(frequency * shift, time + length)
-    envelope(note, note, time, length, volume)
+    envelope(note, note, time, length, volume, 'effects')
   }
 
-  function texture(frequency: number, length: number, volume: number, delay = 0, q = .8) {
+  function texture(frequency: number, length: number, volume: number, delay = 0, q = .8, channel: Channel = 'effects') {
+    if (!levels[channel]) return
     const source = audio!.createBufferSource()
     source.buffer = noise!
     const filter = audio!.createBiquadFilter()
@@ -91,7 +174,7 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
     filter.frequency.value = frequency
     filter.Q.value = q
     source.connect(filter)
-    envelope(source, filter, start + delay, length, volume)
+    envelope(source, filter, start + delay, length, volume, channel)
   }
 
   switch (cue) {
@@ -192,9 +275,9 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
       const major = sport !== 'basketball'
       const volume = home ? .34 : .20
       tone(83, .30, .37, .53)
-      texture(430, major ? .84 : .42, volume)
-      texture(1200, major ? 1.12 : .53, volume * .8, .055)
-      texture(2850, major ? .68 : .32, volume * .42, .115)
+      texture(430, major ? .84 : .42, volume, 0, .8, 'ambience')
+      texture(1200, major ? 1.12 : .53, volume * .8, .055, .8, 'ambience')
+      texture(2850, major ? .68 : .32, volume * .42, .115, .8, 'ambience')
       if (sport === 'basketball') texture(3300, .16, .24, 0, 1.8)
       if (sport === 'hockey') {
         tone(196, .38, .18, 1.03, .09, 'sawtooth')
