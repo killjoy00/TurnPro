@@ -8,7 +8,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences' | 'defense-sequences'
+type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences' | 'defense-sequences' | 'movement-sequences'
 type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
   | `${Sport | 'keepers'}-motion`
 
@@ -39,6 +39,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     'reception-sequences': newAtlas(sources['reception-sequences']),
     'contact-sequences': newAtlas(sources['contact-sequences']),
     'defense-sequences': newAtlas(sources['defense-sequences']),
+    'movement-sequences': newAtlas(sources['movement-sequences']),
     'basketball-motion': newAtlas(sources['basketball-motion']),
     'soccer-motion': newAtlas(sources['soccer-motion']),
     'hockey-motion': newAtlas(sources['hockey-motion']),
@@ -162,6 +163,9 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
   if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
     ? { sheet: 'hockey', col: 3, row, width: 240 }
     : { sheet: 'ready', col: sportColumn[sport], row }
+  if (pose === 'push-off' || pose === 'brake') {
+    return { sheet: 'movement-sequences', col: (pose === 'push-off' ? 0 : 2) + phase, row: sportColumn[sport], width: 192 }
+  }
   const moving = pose === 'run' || pose === 'dribble' && phase > 0
   if (moving) {
     const col = (pose === 'dribble' ? phase - 1 : phase) % STRIDE_FRAMES
@@ -243,8 +247,8 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
     delete canvas.dataset.actionArt
   } else if (sequence) {
     ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
-    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? defenseArt(sport, pose)
-      ?? contactArt(sport, pose, Boolean(sprite.keeper)) ?? style!
+    canvas.dataset.actionArt = sprite.sheet === 'movement-sequences' ? pose
+      : receptionArt(sport, pose, Boolean(sprite.keeper)) ?? defenseArt(sport, pose) ?? contactArt(sport, pose, Boolean(sprite.keeper)) ?? style!
     canvas.dataset.actionKeyframe = String(sprite.col)
   } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],

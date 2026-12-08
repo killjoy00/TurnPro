@@ -3,7 +3,8 @@ import { appearanceFor, drawAthleteHead } from './athlete-identity.ts'
 import type { AthleteSnapshot } from './match.ts'
 import type { Point } from './math.ts'
 
-export type AthletePose = 'ready' | 'guard' | 'run' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil' | 'tackle' | 'puck-stop' | 'protect' | 'catch' | 'rebound' | 'save' | 'handoff' | 'take-handoff' | 'kick' | 'celebrate'
+export type AthletePose = 'ready' | 'guard' | 'run' | 'push-off' | 'brake' | 'dribble' | 'pass' | 'shoot' | 'brace' | 'recoil'
+  | 'tackle' | 'puck-stop' | 'protect' | 'catch' | 'rebound' | 'save' | 'handoff' | 'take-handoff' | 'kick' | 'celebrate'
 
 const ink = '#201e35'
 const uniforms = [
@@ -32,11 +33,11 @@ function drawFrame(athlete: AthleteSnapshot, facing: number, pose: AthletePose, 
   const angle = heading + Math.cos(heading) * .61
   const forward = { x: Math.cos(angle), y: Math.sin(angle) }
   const side = { x: -forward.y, y: forward.x }
-  const movement = pose === 'run' || pose === 'dribble'
+  const movement = pose === 'run' || pose === 'dribble' || pose === 'push-off'
   const stride = movement ? Math.sin(phase * Math.PI / 3) * 19 : 0
   const rise = pose === 'shoot' ? 7 : 0
-  const planted = pose === 'brace' || pose === 'guard'
-  const crouch = pose === 'brace' || pose === 'recoil' ? 11 : pose === 'guard' ? 8 : movement ? 5 : 3
+  const planted = pose === 'brace' || pose === 'guard' || pose === 'brake'
+  const crouch = pose === 'brace' || pose === 'recoil' ? 11 : planted ? 8 : movement ? 5 : 3
   const lean = pose === 'recoil' ? -12 : pose === 'brace' ? -4 : movement ? 9 : 1
 
   // The floor origin stays fixed through every facing and pose. Only the silhouette moves around it.

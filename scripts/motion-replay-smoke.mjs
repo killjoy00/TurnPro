@@ -56,6 +56,15 @@ function soccerKeeperSave() {
   throw new Error('Expected a soccer keeper save.')
 }
 
+function soccerOpenRun() {
+  const fixture = beginClubFixture(createClub('soccer'))
+  const start = fixture.pending.start.match
+  const carrier = soccer.athleteById(start, start.holder)
+  carrier.position = { x: 45, y: 11 }
+  carrier.pace = 12
+  return fixture
+}
+
 function pressureFixture(sport) {
   const fixture = beginClubFixture(createClub(sport))
   const start = fixture.pending.start.match
@@ -84,6 +93,8 @@ const scenarios = [
     art: ['keeper-dive'], touch: 'glove', airborne: true, strideFrames: 3, outcome: /saves Reed's shot and holds it/ },
   { name: 'soccer-standing-tackle', sport: 'soccer', saved: () => pressureFixture('soccer'), pose: 'tackle',
     art: ['standing-tackle'], touch: 'tackle', touchActor: '1-3', strideFrames: 3, outcome: /Grant wins the ball from Reed/ },
+  { name: 'soccer-open-run', sport: 'soccer', saved: soccerOpenRun, carry: true, pose: 'run',
+    art: ['push-off', 'brake'], strideFrames: 3, outcome: /Reed carries \d+ m/ },
   { name: 'hockey-bank-breakout', sport: 'hockey', drill: 'Practice a bank breakout', art: ['stick-release', 'puck-cushion'],
     touch: 'stick', outcome: /banks the puck along the boards/ },
   { name: 'hockey-keeper-save', sport: 'hockey', saved: saveAtTheCrease, shoot: true, pose: 'save',
@@ -97,8 +108,9 @@ const scenarios = [
 ]
 
 const browser = await chromium.launch()
+const movementSports = new Set()
 try {
-  for (const { name, sport, drill, saved, shoot, outcome, art, touch, touchActor, strideTeams = [0, 1], strideFrames = 5, pose = 'pass',
+  for (const { name, sport, drill, saved, shoot, carry, outcome, art, touch, touchActor, strideTeams = [0, 1], strideFrames = 5, pose = 'pass',
     airborne = sport === 'basketball' || sport === 'football' && pose === 'pass' } of scenarios) {
     const page = await browser.newPage({ viewport: size, reducedMotion: 'no-preference',
       ...(captureDir ? { recordVideo: { dir: captureDir, size } } : {}) })
@@ -179,6 +191,7 @@ try {
         if (await shooting.count()) await shooting.click()
         await page.locator('#actions [data-kind="shoot"]').click()
       }
+      if (carry) await page.locator('#actions [data-kind="carry"]').click()
     } else {
       await page.locator('#sport').selectOption(sport)
       await page.locator('#match-tools > summary').click()
@@ -210,6 +223,8 @@ try {
       ball: globalThis.replayBall,
       boardOpacity: globalThis.replayBoardOpacity,
     }))
+    if (['0', '1'].every(frame => observed.keyframes['push-off']?.includes(frame))
+      && ['2', '3'].every(frame => observed.keyframes.brake?.includes(frame))) movementSports.add(sport)
     if (sport === 'football') assert.ok(observed.boardOpacity.length >= 4, `${name}: expected a recorded restart`)
     assert.ok(observed.boardOpacity.every(opacity => opacity >= .7),
       `${name}: the lineup should remain visible as play resets (${observed.boardOpacity})`)
@@ -247,6 +262,7 @@ try {
     if (evidence && video) await video.saveAs(join(evidence, `${name}.webm`))
     console.log(`${name}: normal-speed poses, resolved outcome and overview restoration passed.`)
   }
+  assert.deepEqual([...movementSports].sort(), ['basketball', 'football', 'hockey', 'soccer'])
 } finally {
   await browser.close()
   if (captureDir) await rm(captureDir, { recursive: true, force: true })
