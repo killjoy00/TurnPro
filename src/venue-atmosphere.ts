@@ -1,6 +1,6 @@
 import { drawClubCrest } from './club-crests.ts'
 import { drawAuthoredPortrait } from './authored-athletes.ts'
-import { paintCrowdReaction, type CrowdReaction } from './venue-art.ts'
+import { paintCrowdReaction, paintVenueIdle, type CrowdReaction } from './venue-art.ts'
 import { VENUES } from './venue-profiles.ts'
 import type { Sport, Team } from './league.ts'
 import type { AthleteSnapshot } from './match.ts'
@@ -20,6 +20,30 @@ type Sequence = {
 // additional state is persisted. Any interaction dismisses the sequence card.
 export function mountVenueAtmosphere(arena:HTMLElement,surface:HTMLCanvasElement,markers:HTMLElement,
   motion:MediaQueryList,route:AbortSignal,view:()=>View){
+  const ambient = document.createElement('canvas')
+  ambient.className = 'venue-crowd-reaction'
+  ambient.setAttribute('aria-hidden', 'true')
+  ambient.hidden = true
+  markers.before(ambient)
+  const ambientContext = ambient.getContext('2d')!
+  let pulse = 0
+  function paintIdle() {
+    const { enabled, sport, host, width, height } = view()
+    const visible = enabled && !document.hidden && !motion.matches && !markers.classList.contains('playing') && !route.aborted
+    ambient.hidden = !visible
+    if (!visible) {
+      delete ambient.dataset.venueAmbient
+      return
+    }
+    if (ambient.width !== surface.width) ambient.width = surface.width
+    if (ambient.height !== surface.height) ambient.height = surface.height
+    ambientContext.resetTransform()
+    ambientContext.clearRect(0, 0, ambient.width, ambient.height)
+    ambientContext.setTransform(surface.getContext('2d')!.getTransform())
+    paintVenueIdle(ambientContext, width, height, sport, host, pulse++ / 5)
+    ambient.dataset.venueAmbient = sport
+  }
+  const ambientTimer = window.setInterval(paintIdle, 200)
   const canvas=document.createElement('canvas')
   canvas.className='venue-crowd-reaction';canvas.hidden=true
   canvas.setAttribute('aria-hidden','true')
@@ -119,7 +143,7 @@ export function mountVenueAtmosphere(arena:HTMLElement,surface:HTMLCanvasElement
     card.hidden=false
     timer=window.setTimeout(clearCard,duration)
   }
-  route.addEventListener('abort',()=>{clear();canvas.remove();card.remove()},{once:true})
-  motion.addEventListener('change',()=>{if(motion.matches)clear()},{signal:route})
+  route.addEventListener('abort',()=>{window.clearInterval(ambientTimer);clear();ambient.remove();canvas.remove();card.remove()},{once:true})
+  motion.addEventListener('change',()=>{if(motion.matches){clear();paintIdle()}},{signal:route})
   return {react,sequence,clearReaction,clearCard,clear}
 }

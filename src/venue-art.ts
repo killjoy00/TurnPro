@@ -39,6 +39,147 @@ function concourse(context: CanvasRenderingContext2D, length: number, depth: num
 
 const faces = ['#bf8776', '#e1b49b', '#8c635c', '#e6bb9f', '#a97756']
 
+function sidelineFigure(context: CanvasRenderingContext2D, x: number, y: number, jacket: string, index: number, lean = 0) {
+  context.fillStyle = '#0c162281'
+  context.beginPath()
+  context.ellipse(x + .14, y + .26, .49, .29, 0, 0, Math.PI * 2)
+  context.fill()
+  rect(context, '#1a2431', x - .26, y + .26, .19, .4)
+  rect(context, '#293b49', x + .07, y + .22, .2, .42)
+  context.fillStyle = jacket
+  context.beginPath()
+  context.roundRect(x - .43 + lean, y - .17, .86, .53, .16)
+  context.fill()
+  context.fillStyle = faces[index % faces.length]
+  context.beginPath()
+  context.ellipse(x + lean, y - .32, .18, .24, 0, 0, Math.PI * 2)
+  context.fill()
+}
+
+function utilityCase(context: CanvasRenderingContext2D, x: number, y: number, light: string) {
+  rect(context, '#111c26', x - .1, y - .08, 1.43, .84)
+  rect(context, '#35485a', x, y, 1.2, .62)
+  rect(context, light + 'aa', x + .11, y + .08, .99, .14)
+  rect(context, '#121e28', x + .47, y + .44, .26, .16)
+}
+
+function paintedBay(context: CanvasRenderingContext2D, x: number, span: number, light: string) {
+  context.save()
+  context.setLineDash([.7, .45])
+  context.strokeStyle = light + '9e'
+  context.lineWidth = .12
+  context.strokeRect(x, -2.91, span, 2.14)
+  context.restore()
+}
+
+function dugout(context: CanvasRenderingContext2D, middle: number, span: number, host: Team, start: number) {
+  const { paint, light, rail, crowd } = VENUES[host]
+  const left = middle - span / 2
+  const canopy = context.createLinearGradient(0, -3.67, 0, -1.8)
+  canopy.addColorStop(0, light + 'bc')
+  canopy.addColorStop(.27, rail)
+  canopy.addColorStop(1, paint[0] + 'dc')
+  rect(context, '#121e2a', left - .33, -3.78, span + .66, 2.26)
+  context.fillStyle = canopy
+  context.beginPath()
+  context.roundRect(left, -3.59, span, 1.82, [.38, .38, .08, .08])
+  context.fill()
+  rect(context, light + '85', left + .24, -3.43, span - .48, .14)
+  rect(context, '#c8ac86', left + .45, -2.02, span - .9, .24)
+  for (let index = 0; index < 5; index++) {
+    sidelineFigure(context, left + (index + 1) * span / 6, -1.82, crowd[(index + start) % crowd.length], index)
+  }
+}
+
+export function venueSidelines(context: CanvasRenderingContext2D, width: number, height: number, sport: Sport, host: Team) {
+  const { rail, light, paint, crowd } = VENUES[host]
+  const axes = sport === 'basketball'
+    ? [[width, 0, Math.PI / 2, height], [0, height, -Math.PI / 2, height]]
+    : [[0, 0, 0, width], [width, height, Math.PI, width]]
+  for (const [side, [x, y, angle, length]] of axes.entries()) {
+    context.save()
+    context.translate(x, y)
+    context.rotate(angle)
+    const setback = VENUE_STANDS[sport].setback
+    context.beginPath()
+    context.rect(1.75, -setback, length - 3.5, setback - .55)
+    context.clip()
+    const mid = length / 2
+    if (sport === 'basketball') {
+      if (side === 0) {
+        rect(context, '#172638', mid - 6.1, -3.25, 12.2, 2.04)
+        rect(context, paint[1], mid - 5.7, -1.73, 11.4, .44)
+        rect(context, light + 'a8', mid - 5.5, -1.64, 11, .12)
+        for (const [index, position] of [mid - 3.8, mid, mid + 3.8].entries()) {
+          sidelineFigure(context, position, -3.1, crowd[index], index + 1)
+          rect(context, '#7895a8', position - .45, -2.41, .9, .43)
+        }
+      }
+      for (const bench of [length * .24, length * .76]) {
+        rect(context, rail, bench - 4.6, -2.18, 9.2, .8)
+        for (let seat = 0; seat < 5; seat++) sidelineFigure(context, bench - 3.5 + seat * 1.75, -2.12, crowd[(seat + side) % crowd.length], seat)
+      }
+    } else if (sport === 'soccer') {
+      if (!side) for (const [index, dugoutCenter] of [mid - 15, mid + 15].entries()) {
+        paintedBay(context, dugoutCenter - 5.4, 10.8, light)
+        dugout(context, dugoutCenter, 11.8, host, index)
+        sidelineFigure(context, dugoutCenter - 5.05, -.94, paint[index], index + 2)
+      }
+      else for (const station of [length * .24, length * .76]) {
+        utilityCase(context, station - .95, -2.26, light)
+        sidelineFigure(context, station + .55, -1.82, rail, side)
+      }
+    } else if (sport === 'hockey') {
+      const positions = side ? [mid - 8, mid + 8] : [mid - 20, mid + 20]
+      for (const [row, station] of positions.entries()) {
+        for (let bench = 0; bench < 3; bench++) {
+          sidelineFigure(context, station - 3 + bench * 2.8, -3.12, crowd[(bench + row) % crowd.length], bench + side)
+        }
+        for (let bottle = 0; bottle < 5; bottle++) rect(context, bottle % 2 ? '#d1ece0' : light, station + 3.2 + bottle * .38, -2.57, .19, .42)
+      }
+    } else {
+      for (const [bay, station] of [mid - 18, mid + 18].entries()) {
+        paintedBay(context, station - 7.7, 15.4, light)
+        utilityCase(context, station - 4.9, -3.26, light)
+        utilityCase(context, station + 4.2, -3.26, light)
+        for (let assistant = 0; assistant < 4; assistant++) {
+          sidelineFigure(context, station - 5 + assistant * 2.95, -1.72 - (assistant % 2) * .85, crowd[(assistant + bay) % crowd.length], assistant + side)
+        }
+      }
+      for (const mark of [mid - 6.3, mid + 6.3]) rect(context, '#ebb160', mark, -1.94, .23, 1.14)
+    }
+    context.restore()
+  }
+}
+
+export function paintVenueIdle(context: CanvasRenderingContext2D, width: number, height: number, sport: Sport, host: Team, phase: number) {
+  const { sides, ends, setback } = VENUE_STANDS[sport]
+  const { crowd } = VENUES[host]
+  for (const [side, [x, y, angle, length, depth]] of [
+    [0, [0, 0, 0, width, sides]], [1, [width, height, Math.PI, width, sides]],
+    [2, [width, 0, Math.PI / 2, height, ends]], [3, [0, height, -Math.PI / 2, height, ends]],
+  ] as const) {
+    context.save()
+    context.translate(x, y)
+    context.rotate(angle)
+    context.lineCap = 'round'
+    for (const seat of terraceSeats(length, depth, setback)) {
+      const { x: at, y: step, index, tread } = seat
+      if ((index + side * 3) % 19 !== 3) continue
+      const gesture = Math.max(0, Math.sin(phase * .9 + index * .37 + side))
+      if (gesture < .44) continue
+      context.strokeStyle = crowd[index % crowd.length]
+      context.lineWidth = .22
+      context.beginPath()
+      context.moveTo(at + .26, step + tread * .40)
+      context.lineTo(at + .50, step + tread * .28)
+      context.lineTo(at + .53 + gesture * .07, step + tread * (.14 - gesture * .12))
+      context.stroke()
+    }
+    context.restore()
+  }
+}
+
 function spectators(context: CanvasRenderingContext2D, x: number, y: number, tread: number,
   palette: readonly string[], index: number,
 ) {
@@ -215,6 +356,7 @@ export function hockeyApron(context: CanvasRenderingContext2D, width: number, he
   for (const y of [-2.6, height + .64]) {
     for (let x = 8; x < width - 5; x += 5.8) rect(context, '#b5d3e68a', x, y, .16, 2)
   }
+  venueSidelines(context, width, height, 'hockey', host)
 }
 
 export function footballApron(context: CanvasRenderingContext2D, width: number, height: number, host: Team) {
@@ -240,6 +382,7 @@ export function footballApron(context: CanvasRenderingContext2D, width: number, 
     }
     context.restore()
   }
+  venueSidelines(context, width, height, 'football', host)
 }
 
 export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: number, height: number, left: boolean, host: Team) {

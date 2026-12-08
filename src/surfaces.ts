@@ -2,7 +2,7 @@ import { RINK } from './hockey.ts'
 import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './basketball.ts'
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
-import { endZoneWordmark, footballApron, hockeyApron, surfaceCrest, venueStands } from './venue-art.ts'
+import { endZoneWordmark, footballApron, hockeyApron, surfaceCrest, venueSidelines, venueStands } from './venue-art.ts'
 import { VENUES, VENUE_STANDS } from './venue-profiles.ts'
 import type { Team } from './league.ts'
 
@@ -215,6 +215,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   context.fillStyle = venue.shell
   context.fillRect(-3.08, -3.08, width + 6.16, length + 6.16)
   mapleCourt(context, width, length)
+  venueSidelines(context, width, length, 'basketball', host)
   context.strokeStyle = '#3c455a'
   context.lineWidth = .26
   context.strokeRect(.13, .13, width - .26, length - .26)
@@ -340,6 +341,7 @@ export function drawSoccer(context: CanvasRenderingContext2D, _match?: unknown, 
   const venue = VENUES[host]
   venueStands(context, width, length, host, VENUE_STANDS.soccer)
   arenaRail(context, width, length, venue.terrace, venue.rail)
+  venueSidelines(context, width, length, 'soccer', host)
   const strip = width / 12
   for (let stripe = 0; stripe < 12; stripe++) {
     context.fillStyle = stripe % 2 === 0 ? '#408761' : '#367b58'

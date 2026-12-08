@@ -1831,7 +1831,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
    and remains beneath all tactical markers and hit targets. */
 .court > .venue-crowd-reaction { pointer-events:none; }
 .venue-sequence {
-  position:absolute; z-index:6; top:9px; left:50%; transform:translateX(-50%);
+  position:absolute; z-index:540; top:9px; left:50%; transform:translateX(-50%);
   width:min(350px,calc(100% - 30px)); padding:10px 12px; box-sizing:border-box;
   display:grid; gap:5px; text-align:center; color:#edf5f6;
   background:linear-gradient(145deg,#132638ed,#0b1524ed);
