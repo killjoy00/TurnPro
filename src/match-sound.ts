@@ -2,7 +2,7 @@ import type { Sport } from './league.ts'
 import { soundBed, type SoundScene } from './sound-beds.ts'
 
 export type SoundCue = 'order' | 'commit' | 'pass' | 'shot' | 'contact' | 'receive' | 'exchange' | 'footwork' | 'board' | 'save' | 'stop' | 'score' | 'finish'
-  | 'intro' | 'interval' | 'trophy'
+  | 'bounce' | 'mesh' | 'strip' | 'intro' | 'interval' | 'trophy'
 
 const KEY = 'turn-pro-match-sound'
 const MIX_KEY = 'turn-pro-audio-mix'
@@ -23,7 +23,7 @@ let scene: SoundScene = 'basketball'
 let bed: { source: AudioBufferSourceNode; gain: GainNode } | undefined
 const beds = new Map<SoundScene, AudioBuffer>()
 const active = new Set<AudioScheduledSourceNode>()
-const lastPulse: Partial<Record<'footwork' | 'contact', number>> = {}
+const lastPulse: Partial<Record<'footwork' | 'contact' | 'bounce', number>> = {}
 
 export function installMatchSound() {
   const setting = document.getElementById('match-sound') as HTMLSelectElement
@@ -131,7 +131,7 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
   const output = mix
   if (muted || !audio || !output || signal?.aborted) return
   const start = audio.currentTime + .008
-  if (cue === 'footwork' || cue === 'contact') {
+  if (cue === 'footwork' || cue === 'contact' || cue === 'bounce') {
     if (start - (lastPulse[cue] ?? -1) < .09) return
     lastPulse[cue] = start
   }
@@ -140,7 +140,7 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
     const gain = audio!.createGain()
     input.connect(gain).connect(output![channel])
     gain.gain.setValueAtTime(.001, time)
-    gain.gain.exponentialRampToValueAtTime(volume, time + .016)
+    gain.gain.exponentialRampToValueAtTime(volume, time + Math.min(.014, length * .2))
     gain.gain.exponentialRampToValueAtTime(.001, time + length)
     const stop = () => { try { node.stop() } catch { /* Already ended. */ } }
     signal?.addEventListener('abort', stop, { once: true })
@@ -248,8 +248,39 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
       }
       break
     case 'exchange':
-      texture(520, .085, .26)
-      tone(125, .10, .22, .55)
+      texture(820, .045, .31, 0, 1.35)
+      texture(440, .09, .21, .027)
+      tone(118, .09, .15, .63, 0, 'sine')
+      break
+    case 'bounce':
+      // The air in the ball resonates under a short rubber-on-wood transient.
+      tone(108, .108, .36, .64, 0, 'sine')
+      tone(218, .055, .10, .71, 0, 'sine')
+      texture(860, .045, .20, 0, 1.4)
+      break
+    case 'mesh':
+      if (sport === 'basketball') {
+        texture(2350, .13, .31, 0, 1.4)
+        texture(1350, .073, .14, .043)
+      } else if (sport === 'hockey') {
+        tone(172, .11, .24, .64, 0, 'sine')
+        texture(1800, .22, .20, .019, 1.7)
+      } else {
+        tone(75, .16, .22, .57, 0, 'sine')
+        texture(970, .16, .26, .025, 1.25)
+        texture(1560, .14, .15, .08, 1.1)
+      }
+      break
+    case 'strip':
+      if (sport === 'hockey') {
+        texture(2600, .056, .36, 0, 2.8)
+        tone(535, .058, .13, .42, 0, 'sine')
+        texture(1800, .18, .15, .024, 2)
+      } else {
+        texture(760, .07, .31, 0, 1.6)
+        tone(98, .107, .29, .65, 0, 'sine')
+        texture(1430, .12, .12, .032, 1.3)
+      }
       break
     case 'footwork':
       if (sport === 'basketball') {
@@ -277,9 +308,15 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
       if (sport === 'basketball') texture(3000, .065, .13, .02, 3)
       break
     case 'save':
-      texture(sport === 'hockey' ? 3100 : 660, .18, .35)
-      tone(sport === 'hockey' ? 460 : 136, .13, .27, .42)
-      texture(1250, .25, .15, .08)
+      if (sport === 'hockey') {
+        tone(151, .127, .35, .57, 0, 'sine')
+        texture(2450, .063, .37, 0, 1.9)
+        texture(1110, .20, .16, .025)
+      } else {
+        tone(85, .132, .31, .61, 0, 'sine')
+        texture(485, .11, .29, 0, 1.3)
+        texture(1180, .085, .19, .017, 1.5)
+      }
       break
     case 'stop':
       tone(sport === 'hockey' ? 730 : 880, .17, .28, .57, 0, 'triangle')
@@ -293,7 +330,6 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
       texture(430, major ? .84 : .42, volume, 0, .8, 'ambience')
       texture(1200, major ? 1.12 : .53, volume * .8, .055, .8, 'ambience')
       texture(2850, major ? .68 : .32, volume * .42, .115, .8, 'ambience')
-      if (sport === 'basketball') texture(3300, .16, .24, 0, 1.8)
       if (sport === 'hockey') {
         tone(196, .38, .18, 1.03, .09, 'sawtooth')
         tone(294, .38, .12, 1.02, .09, 'triangle')

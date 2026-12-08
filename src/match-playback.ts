@@ -491,9 +491,15 @@ export async function playResolution(
         const began = performance.now()
         let depthFrame = 0
         let leg = 1
+        let bounce = 0
         const follow = (now: number) => {
           if (signal.aborted) return
           const time = Math.min(1, (now - began) / ms)
+          const contact = Math.floor(time * duration / cycle)
+          if (broadcast && contact > bounce) {
+            bounce = contact
+            feedback.sound('bounce')
+          }
           while (leg < waypoints.length - 1 && time > waypoints[leg].offset) leg++
           const start = waypoints[leg - 1]
           const finish = waypoints[leg]
@@ -669,7 +675,6 @@ export async function playResolution(
           }
           if (keeper) {
             await inPose(keeper, 'save', async () => {
-              feedback.sound('receive')
               held()
               if (hockey) await iceSpray(cue.to, cue.from)
               else await Promise.all([receiveBall(landing, reach), touch(cue.to, 'glove')])
@@ -681,7 +686,7 @@ export async function playResolution(
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
             const name = players.get(cue.holder)?.name
             await inPose(cue.holder, catchPose ?? 'catch', async () => {
-              feedback.sound(stripPose ? 'contact' : 'receive')
+              feedback.sound(stripPose ? 'strip' : 'receive')
               held()
               await Promise.all([receiveBall(landing, reach), courtSignal(cue.to, 'possession', title, name),
                 stripPose ? touch(cue.to, hockey ? 'strip' : 'tackle') : undefined,
@@ -697,7 +702,8 @@ export async function playResolution(
           }
         }
         const release = async () => {
-          if (!broadcast || !stripPose) feedback.sound(hard ? 'shot' : collision ? 'contact' : 'pass')
+          const sack = football && cue.action === 'carry' && !cue.via
+          if (!broadcast || !stripPose && !sack && !handoff) feedback.sound(hard ? 'shot' : collision ? 'contact' : 'pass')
           const playerTravel = handoff ? undefined : run?.(duration * (points.length - 1))
           holder = undefined
           board.querySelector('[data-carrier]')?.removeAttribute('data-carrier')
@@ -742,12 +748,15 @@ export async function playResolution(
           source && source.classList.remove('dribbling')
           await playerTravel
           if (signal.aborted) return
+          if (broadcast && sack) feedback.sound('contact')
           if (broadcast && hard && (event.kind === 'score' || event.kind === 'save')) {
             const actor = event.kind === 'save' ? keeper : sender
             impactShown = feedback.impact(event, eventAthlete(event, [...players.values()], actor ? players.get(actor) : undefined))
             status.textContent = event.text
-            if (event.kind === 'score') arrival = football ? pause(395)
-              : Promise.all([courtSignal(cue.to, basketball ? 'rim' : 'goal'), scoringContact(cue.to)])
+            if (event.kind === 'score') {
+              if (!football) feedback.sound('mesh')
+              arrival = football ? pause(395) : Promise.all([courtSignal(cue.to, basketball ? 'rim' : 'goal'), scoringContact(cue.to)])
+            }
           }
           holder = cue.holder
           if (holder) updateHolder(holder)
