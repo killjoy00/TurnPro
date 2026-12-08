@@ -640,25 +640,16 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 
 .fixture-schedule td small { display: block; color: var(--muted); font-size: .72rem; }
 .fixture-schedule .cup-fixture td:nth-child(2) small, .cup-titles { color: var(--sport-glow); }
-.camp, .mastery-branch, .fixture-priority { margin-block: .85rem; padding: .7rem; border: 1px solid var(--line); border-radius: 6px; }
-.camp h4, .mastery-branch h4 { margin: 0 0 .35rem; }
+.camp, .fixture-priority { margin-block: .85rem; padding: .7rem; border: 1px solid var(--line); border-radius: 6px; }
+.camp h4 { margin: 0 0 .35rem; }
 .camp p, .fixture-priority p, .mastery-branch p { font-size: .82rem; margin-block: .25rem .5rem; }
 .camp ul { margin-block: .35rem; padding-left: 1.2rem; font-size: .81rem; }
 .camp-balance { color: var(--lime); font-size: .85rem; }
-.branch-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .55rem; }
-.branch-card { background: #12253a; border: 1px solid #4d6481; border-top: 3px solid #8ba8cf; border-radius: 6px; padding: .65rem; font-size: .85rem; min-width: 0; }
-.branch-card + .branch-card { border-top-color: #c6a4d9; }
-.branch-card[data-chosen="true"] { background: #1c3d47; border-color: #95ddd2; }
-.branch-card header { display: flex; align-items: center; gap: 8px; }
-.branch-card header canvas { width: 30px; height: 30px; flex-shrink: 0; }
-.branch-card h5 { margin: 3px 0 0; }
-.branch-card small { display: block; color: var(--hub-muted); }
-.branch-card button { min-height: 36px; }
-.branch-options button, .fixture-priority button {
+.fixture-priority button {
   color: inherit; background: #233c3c; border: 1px solid var(--line); border-radius: 5px;
   padding: .4rem .6rem; margin-block: .2rem; font-size: .82rem;
 }
-.branch-options button:enabled:hover, .fixture-priority button:enabled:hover { border-color: var(--lime); }
+.fixture-priority button:enabled:hover { border-color: var(--lime); }
 .fixture-venue { color: #c6d9e7; margin: 0 0 8px; font-size: .82rem; }
 .week-itinerary { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .25rem; }
 .week-itinerary li {
@@ -1564,14 +1555,6 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .athlete-picker-label { display: grid; gap: 4px; color: #d6e3ed; font-size: .83rem; font-weight: 700; }
 .athlete-picker-label select { min-width: 0; width: 100%; }
 .athlete-content.career-duo { grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); gap: clamp(12px, 2.7vw, 34px); }
-.job-path { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0; margin: 0 0 12px; list-style: none; }
-.job-path li { display: grid; align-content: start; gap: 2px; padding: 8px; border: 1px solid #475c78; border-radius: 5px; background: #102035; }
-.job-path li[data-reached="true"] { border-top: 3px solid #a0ebdf; background: #244b56; }
-.job-path[data-advanced="true"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.job-path[data-advanced="true"] li { grid-column: span 2; overflow-wrap: anywhere; }
-.job-path[data-advanced="true"] li:nth-child(n + 4) { grid-column: span 3; border-left: 3px solid #c69af3; }
-.job-path b { line-height: 1.12; }
-.job-path span, .job-path small { color: var(--hub-muted); font-size: .75rem; }
 .club-hub .job-column h4:not(:first-child) { margin-top: 13px; }
 .club-hub .athlete-traits li, .club-hub .slot-card, .club-hub .training-skills > div[data-athlete-sport-panel] {
   border: 1px solid #3a5a73; padding: 8px; border-radius: 5px; background: #12263b;
@@ -1644,18 +1627,60 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 
 .mastery-next { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--hub-muted); font-size: .83rem; margin: 0 0 10px; }
 .mastery-next b { color: #b9f4ea; }
-.job-path li {
-  display: grid; grid-template-columns: 28px minmax(0, 1fr); align-content: start; gap: 7px;
-  position: relative; min-height: 80px;
+.job-path { display: grid; gap: .55rem; padding: 0; margin: 0 0 12px; list-style: none; --tree-line: #59738b; }
+.job-path > li { position: relative; min-width: 0; padding-left: 1.05rem; }
+.job-path > li:not(:last-child)::before {
+  content: ""; position: absolute; left: 0; top: 1.3rem; height: calc(100% + .55rem); border-left: 2px solid var(--tree-line);
 }
-.job-path li[aria-current="step"] { border-color: #dab679; background: linear-gradient(135deg, #30354c, #18263b); }
-.job-path li > div { display: grid; gap: 4px; }
+.job-path > li[data-reached="true"] { --tree-line: #7fc6bd; }
+.mastery-step {
+  display: flex; align-items: center; gap: 9px; position: relative; padding: .5rem .65rem;
+  border: 1px solid #475c78; border-radius: 5px; background: #102035;
+}
+.mastery-step::before {
+  content: ""; position: absolute; top: 1.3rem; right: 100%; width: 1.08rem; border-top: 2px solid var(--tree-line);
+}
+.mastery-step > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px .45rem; }
+.mastery-step small { color: var(--hub-muted); letter-spacing: .04em; font-size: .72rem; }
+.mastery-step span:not(.mastery-node) { font-size: .83rem; }
+.job-path li[data-reached="true"] .mastery-step { border-color: #629a9b; background: #1c3a47; }
+.job-path li[aria-current="step"] .mastery-step { border-color: #dab679; background: linear-gradient(135deg, #30354c, #18263b); }
 .job-path .mastery-node {
   display: grid; place-items: center; width: 27px; height: 27px;
-  border: 1px solid #697b95; border-radius: 50%; color: #dfebf5; font-weight: 760; background: #17263a;
+  flex-shrink: 0; border: 1px solid #697b95; border-radius: 50%; color: #dfebf5; font-weight: 760; background: #17263a;
 }
 .job-path li[data-reached="true"] .mastery-node { background: #28565b; color: #d0fff3; border-color: #8bcec6; }
 .job-path li[aria-current="step"] .mastery-node { color: #ffefd0; border-color: #dab679; }
+.mastery-branch { margin-top: .55rem; }
+.mastery-branch h5 { margin: 0; text-align: center; color: #cae0e8; font-size: .72rem; }
+.branch-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding-top: .85rem; position: relative; }
+.branch-options::before {
+  content: ""; position: absolute; top: .32rem; left: 25%; right: 25%; border-top: 1px solid var(--tree-line);
+}
+.branch-options::after {
+  content: ""; position: absolute; top: 0; left: 50%; height: .32rem; border-left: 1px solid var(--tree-line);
+}
+.branch-card {
+  min-width: 0; position: relative; padding: .5rem; border: 1px solid #536e8b; border-top: 3px solid #8ba8cf;
+  border-radius: 5px; background: #172942; overflow-wrap: anywhere;
+}
+.branch-card::before {
+  content: ""; position: absolute; bottom: 100%; left: 50%; height: .66rem; border-left: 1px solid var(--tree-line);
+}
+.branch-card + .branch-card { border-top-color: #c6a4d9; }
+.branch-card[data-chosen="true"] { background: #1c3d47; border-color: #95ddd2; }
+.branch-card h6 { margin: .2rem 0 .4rem; font-size: .94rem; line-height: 1.2; }
+.branch-card small, .mastery-lesson small { display: block; color: #b5cbd9; }
+.branch-card button, .mastery-lesson button {
+  min-height: 40px; margin: .22rem 0; padding: .32rem .48rem; color: #edf5fb; font-size: .8rem;
+  background: #253951; border: 1px solid #6685a2; border-radius: 4px;
+}
+.branch-card button[data-confirm-branch], .mastery-lesson button.top-action {
+  background: #254d50; border-color: #80b7b2;
+}
+.branch-card button:hover, .mastery-lesson button:hover { border-color: #c2e9e6; }
+.mastery-lesson { margin: .45rem 0 0; padding: .2rem .65rem .45rem; border-left: 2px solid #806ba1; color: #d1e1ec; }
+.mastery-lesson p { margin: .25rem 0; font-size: .82rem; }
 
 .loadout-slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 9px; }
 .loadout-card { min-width: 0; padding: 10px; border: 1px solid #506b88; border-radius: 6px; background: #17283e; }
@@ -1700,7 +1725,6 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 }
 @media (max-width: 530px) {
   .tactical-broadcast #match-screen { padding-bottom: 123px; }
-  .job-path li { grid-template-columns: 1fr; }
 }
 
 .crease-spray {
