@@ -929,7 +929,8 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const queued = active?.kind === onBench.command.kind
       teamOrder.setAttribute('aria-pressed', String(queued))
       teamOrder.disabled = !active && plan.length >= sport.limit(match)
-      teamOrder.textContent = queued ? (onBench.command.kind === 'substitute' ? 'Substitution queued' : 'Line change queued') : onBench.label
+      teamOrder.textContent = queued ? onBench.command.kind === 'cancel-substitute' ? 'Cancellation queued'
+        : ['substitute', 'schedule-substitute'].includes(onBench.command.kind) ? 'Substitution queued' : 'Line change queued' : onBench.label
       teamOrder.title = onBench.hint
     }
     if (sport.bench) renderBench()

@@ -28,6 +28,45 @@ test('a saved basketball pairing is available at kickoff and only a committed su
   assert.deepEqual(reopened.history[0].events, resolved.events)
 })
 
+function commitBasketball(club, orders = []) {
+  const { match } = openClubFixture(club)
+  const result = basketball.resolveTurn(match, [orders, []])
+  return { club: reload(saveClubTurn(club, orders, result.match, undefined, [], result.events)), ...result }
+}
+
+test('a scheduled basketball change carries through save and waits for the real next inbound', () => {
+  const initial = reload(beginClubFixture(planRotation(createClub('basketball'), { reserve: 'rowan', slot: 1 })))
+  const live = commitBasketball(initial)
+  const request = basketball.rotationOrder(live.match)
+  assert.equal(request.kind, 'schedule-substitute')
+  const waiting = commitBasketball(live.club, [request])
+  assert.equal(waiting.match.rotation.requested, true)
+  assert.equal(waiting.match.rotation.active, 0)
+  assert.equal(waiting.match.rotation.turns[1], 0)
+  assert.equal(waiting.match.rotation.orders[0], 0)
+  assert.deepEqual(openClubFixture(waiting.club).match, waiting.match)
+  const cancellation = basketball.rotationOrder(waiting.match)
+  assert.equal(cancellation.kind, 'cancel-substitute')
+  let aborted = commitBasketball(waiting.club, [cancellation])
+  while (aborted.match.phase !== 'inbound') aborted = commitBasketball(aborted.club)
+  assert.equal(aborted.match.rotation.active, 0)
+
+  let expired = waiting
+  while (expired.match.phase !== 'inbound') expired = commitBasketball(expired.club)
+  assert.equal(expired.match.rotation.active, 1)
+  assert.equal(expired.match.rotation.requested, undefined)
+  const cue = expired.events.find(event => event.cue?.type === 'substitution').cue
+  assert.equal(cue.athletes[0].clubId, 'rowan')
+  assert.equal(expired.match.rotation.turns[1], 0, 'the reserve has yet to play')
+  const next = commitBasketball(expired.club)
+  assert.equal(next.match.rotation.turns[1], 1)
+  const legacy = structuredClone(initial)
+  delete legacy.pending.start.match.rotation.scheduleVersion
+  const oldLive = commitBasketball(reload(legacy))
+  assert.equal(basketball.rotationOrder(oldLive.match), undefined)
+  assert.throws(() => commitBasketball(oldLive.club, [request]), /command is unavailable/i)
+})
+
 test('the chosen hockey line opens with the correct order credit and the coach can call the original line back', () => {
   let club = setDevelopmentGoal(createClub('hockey'), 'rowan', 'stat/hockey/assists')
   assert.equal(developmentPlan(club, 'rowan').fixtures[0].opportunity, 'rotation')

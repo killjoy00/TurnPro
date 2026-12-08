@@ -137,6 +137,8 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
     }
     if (command.kind === 'pop-screen') return 'Screen, pop to the wing, then shoot a three on a completed pass · '
     if (command.kind === 'substitute') return 'Switch at the inbound · one order · '
+    if (command.kind === 'schedule-substitute') return 'Spend one order now to change players when play stops · '
+    if (command.kind === 'cancel-substitute') return 'Spend one order to keep the current player on court · '
     if (command.kind === 'roll-screen') return 'Roll after contact · pass for a close shot · '
     if (command.kind === 'seal-post') return 'Receive in the post for a quick shot · a defender can front with Deny pass · '
     if (command.kind === 'wall-rim') return 'Meet a roller at the rim · leaves the wing open · '
@@ -188,17 +190,23 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   },
   teamOrder(match) {
     const rotation = match.rotation
-    if (!rotation || match.phase !== 'inbound') return
+    const command = basketball.rotationOrder(match)
+    if (!rotation || !command) return
     const incoming = rotation.players[basketball.otherTeam(rotation.active)]
-    return { command: { athlete: `0-${rotation.slot}`, kind: 'substitute' },
-      label: `Sub in ${incoming.name} · ${incoming.stamina} STA`, hint: 'Use one order to switch players at this inbound.' }
+    if (command.kind === 'schedule-substitute') return { command,
+      label: `Schedule ${incoming.name} · ${incoming.stamina} STA`, hint: 'Use one order now. The reserve enters at the next inbound.' }
+    if (command.kind === 'cancel-substitute') return { command, label: 'Cancel scheduled substitution',
+      hint: 'Use one order to keep the current player on court.' }
+    return { command, label: `Sub in ${incoming.name} · ${incoming.stamina} STA`, hint: 'Use one order to switch players at this inbound.' }
   },
   lineupDetail: match => {
     const rotation = match.rotation
     if (!rotation) return ''
     const bench = rotation.players[basketball.otherTeam(rotation.active)]
     const active = rotation.players[rotation.active]
-    return `On court · ${active.name} · ${active.stamina} STA · ${rotation.turns[rotation.active]} ${rotation.turns[rotation.active] === 1 ? 'turn' : 'turns'} played · Bench · ${bench.name} · ${bench.stamina} STA${bench.signature ? ` · ${SIGNATURES[bench.signature].label}` : ''} · ${match.phase === 'inbound' ? 'Substitution available' : 'Next opportunity at an inbound'}`
+    const change = rotation.requested ? `${bench.name} scheduled for the next inbound`
+      : match.phase === 'inbound' ? 'Substitution available' : 'Next opportunity at an inbound'
+    return `On court · ${active.name} · ${active.stamina} STA · ${rotation.turns[rotation.active]} ${rotation.turns[rotation.active] === 1 ? 'turn' : 'turns'} played · Bench · ${bench.name} · ${bench.stamina} STA${bench.signature ? ` · ${SIGNATURES[bench.signature].label}` : ''} · ${change}`
   },
   opponent: basketballAI,
   resolveTurn: basketball.resolveTurn,

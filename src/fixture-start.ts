@@ -146,6 +146,8 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
   const rotation = match.rotation
   if (rotation !== undefined && (sport !== 'basketball' || !fullCourtRules(rules) || !record(rotation)
     || !Number.isInteger(rotation.slot) || !number(rotation.slot, 0, 4) || rotation.active !== 0
+    || rotation.requested !== undefined || (rotation.scheduleVersion !== undefined
+      && (rotation.scheduleVersion !== 1 || value.version !== FIXTURE_START_V2 || rules !== BASKETBALL_RULES))
     || !Array.isArray(rotation.players) || rotation.players.length !== 2 || !build(rotation.players[0], starters[rotation.slot], sport, identities?.[rotation.slot])
     || !build(rotation.players[1], starters[5], sport, identities?.[5]) || !values(rotation.turns, 2, n => n === 0)
     || !values(rotation.orders, 2, n => n === 0))) return false
