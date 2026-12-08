@@ -195,8 +195,8 @@ try {
   await touch.locator('#commit').tap()
   const stored = await touch.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
   assert.deepEqual(stored.pending.soccerTactics.at(-1), { attack: 'counter', defense: 'compact' })
-  assert.deepEqual(stored.pending.opponentPlans.at(-1), soccerEndgamePlan(soccer.setTactics(beforeAdjustment,
-    { attack: 'counter', defense: 'compact' }), 1))
+  // The rival sees the last revealed system while the player drafts a new one.
+  assert.deepEqual(stored.pending.opponentPlans.at(-1), soccerEndgamePlan(beforeAdjustment, 1))
   await touch.reload()
   await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.equal(await touch.getByLabel('In possession').inputValue(), 'counter')
