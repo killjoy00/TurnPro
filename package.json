@@ -11,7 +11,7 @@
     "check": "tsc && npm test",
     "test": "node --test",
     "simulate": "node scripts/simulate.mjs",
-    "smoke": "node scripts/browser-smoke.mjs && node scripts/gamepad-smoke.mjs && node scripts/launch-smoke.mjs && node scripts/controller-flow.mjs && node scripts/presentation-smoke.mjs && node scripts/basketball-drive-smoke.mjs && node scripts/athlete-readability-smoke.mjs && node scripts/motion-replay-smoke.mjs && node scripts/venue-smoke.mjs && node scripts/career-sprint-smoke.mjs && node scripts/scouting-smoke.mjs && node scripts/local-match-smoke.mjs && node scripts/athlete-progression-smoke.mjs && node scripts/kit-art-smoke.mjs",
+    "smoke": "node scripts/browser-smoke.mjs && node scripts/gamepad-smoke.mjs && node scripts/launch-smoke.mjs && node scripts/controller-flow.mjs && node scripts/presentation-smoke.mjs && node scripts/audio-scene-smoke.mjs && node scripts/basketball-drive-smoke.mjs && node scripts/athlete-readability-smoke.mjs && node scripts/motion-replay-smoke.mjs && node scripts/venue-smoke.mjs && node scripts/career-sprint-smoke.mjs && node scripts/scouting-smoke.mjs && node scripts/local-match-smoke.mjs && node scripts/athlete-progression-smoke.mjs && node scripts/kit-art-smoke.mjs",
     "simulate:soccer": "node scripts/simulate-soccer.mjs",
     "simulate:playtest": "node scripts/playtest-audit.mjs",
     "simulate:vale": "node scripts/vale-build-audit.mjs",

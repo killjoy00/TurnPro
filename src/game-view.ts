@@ -21,7 +21,7 @@ import { TECHNIQUES } from './club.ts'
 import type { LoggedTurn } from './club-fixture.ts'
 import { trackMatch } from './playtest.ts'
 import { playResolution } from './match-playback.ts'
-import { playMatchSound, unlockMatchSound } from './match-sound.ts'
+import { playMatchSound, soundScene, unlockMatchSound } from './match-sound.ts'
 import type { DefensiveScheme, Formation } from './football.ts'
 import { athleteDirection, drawBasketballAthlete, type AthletePose } from './basketball-art.ts'
 import { drawFieldAthlete } from './field-athlete-art.ts'
@@ -349,6 +349,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     if (motion.matches) playback?.abort()
   }, { signal })
   let match = season?.match ?? sport.create(2026, nextBudget())
+  soundScene(sport.id)
   const tacticsPicker = local || sport.teamTactics?.enabled?.(match) === false ? undefined : sport.teamTactics
   let opponentPlanningBase: S | undefined
   const matchMode = local ? 'local match' : season ? 'club fixture' : sport.trialAthlete ? 'practice' : 'quick match'
