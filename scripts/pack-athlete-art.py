@@ -63,13 +63,13 @@ def pack(source, output, spec, reception=False):
     atlas.save(output, "WEBP", quality=86, alpha_quality=91, method=6)
 
 
-def pack_portraits(source, output):
+def pack_portraits(source, output, rows=3, columns=3):
     sheet = Image.open(source).convert("RGBA")
-    atlas = Image.new("RGBA", (384, 384))
-    for row in range(3):
-        for col in range(3):
-            cell = sheet.crop((col * sheet.width // 3, row * sheet.height // 3,
-                               (col + 1) * sheet.width // 3, (row + 1) * sheet.height // 3))
+    atlas = Image.new("RGBA", (128 * columns, 128 * rows))
+    for row in range(rows):
+        for col in range(columns):
+            cell = sheet.crop((col * sheet.width // columns, row * sheet.height // rows,
+                               (col + 1) * sheet.width // columns, (row + 1) * sheet.height // rows))
             pixels = np.array(cell)
             labels, _ = label(pixels[:, :, 3] > 92)
             sizes = np.bincount(labels.ravel())
@@ -90,11 +90,13 @@ def pack_portraits(source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("atlas", choices=[*FORMATS, "portraits"])
+    parser.add_argument("atlas", choices=[*FORMATS, "portraits", "career-portraits"])
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.atlas == "portraits":
         pack_portraits(args.source, args.output)
+    elif args.atlas == "career-portraits":
+        pack_portraits(args.source, args.output, rows=3, columns=4)
     else:
         pack(args.source, args.output, FORMATS[args.atlas], reception=args.atlas == "reception-sequences")

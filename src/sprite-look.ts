@@ -8,7 +8,7 @@ const sourceComplexion: readonly Color[] = [[166, 108, 80], [185, 119, 95], [142
 const featured: Readonly<Record<string, number>> = { reed: 0, vale: 1, okafor: 2 }
 
 type Hair = 'band' | 'undercut' | 'crop' | 'braids' | 'bob' | 'ponytail' | 'shaved' | 'buzz'
-type Portrait = { skin: Color; hair: Color; style: Hair; shoulders: number }
+type Portrait = { skin: Color; hair: Color; style: Hair; shoulders: number; row?: number; cut?: BodyCut }
 const portraits: readonly Portrait[] = [
   { skin: [188, 120, 81], hair: [53, 37, 32], style: 'band', shoulders: 1.03 },
   { skin: [178, 110, 73], hair: [61, 39, 32], style: 'undercut', shoulders: .94 },
@@ -19,10 +19,26 @@ const portraits: readonly Portrait[] = [
   { skin: [117, 70, 53], hair: [70, 40, 31], style: 'shaved', shoulders: 1.13 },
   { skin: [170, 103, 67], hair: [49, 33, 30], style: 'buzz', shoulders: 1.11 },
   { skin: [190, 122, 83], hair: [44, 29, 25], style: 'crop', shoulders: .96 },
+  { skin: [145, 87, 59], hair: [42, 31, 28], style: 'band', shoulders: .95, row: 1, cut: 'rangy' },
+  { skin: [193, 125, 82], hair: [58, 39, 32], style: 'undercut', shoulders: 1.08, row: 2, cut: 'stocky' },
+  { skin: [194, 125, 83], hair: [53, 35, 28], style: 'band', shoulders: .95, row: 0, cut: 'compact' },
+  { skin: [146, 89, 61], hair: [50, 35, 30], style: 'braids', shoulders: 1.08, row: 2, cut: 'power' },
+  { skin: [209, 142, 100], hair: [42, 32, 31], style: 'bob', shoulders: 1.03, row: 1, cut: 'balanced' },
+  { skin: [225, 155, 115], hair: [127, 81, 54], style: 'crop', shoulders: .93, row: 1, cut: 'rangy' },
+  { skin: [156, 94, 65], hair: [47, 32, 27], style: 'crop', shoulders: 1.06, row: 2, cut: 'power' },
+  { skin: [176, 113, 76], hair: [59, 38, 30], style: 'shaved', shoulders: 1.09, row: 2, cut: 'stocky' },
+  { skin: [146, 89, 60], hair: [52, 35, 29], style: 'braids', shoulders: .92, row: 0, cut: 'compact' },
+  { skin: [193, 121, 82], hair: [48, 35, 31], style: 'band', shoulders: 1.07, row: 1, cut: 'stocky' },
+  { skin: [227, 156, 108], hair: [141, 74, 41], style: 'crop', shoulders: .96, row: 1, cut: 'rangy' },
+  { skin: [177, 111, 73], hair: [49, 37, 31], style: 'ponytail', shoulders: .95, row: 0, cut: 'balanced' },
 ]
 
 // The original portrait pool stays fixed when new illustrations are added.
-const ASSIGNED_PORTRAITS = 9
+export const ASSIGNED_PORTRAITS = 9
+const namedRivalPortraits: Readonly<Record<string, number>> = {
+  'forge-basketball-0-1': 0, 'forge-hockey-0-1': 1, 'forge-soccer-9-1': 2, 'forge-football-1-1': 3,
+  'breakers-basketball-1-1': 4, 'breakers-football-7-1': 5, 'rovers-soccer-7-1': 6, 'forge-hockey-10-1': 7,
+}
 
 // Cast art for named Comets. Generated athletes use the same reusable portrait families.
 const cast: Readonly<Record<string, number>> = {
@@ -51,11 +67,17 @@ export function spriteLook(name: string, id: string | undefined, away: boolean, 
   const season = prospectSeason(key)
   // Rotate within the fixed atlas without duplicating faces inside a four-player class.
   const variation = season === undefined ? (seed >>> 8) : (season % ASSIGNED_PORTRAITS + Number(key.at(-1))) * 2
+  const namedRival = away && Object.hasOwn(namedRivalPortraits, key) ? namedRivalPortraits[key] : undefined
+  const rivalClass = away ? /^(forge|breakers|rovers)-(basketball|soccer|hockey|football)-\d+-(\d+)$/.exec(key) : null
+  const careerPortrait = namedRival !== undefined ? namedRival
+    : rivalClass && Number(rivalClass[3]) >= 3 ? (seed >>> 8) % 8
+      : season !== undefined && season >= 3 ? 8 + (season + Number(key.at(-1))) % 4 : undefined
   const portrait = exemplar !== undefined ? undefined
-    : !away && Object.hasOwn(cast, key) ? cast[key] : variation % ASSIGNED_PORTRAITS
+    : !away && Object.hasOwn(cast, key) ? cast[key]
+      : careerPortrait !== undefined ? ASSIGNED_PORTRAITS + careerPortrait : variation % ASSIGNED_PORTRAITS
   const traits = portrait === undefined ? undefined : portraits[portrait]
-  const row = exemplar ?? Math.floor((portrait ?? 0) / 3)
-  const cut = !away && Object.hasOwn(namedCuts, key) ? namedCuts[key] : cuts[(seed >>> 13) % cuts.length]
+  const row = exemplar ?? traits?.row ?? Math.floor((portrait ?? 0) / 3)
+  const cut = !away && Object.hasOwn(namedCuts, key) ? namedCuts[key] : traits?.cut ?? cuts[(seed >>> 13) % cuts.length]
   const uniform = clubUniform(away, rival)
   return {
     row, portrait,

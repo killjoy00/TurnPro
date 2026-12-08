@@ -1,6 +1,6 @@
 import type { AthletePose } from './basketball-art.ts'
 import type { AthleteSnapshot } from './match.ts'
-import { paintSpriteColors, silhouetteWidth, spriteLook, type SpriteLook } from './sprite-look.ts'
+import { ASSIGNED_PORTRAITS, paintSpriteColors, silhouetteWidth, spriteLook, type SpriteLook } from './sprite-look.ts'
 import { paintSportAction, sportActionArt } from './sport-action-art.ts'
 import { paintCelebration } from './celebration-art.ts'
 import { paintSpriteEquipment } from './sprite-equipment.ts'
@@ -9,7 +9,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
 type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences' | 'defense-sequences' | 'movement-sequences'
-type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'career-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -28,6 +28,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     ready: newAtlas(sources.ready),
     portraits: newAtlas(sources.portraits),
     'roster-portraits': newAtlas(sources['roster-portraits']),
+    'career-portraits': newAtlas(sources['career-portraits']),
     basketball: newAtlas(sources.basketball),
     soccer: newAtlas(sources.soccer),
     hockey: newAtlas(sources.hockey),
@@ -118,9 +119,11 @@ export function drawAuthoredPortrait(canvas: HTMLCanvasElement, name: string, aw
   if (!art) return false
   const look = spriteLook(name, id, away, rival)
   const profile = look.portrait
-  const sheet = profile === undefined ? 'portraits' : 'roster-portraits'
+  const sheet = profile === undefined ? 'portraits' : profile >= ASSIGNED_PORTRAITS ? 'career-portraits' : 'roster-portraits'
   if (!available(canvas, art[sheet], () => drawAuthoredPortrait(canvas, name, away, id, rival))) return false
-  const sprite: Sprite = profile === undefined ? { sheet, col: look.row, row: 0 } : { sheet, col: profile % 3, row: Math.floor(profile / 3) }
+  const index = sheet === 'career-portraits' ? profile! - ASSIGNED_PORTRAITS : profile
+  const columns = sheet === 'career-portraits' ? 4 : 3
+  const sprite: Sprite = index === undefined ? { sheet, col: look.row, row: 0 } : { sheet, col: index % columns, row: Math.floor(index / columns) }
   const portrait = frame(sprite, look)
   canvas.width = 128
   canvas.height = 128

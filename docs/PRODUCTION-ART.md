@@ -11,6 +11,7 @@ The first asset pass uses the Modern Tactical Broadcast direction in issue #13. 
 | football.webp | Two sprint strides, throw, catch and pass protection for the same three athletes |
 | portraits.webp | The original portraits of Reed, Vale and Okafor |
 | roster-portraits.webp | Nine additional illustrated portraits with distinct hairstyles and facial features |
+| career-portraits.webp | Twelve additional portraits for named returning opponents and later prospect classes |
 | backs.webp | Rear stance across the four sports for each of the three silhouettes |
 | keepers.webp | Soccer and hockey ready, save, distribution, and rear poses |
 | football-contact.webp | Low handoff and kick follow-through for the three silhouettes |
@@ -24,6 +25,8 @@ OpenAI ImageGen generated the original fictional character artwork specifically 
 The new portrait sheet follows the original sports illustration style. It adds nine fictional adult athletes, including a twist-and-band style, undercut, auburn crop, braided ponytail, bob, blonde ponytail, shaved head, a short beard and an angular crewcut. The three rows correspond to the existing body rigs. Shoulder shape, stature, complexion and hair accents carry the portrait style into the match art. The football shells keep their highlights and carry the club's helmet paint and stripe. Hockey has matching helmet accents and colored keeper pad panels. The cutouts, motion and ball anchors still use the original match assets.
 
 The [portrait source sheet](art/roster-portrait-source.webp) is the source for the runtime atlas. Rebuild it with `python scripts/pack-athlete-art.py portraits docs/art/roster-portrait-source.webp src/art/roster-portraits.webp`. The runtime portrait sheet is a 3 × 3 grid of 128 px cells. Keep the existing order when adding future faces so established prospect IDs retain their assignments. `sprite-equipment.ts` registers the head centers on the source frames. Update those registrations when editing the underlying poses. Gear and body details share the existing bounded frame cache and work offline.
+
+The separate [career portrait source](art/career-portrait-source.webp) adds twelve original illustrations. Eight named opponents have individual assignments, including the four Forge figures introduced in the rivalry scenarios. Later prospect classes use the other four designs with a stable ID rotation. Silhouette, skin, hair and kit settings use the same identity on the roster, in broadcast cards and on the playing surface. The runtime file adds about 62 KiB and can be rebuilt with `python scripts/pack-athlete-art.py career-portraits docs/art/career-portrait-source.webp src/art/career-portraits.webp`.
 
 <details>
 <summary>Original portrait generation prompt</summary>
