@@ -9,6 +9,7 @@ import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2, p
 import { planTurn as hockeyAI, planTurnV1 as hockeyV1, planTurnV4 as hockeyV4, type HockeyStyle } from './hockey-opponent.ts'
 import { planTurn as footballAI, planTurnV1 as footballV1, type FootballStyle } from './football-opponent.ts'
 import { basketballRivalPlan, soccerRivalPlan, hockeyRivalPlan, footballRivalPlan, PERSONNEL_POLICY } from './rival-policy.ts'
+import { basketballEndgamePlan, soccerEndgamePlan, hockeyEndgamePlan, footballEndgamePlan, ENDGAME_POLICY } from './rival-endgames.ts'
 
 export const SPORTS = ['basketball', 'soccer', 'hockey', 'football'] as const
 export const SPORT_NAMES = { basketball: 'Basketball', soccer: 'Soccer', hockey: 'Ice hockey', football: 'American football' } as const
@@ -170,7 +171,8 @@ export function simulateRivals(fixture: Fixture, options?: {
       applyRivalLineup(match, 0, lineups[0]!)
       applyRivalLineup(match, 1, lineups[1]!)
     }
-    const plan = options?.opponentPolicy === PERSONNEL_POLICY ? basketballRivalPlan : rules === basketball.RULES_VERSION ? basketballAI : basketballV3
+    const plan = options?.opponentPolicy === ENDGAME_POLICY ? basketballEndgamePlan
+      : options?.opponentPolicy === PERSONNEL_POLICY ? basketballRivalPlan : rules === basketball.RULES_VERSION ? basketballAI : basketballV3
     while (!basketball.finished(match)) {
       match = basketball.resolveTurn(match, [
         plan(match, 0, home.basketball), plan(match, 1, away.basketball),
@@ -180,14 +182,16 @@ export function simulateRivals(fixture: Fixture, options?: {
   }
   if (fixture.sport === 'hockey') {
     let match = hockey.createMatch(seed, openingTeam, undefined, undefined, lineups)
-    const plan = options?.opponentPolicy === PERSONNEL_POLICY ? hockeyRivalPlan : options?.opponentPolicy === 1 ? hockeyV1 : options?.opponentPolicy === 4 ? hockeyV4 : hockeyAI
+    const plan = options?.opponentPolicy === ENDGAME_POLICY ? hockeyEndgamePlan
+      : options?.opponentPolicy === PERSONNEL_POLICY ? hockeyRivalPlan : options?.opponentPolicy === 1 ? hockeyV1 : options?.opponentPolicy === 4 ? hockeyV4 : hockeyAI
     while (!hockey.finished(match)) match = hockey.resolveTurn(match, [plan(match, 0, home.hockey), plan(match, 1, away.hockey)]).match
     return match.score
   }
   if (fixture.sport === 'football') {
     let match = football.createMatch(seed, openingTeam, undefined, undefined, lineups)
     if (options) match.rulesVersion = options.rulesVersion
-    const plan = options?.opponentPolicy === PERSONNEL_POLICY ? footballRivalPlan : options?.opponentPolicy === 1 ? footballV1 : footballAI
+    const plan = options?.opponentPolicy === ENDGAME_POLICY ? footballEndgamePlan
+      : options?.opponentPolicy === PERSONNEL_POLICY ? footballRivalPlan : options?.opponentPolicy === 1 ? footballV1 : footballAI
     while (!football.finished(match)) match = football.resolveTurn(match, [plan(match, 0, home.football), plan(match, 1, away.football)]).match
     return match.score
   }
@@ -198,7 +202,8 @@ export function simulateRivals(fixture: Fixture, options?: {
   }
   if (options) match.rulesVersion = options.rulesVersion
   match.shapes[0] = home.soccer
-  const plan = options?.opponentPolicy === PERSONNEL_POLICY ? soccerRivalPlan : options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2
+  const plan = options?.opponentPolicy === ENDGAME_POLICY ? soccerEndgamePlan
+    : options?.opponentPolicy === PERSONNEL_POLICY ? soccerRivalPlan : options?.opponentPolicy === 1 ? soccerV1 : options?.opponentPolicy === 2 ? soccerV2
     : options?.opponentPolicy === 4 ? soccerV4 : match.rulesVersion === soccer.RULES_VERSION ? soccerAI : soccerV5
   while (!soccer.finished(match)) {
     match = soccer.resolveTurn(match, [plan(match, 0), plan(match, 1)]).match

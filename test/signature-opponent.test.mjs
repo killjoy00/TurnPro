@@ -4,7 +4,8 @@ import * as basketball from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
 import { clubAthlete, createClub, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, upgradeClubFixture } from '../src/club-fixture.ts'
-import { basketballRivalPlan, soccerRivalPlan, PERSONNEL_POLICY } from '../src/rival-policy.ts'
+import { basketballRivalPlan, soccerRivalPlan } from '../src/rival-policy.ts'
+import { ENDGAME_POLICY } from '../src/rival-endgames.ts'
 import { OPPONENT_POLICY_V7, OPPONENT_POLICY_V8 } from '../src/fixture-start.ts'
 import { planTurn as basketballAI, planTurnV1 as basketballV1, planTurnV2 as basketballV2 } from '../src/opponent.ts'
 import { planTurn as soccerAI, planTurnV1 as soccerV1, planTurnV2 as soccerV2 } from '../src/soccer-opponent.ts'
@@ -89,7 +90,7 @@ for (const data of sports) {
     const active = beginClubFixture(club)
     const old = structuredClone(active)
     old.pending.start.opponentPolicy = 1
-    assert.equal(active.pending.start.opponentPolicy, PERSONNEL_POLICY)
+    assert.equal(active.pending.start.opponentPolicy, ENDGAME_POLICY)
     const signatureEra = structuredClone(active)
     signatureEra.pending.start.opponentPolicy = name === 'basketball' ? OPPONENT_POLICY_V7 : OPPONENT_POLICY_V8
     const historical = openClubFixture(readClub(JSON.stringify(signatureEra)))

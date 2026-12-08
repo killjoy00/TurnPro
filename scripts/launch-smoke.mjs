@@ -1,4 +1,4 @@
-import { PERSONNEL_POLICY } from '../src/rival-policy.ts'
+import { ENDGAME_POLICY, soccerEndgamePlan } from '../src/rival-endgames.ts'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -79,7 +79,7 @@ try {
   await page.getByRole('button', { name: 'Play fixture', exact: true }).click()
   await page.locator('#commit').click()
   const scouted = await page.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')).pending.start)
-  assert.equal(scouted.opponentPolicy, PERSONNEL_POLICY)
+  assert.equal(scouted.opponentPolicy, ENDGAME_POLICY)
   assert.equal(scouted.match.athletes.find(athlete => athlete.team === 1 && athlete.signature)?.signature, 'cut-and-finish')
 
   await page.evaluate(raw => localStorage.setItem('turn-pro-club-v1', raw), JSON.stringify(createClub('football')))
@@ -181,7 +181,9 @@ try {
   await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.match(await touch.locator('#lineup-detail').innerText(), /On ice · Line 2/)
   assert.match(await touch.locator('.timeline').first().innerText(), /schedule line 1/)
-  await touch.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), soccerLead())
+  const lateFixture = soccerLead()
+  const beforeAdjustment = openClubFixture(lateFixture).match
+  await touch.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), lateFixture)
   await touch.reload()
   await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.match(await touch.locator('#situation-call').innerText(), /Protect the middle and counter.*switch wide/s)
@@ -193,6 +195,8 @@ try {
   await touch.locator('#commit').tap()
   const stored = await touch.evaluate(() => JSON.parse(localStorage.getItem('turn-pro-club-v1')))
   assert.deepEqual(stored.pending.soccerTactics.at(-1), { attack: 'counter', defense: 'compact' })
+  assert.deepEqual(stored.pending.opponentPlans.at(-1), soccerEndgamePlan(soccer.setTactics(beforeAdjustment,
+    { attack: 'counter', defense: 'compact' }), 1))
   await touch.reload()
   await touch.getByRole('button', { name: 'Continue saved fixture' }).tap()
   assert.equal(await touch.getByLabel('In possession').inputValue(), 'counter')
