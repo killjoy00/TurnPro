@@ -129,7 +129,7 @@ export function beginClubFixture(club: Club, focus?: FocusId, bench?: Basketball
         && club.priority.athlete === bench.reserve)) throw new Error('Choose an available sixth player and a position.')
     const build = (id: string) => ratings(activeClubAthlete(club, id), 'basketball', bench.slot)
     start.match.rotation = { slot: bench.slot, players: [build(start.starters[bench.slot]), build(bench.reserve)],
-      active: 0, turns: [0, 0], orders: [0, 0] }
+      active: 0, turns: [0, 0], orders: [0, 0], scheduleVersion: 1 }
     start.starters.push(bench.reserve)
     start.identities?.push(structuredClone(athleteIdentity(clubAthlete(club, bench.reserve))))
   }

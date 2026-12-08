@@ -79,6 +79,7 @@ test('older full-court club fixtures keep their original AI, turns, and rotation
     club.pending.rules = rules
     club.pending.start.match.rulesVersion = rules
     club.pending.start.opponentPolicy = policy
+    delete club.pending.start.match.rotation.scheduleVersion
     let playedNewCoverage = false
     for (let index = 0; index < 12; index++) {
       const { match, opponent, defense } = openClubFixture(club)

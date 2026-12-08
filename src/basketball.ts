@@ -89,6 +89,8 @@ export interface Match extends MatchSnapshot {
     active: Team
     turns: [number, number]
     orders: [number, number]
+    scheduleVersion?: 1
+    requested?: true
   }
   inboundFrom?: Point
   homeTactics?: BasketballTactics
@@ -133,7 +135,8 @@ export const SCREEN_CONTEST_RANGE = 5
 
 export type Command =
   | { athlete: string; kind: 'drive'; target?: DriveLane }
-  | { athlete: string; kind: 'finish' | 'shoot' | 'catch-shoot' | 'screen' | 'roll-screen' | 'pop-screen' | 'substitute' | 'protect' | 'switch' | 'help' | 'stay' }
+  | { athlete: string; kind: 'finish' | 'shoot' | 'catch-shoot' | 'screen' | 'roll-screen' | 'pop-screen' | 'protect' | 'switch' | 'help' | 'stay' }
+  | { athlete: string; kind: 'substitute' | 'schedule-substitute' | 'cancel-substitute' }
   | { athlete: string; kind: 'pass'; target: string }
   | { athlete: string; kind: 'lead'; target: string }
   | { athlete: string; kind: 'relay'; target: string }
@@ -160,6 +163,8 @@ export const ACTIONS = {
   'roll-screen': { label: 'Screen and roll', stamina: 17 },
   'pop-screen': { label: 'Screen and pop', stamina: 16 },
   substitute: { label: 'Substitute', stamina: 0 },
+  'schedule-substitute': { label: 'Schedule substitution', stamina: 0 },
+  'cancel-substitute': { label: 'Cancel scheduled substitution', stamina: 0 },
   mark: { label: 'Mark', stamina: 8 },
   deny: { label: 'Deny pass', stamina: 8 },
   protect: { label: 'Protect paint', stamina: 6 },
@@ -361,15 +366,23 @@ export function legalCommands(match: Match, id: string): Command[] {
       }
     }
   }
-  if (match.rotation && match.phase === 'inbound' && id === `0-${match.rotation.slot}`) {
-    commands.push({ athlete: id, kind: 'substitute' })
-  }
+  const rotation = rotationOrder(match)
+  if (rotation?.athlete === id) commands.push(rotation)
   return commands.filter(command => ACTIONS[command.kind].stamina <= athlete.stamina)
+}
+
+export function rotationOrder(match: Match): Extract<Command, { kind: 'substitute' | 'schedule-substitute' | 'cancel-substitute' }> | undefined {
+  const rotation = match.rotation
+  if (!rotation || finished(match)) return
+  const athlete = `0-${rotation.slot}`
+  if (match.phase === 'inbound') return { athlete, kind: 'substitute' }
+  if (rotation.scheduleVersion === 1) return { athlete, kind: rotation.requested ? 'cancel-substitute' : 'schedule-substitute' }
 }
 
 export function commandLabel(match: Match, command: Command): string {
   const rotation = match.rotation
   if (command.kind === 'substitute' && rotation) return `Sub in ${rotation.players[otherTeam(rotation.active)].name}`
+  if (command.kind === 'schedule-substitute' && rotation) return `Schedule ${rotation.players[otherTeam(rotation.active)].name} for the next inbound`
   const label = masteryLabel(athleteById(match, command.athlete), command.kind, ACTIONS[command.kind].label)
   if (command.kind === 'drive') return command.target ? `Drive ${command.target}` : label
   if (command.kind === 'kickout') return `${label} ${athleteById(match, command.target).name}`
@@ -572,6 +585,8 @@ function assignment(match: Match, athlete: Athlete, command: Command | undefined
     case 'screen':
     case 'pop-screen':
     case 'substitute':
+    case 'schedule-substitute':
+    case 'cancel-substitute':
     case 'roll-screen': return athlete.position
   }
 
@@ -683,6 +698,7 @@ export function screenCoverageTarget(match: Match, order: ScreenCoverage): Point
 
 function substitute(match: Match, events: TurnEvent[]) {
   const rotation = match.rotation!
+  delete rotation.requested
   const index = match.athletes.findIndex(player => player.id === `0-${rotation.slot}`)
   const outgoing = match.athletes[index]
   rotation.players[rotation.active].stamina = outgoing.stamina
@@ -722,7 +738,17 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   if (match.rivalEvidence === 1) recordRivalStats(events)
   const emit = (kind: Exclude<EventKind, 'score'>, text: string, cue?: PlayCue, achievement?: FocusAchievement, ability?: TurnEvent['ability']) =>
     events.push({ kind, text, cue, ...(achievement ? { achievement } : {}), ...(ability ? { ability } : {}) })
-  if (plans[0].some(command => command.kind === 'substitute')) substitute(next, events)
+  const requested = plans[0].find(command => command.kind === 'substitute' || command.kind === 'schedule-substitute' || command.kind === 'cancel-substitute')
+  if (requested?.kind === 'substitute') substitute(next, events)
+  else if (requested && next.rotation) {
+    if (requested.kind === 'schedule-substitute') {
+      next.rotation.requested = true
+      emit('movement', `${next.rotation.players[otherTeam(next.rotation.active)].name} is scheduled to check in at the next inbound.`)
+    } else {
+      delete next.rotation.requested
+      emit('movement', 'The scheduled substitution was canceled.')
+    }
+  }
   const offense = possessionTeam(match)
   const defense = otherTeam(offense)
   const holder = athleteById(next, match.holder)
@@ -730,7 +756,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   const length = full ? FULL_COURT.length : COURT.length
   const hoop = attackingBasket(next, offense)
   let offensiveRebound = false
-  const commands = new Map(plans.flat().filter(command => command.kind !== 'substitute').map(command => [command.athlete, command]))
+  const commands = new Map(plans.flat().filter(command => command !== requested).map(command => [command.athlete, command]))
   const screened = new Set<string>()
   const rolls = new Map<string, Point>()
   const pops = new Map<string, Point>()
@@ -1178,9 +1204,11 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     rotation.turns[rotation.active]++
     if (commands.has(player.id)) rotation.orders[rotation.active]++
   }
+  if (next.rotation?.requested && next.phase === 'inbound' && match.turn < FULL_TURN_LIMIT) substitute(next, events)
   next.randomState = random.state
   next.turn += 1
   if (finished(next)) {
+    if (next.rotation) delete next.rotation.requested
     emit('finish', finalScore(next))
   }
   return { match: next, events }

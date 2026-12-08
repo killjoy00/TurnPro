@@ -40,7 +40,7 @@ export function renderRotation(club: Club, fixture: Fixture, starters: string[],
   const slot = plan?.sport === 'basketball' ? plan.slot : draftSlot
   const split = reserve ? pairs.filter(pair => pair.first.slot === slot || pair.second.slot === slot) : []
   return `<details class="fixture-rotation basketball-rotation" ${open ? 'open' : ''}><summary>Set a bench rotation${reserve ? ` · ${profile(reserve).name}` : ''}</summary>
-    <p>The starter opens the match. At an inbound, spend one order to switch these two athletes. The reserve recovers up to 6 stamina per turn while on the bench and earns match credit after taking the court.</p>
+    <p>The starter opens the match. Spend one order to switch at an inbound or schedule the switch while the ball is live. The reserve recovers up to 6 stamina per turn and earns match credit after taking the court.</p>
     ${club.rotationPlan && !plan ? `<p>The saved reserve is unavailable after a lineup or priority change.</p>
       <button type="button" data-clear-rotation>Clear saved rotation</button>` : ''}
     <label>Sixth player <select id="sixth-player"><option value="">Starting five only</option>
