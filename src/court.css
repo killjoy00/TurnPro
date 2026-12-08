@@ -446,13 +446,17 @@ html[data-contrast="high"] .court { outline: 1px solid #91b5c7; }
 .coach-certifications small { color: var(--muted); }
 .opponent-report { margin-block-start: .85rem; border-block-start: 1px solid var(--line); padding-block-start: .55rem; }
 .opponent-report > summary { min-height: 2.25rem; align-content: center; font-weight: 700; }
-.career-rival-card, .career-rival-history li { display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: start; gap: .75rem; }
+.career-rival-card, .career-rival-history > ul > li { display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: start; gap: .75rem; }
 .career-rival-card { margin-block: .8rem; padding: .75rem; border: 1px solid var(--line); border-inline-start: 3px solid #daa37c; border-radius: .45rem; }
 .career-rival-card canvas, .career-rival-history canvas { width: 100%; height: auto; border-radius: .3rem; }
 .career-rival-card h4, .career-rival-card p, .career-rival-history p { margin: .2rem 0; }
 .career-rival-card small { color: #f6caa7; }
 .career-rival-card p, .career-rival-history p { color: var(--muted); font-size: .86rem; }
 .career-rival-history ul { display: grid; gap: .8rem; padding: 0; }
+.rival-meetings { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .55rem; }
+.rival-meetings li { padding-inline-start: .6rem; border-inline-start: 2px solid #648c9d; font-size: .83rem; }
+.rival-meetings small { display: block; color: var(--muted); }
+.career-rival-card .rival-response { color: #ffe5b6; }
 .career-record-banner { display: flex; align-items: center; gap: .65rem; margin-block: .65rem; }
 .career-record-banner canvas { width: 3.4rem; height: auto; border-radius: .3rem; }
 .career-record-banner h4, .career-record-banner p { margin: .15rem 0; }

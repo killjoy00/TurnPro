@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import * as basketball from '../src/basketball.ts'
+import * as hockey from '../src/hockey.ts'
 import { createClub, recruit, setStarter, nextFixture, nextSeason, settleFixture, trainTechnical } from '../src/club.ts'
 import { teamCombinations } from '../src/team-building.ts'
 
@@ -28,6 +29,20 @@ async function openClub(page, club) {
 function finish(club) {
   const active = beginClubFixture(club)
   return settleFixture(active, [2, 0], openClubFixture(active).match.athletes)
+}
+
+function playHockey(club, attackingTeam) {
+  let active = beginClubFixture(club)
+  const session = openClubFixture(active)
+  let match = session.match
+  while (active.pending) {
+    const orders = attackingTeam === 0 ? session.opponent(match, 0) : []
+    const reply = attackingTeam === 1 ? session.opponent(match, 1) : []
+    const played = hockey.resolveTurn(match, [orders, reply])
+    active = saveClubTurn(active, orders, played.match, undefined, reply, played.events)
+    match = played.match
+  }
+  return active
 }
 
 try {
@@ -218,6 +233,26 @@ try {
   await section(phone, 'Overview')
   await phone.getByRole('button', { name: 'Play fixture', exact: true }).tap()
   assert.equal((await save(phone)).pending.start.rivalry.featured.id, personalRival.id)
+
+  let hockeyRivals = playHockey(createClub('hockey'), 1)
+  while (nextFixture(hockeyRivals)?.rival !== 'Forge') hockeyRivals = playHockey(hockeyRivals)
+  hockeyRivals = playHockey(hockeyRivals, 0)
+  while (nextFixture(hockeyRivals)) hockeyRivals = playHockey(hockeyRivals)
+  await openClub(phone, nextSeason(hockeyRivals, 'hockey'))
+  const returning = phone.getByRole('article', { name: 'Returning athlete rival' })
+  assert.match(await returning.locator('.rival-response').innerText(), /Learned Tempo control.*recoveries matchup.*season 1, fixture 4/s)
+  assert.match(await returning.innerText(), /guarded lane stops the short-pass stamina refund/)
+  await capture(returning, 'hockey-rival-change')
+  await section(phone, 'Schedule')
+  await phone.getByText('Athlete rivalries', { exact: true }).tap()
+  const rivalryLog = phone.locator('.career-rival-history')
+  assert.match(await rivalryLog.innerText(), /Thread the pass → Tempo control/)
+  assert.match(await rivalryLog.innerText(), /Fixture 4 · 2–0.*Puck recoveries · 1–0/s)
+  await capture(rivalryLog, 'hockey-rival-history')
+  await section(phone, 'Overview')
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390)
+  await phone.getByRole('button', { name: 'Play fixture', exact: true }).tap()
+  assert.equal((await save(phone)).pending.start.rival.lineup.find(player => player.rivalId === 'forge-hockey-0-1').build.technique, 'tempo-control')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

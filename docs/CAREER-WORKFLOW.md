@@ -20,6 +20,8 @@ In new career fixtures, rivals use the visible score, possession and remaining t
 
 ## Presentation standards
 
+Athlete rivalries retain the first meeting and up to six recent meetings. A direct matchup counts only if the resolver identifies both athletes. An answered rival can spend a remaining camp switching to a legal branch after losing a recorded head-to-head contest. The change uses the same passive slot and leaves training rank at its previous value. Scouting shows the cause and a counter. Kickoff freezes the equipped branch, and the record remains after a departure.
+
 - Use the existing illustrated Modern Tactical Broadcast surfaces, kits and portraits. Reserve the strongest highlights for possession, the selected athlete, verified decisive events and the next actionable control.
 - Group settings around the decision they affect. Keep the play or resume action visible. Put matchup alternatives behind one named entry and keep its expanded state when applying an option in the current view.
 - Use per-sport comparison labels and actual athlete portraits. Keep native buttons, lists, summaries, and structured headings, with names that make sense without color or imagery.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createClub, nextFixture, nextSeason, readClub } from '../src/club.ts'
+import { createClub, nextFixture, nextSeason, readClub, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { reviewRivalDepartures, settleAthleteRivalries } from '../src/athlete-rivalries.ts'
 import { rivalLineup } from '../src/rival-rosters.ts'
@@ -55,10 +55,22 @@ for (const [sport, offset, name] of [['basketball', 0, 'Quinn'], ['soccer', 771,
     assert.equal(answer.phase, 'answered')
     assert.equal(answer.wins, 1)
     assert.deepEqual(answer.first, rival.first)
+    assert.deepEqual(answer.meetings.map(meeting => meeting.fixture), [0, 3])
+    if (sport === 'hockey') {
+      assert.equal(answer.camps, 2)
+      assert.equal(answer.response.from, 'thread-pass')
+      assert.equal(answer.response.to, 'tempo-control')
+      assert.equal(answer.response.matchup.stat, 'recoveries')
+      assert.ok(answer.last.matchups.length >= 2)
+      assert.equal(trained.build.technique, 'thread-pass')
+      assert.equal(rivalLineup(club.league.rivals, 'Forge', sport).find(player => player.rivalId === rival.id).build.technique, 'tempo-control')
+    }
     while (nextFixture(club)) club = play(club, sport, engine, 'none')
     club = reload(nextSeason(club, sport))
     assert.equal(club.athleteRivalries.athletes.find(player => player.id === rival.id).last.season, 1)
-    assert.equal(reload(beginClubFixture(club)).pending.start.rivalry.featured?.id, rival.id)
+    const returnFixture = reload(beginClubFixture(club))
+    assert.equal(returnFixture.pending.start.rivalry.featured?.id, rival.id)
+    if (sport === 'hockey') assert.equal(returnFixture.pending.start.rival.lineup.find(player => player.rivalId === rival.id).build.technique, 'tempo-control')
   })
 }
 
@@ -78,4 +90,51 @@ test('an unattributed defeat stays at club level and a departed rival is not ass
   const retired = reviewRivalDepartures(promoted.athleteRivalries, rosters)
   assert.equal(retired.athletes[0].phase, 'departed')
   assert.equal(retired.athletes[0].id, winner.rivalId)
+})
+
+test('a football runner adapts to the observed gap stops while preserving the old roster and meeting', async () => {
+  const football = await import('../src/football.ts')
+  const fixture = nextFixture(createClub('football'))
+  let club = createClub('football')
+  const park = 'forge-football-1-1'
+  const game = (score, events = []) => {
+    const active = beginClubFixture(club)
+    const { match } = openClubFixture(active)
+    const settled = settleFixture(active, score, match.athletes)
+    club = settleAthleteRivalries(active, settled, nextFixture(active), [{ turn: 1, score, events }],
+      active.pending.start.rival.lineup, new Set([park]))
+  }
+  game([0, 7], [{ kind: 'score', points: 7, team: 1, text: 'Park scores.',
+    rivalStats: [{ id: park, stat: 'touchdowns' }] }])
+  const origin = structuredClone(club.athleteRivalries.athletes[0].first)
+  // A version 1 meeting contains enough information to preserve the origin.
+  club.athleteRivalries.version = 1
+  delete club.athleteRivalries.athletes[0].meetings
+  club = reload(club)
+  const frozenLineup = rivalLineup(club.league.rivals, fixture.rival, 'football')
+  game([0, 0])
+  game([0, 0])
+  game([7, 0], [
+    { kind: 'ball', text: 'Blake closes the gap.', rivalDuels: [{ rival: park, athlete: 'blake', stat: 'stops', winner: 0 }] },
+    { kind: 'ball', text: 'Blake closes the gap again.', rivalDuels: [{ rival: park, athlete: 'blake', stat: 'stops', winner: 0 }] },
+  ])
+  club = reload(club)
+  const record = club.athleteRivalries.athletes[0]
+  assert.equal(club.athleteRivalries.version, 2)
+  assert.deepEqual(record.first, origin)
+  assert.deepEqual(record.meetings.at(-1).matchups, [{ athlete: 'blake', stat: 'stops', home: 2, away: 0 }])
+  assert.equal(record.camps, 2)
+  assert.equal(record.response.to, 'first-step')
+  const current = rivalLineup(club.league.rivals, fixture.rival, 'football')
+  assert.equal(frozenLineup[1].build.technique, 'lane-runner')
+  assert.equal(current[1].training, frozenLineup[1].training)
+  const forecast = lineup => {
+    const match = football.createMatch(5, 1, undefined, undefined, [null, lineup])
+    const sweep = { athlete: match.holder, kind: 'sweep-left' }
+    return football.playEstimate(match, sweep, [sweep]).yards
+  }
+  assert.ok(forecast(current) > forecast(frozenLineup))
+  const forged = structuredClone(club)
+  forged.league.rivals.branches.byId[park] = 'anchor'
+  assert.throws(() => reload(forged), /club|season/i)
 })

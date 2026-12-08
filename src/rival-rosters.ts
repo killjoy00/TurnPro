@@ -2,7 +2,7 @@ import { MAX_TRAIT, UNTRAINED, type AthleticTrait } from './athletics.ts'
 import { ADVANCED_SIGNATURES, signatureAvailable, SIGNATURES, type Signature } from './athlete-abilities.ts'
 import type { Rival, Sport } from './league.ts'
 import type { AthleteBuild, AthleteSnapshot, MatchSnapshot, Team, Technique } from './match.ts'
-import type { Specialty } from './progression.ts'
+import { canChooseBranch, type Specialty } from './progression.ts'
 
 type Role = readonly [name: string, number: string, assignment: string, job: Specialty]
 // Version 1 uses the prototype's original Forge names and shirt numbers. A player's template index
@@ -64,7 +64,8 @@ type RosterEntry = [source: number, rank: number, joined?: number, name?: string
 type LeagueSquads = Record<Rival, Record<Sport, RosterEntry[]>>
 export type RivalNeed = 'attack' | 'defense' | 'depth'
 type NeedReport = Partial<Record<Rival, Partial<Record<Sport, RivalNeed>>>>
-export type RivalRosters = { version: 1 | 2; squads: LeagueSquads; needs?: NeedReport }
+type RivalBranches = { version: 1; byId: Record<string, Technique> }
+export type RivalRosters = { version: 1 | 2; squads: LeagueSquads; needs?: NeedReport; branches?: RivalBranches }
 type RivalBuild = Omit<AthleteBuild, 'name' | 'clubId' | 'stamina' | 'signature'>
 
 export interface RivalPlayer {
@@ -135,7 +136,7 @@ function distributorRole(sport: Sport, role: string) {
   return role === 'PG' || role === 'QB' || ['DM', 'CM', 'AM'].includes(role) || sport === 'hockey' && role === 'C'
 }
 
-function version2Build(rival: Rival, sport: Sport, source: number, job: Specialty, training: number, signature?: Signature): RivalBuild {
+function version2Build(rival: Rival, sport: Sport, source: number, job: Specialty, training: number, signature?: Signature, branch?: Technique): RivalBuild {
   const role = rivalRoles(sport, source)
   const keeper = role === 'GK'
   const distributor = distributorRole(sport, role)
@@ -146,7 +147,7 @@ function version2Build(rival: Rival, sport: Sport, source: number, job: Specialt
   const clubTrait: AthleticTrait = rival === 'Forge' ? 'strength' : rival === 'Breakers' ? 'speed' : 'composure'
   if (!keeper && source % 3 === 0 && clubTrait !== trait[job]) athletics[clubTrait] = 1
   const advanced = signature && ADVANCED_SIGNATURES[signature]
-  const technique = training && !keeper ? techniqueByJob[job] : undefined
+  const technique = training && !keeper ? branch ?? techniqueByJob[job] : undefined
   const pass = (distributor ? 8 : 7) + (job === 'Playmaker' ? 1 : job === 'Finisher' || job === 'Enforcer' ? -1 : 0)
   const finish = keeper ? 0 : (scoring ? 8 : 6) + (job === 'Finisher' ? 1 : job === 'Tactician' ? -1 : 0)
   return {
@@ -171,12 +172,13 @@ export function rivalLineup(rosters: RivalRosters, rival: Rival, sport: Sport): 
       : rookie && (rosters.version === 1 || source === academySlot[sport]) ? academyJob[sport] : job
     const equipped = originalSignature ?? (rosters.version === 2 && training === MAX_TRAIT ? advancedFor(sport, specialty, source) : undefined)
     const name = rookie ?? (rival === 'Forge' ? originalName : surnames[rival][source])
+    const rivalId = `${rival.toLowerCase()}-${sport}-${source}-${joined ?? 1}`
     return {
-      rivalId: `${rival.toLowerCase()}-${sport}-${source}-${joined ?? 1}`,
+      rivalId,
       name, number, role: rivalRoles(sport, slot),
       specialty,
       training, joined: joined ?? 1, ...(equipped ? { signature: equipped } : {}),
-      ...(rosters.version === 2 ? { build: version2Build(rival, sport, source, specialty, training, equipped) } : {}),
+      ...(rosters.version === 2 ? { build: version2Build(rival, sport, source, specialty, training, equipped, rosters.branches?.byId[rivalId]) } : {}),
     }
   })
 }
@@ -188,6 +190,13 @@ export function trainRival(rosters: RivalRosters, rival: Rival, sport: Sport, id
   const next = structuredClone(rosters)
   next.squads[rival][sport][slot][1]++
   return next
+}
+
+export function changeRivalBranch(rosters: RivalRosters, rival: Rival, sport: Sport, id: string, branch: Technique): RivalRosters {
+  if (rosters.version !== 2) return rosters
+  const athlete = rivalLineup(rosters, rival, sport).find(player => player.rivalId === id)
+  if (!athlete?.build?.technique || athlete.build.technique === branch || !canChooseBranch(athlete.specialty, branch)) return rosters
+  return { ...rosters, branches: { version: 1, byId: { ...rosters.branches?.byId, [id]: branch } } }
 }
 
 const swapSlots = { basketball: [2, 3], soccer: [8, 10], hockey: [1, 6], football: [7, 8] } as const
@@ -304,6 +313,10 @@ function developVersion2(previous: RivalRosters, season: number, form: (club: Ri
       }
     }
   }
+  if (next.branches) {
+    const live = new Set(clubs.flatMap(club => sports.flatMap(sport => rivalLineup(next, club, sport).map(player => player.rivalId))))
+    for (const id of Object.keys(next.branches.byId)) if (!live.has(id)) delete next.branches.byId[id]
+  }
   return next
 }
 
@@ -336,7 +349,7 @@ export function validRivalRosters(value: unknown, season: number): value is Riva
     !clubs.includes(club as Rival) || !record(needs) || Object.entries(needs).some(([sport, need]) =>
       !sports.includes(sport as Sport) || !['attack', 'defense', 'depth'].includes(String(need)))))) return false
   const { squads } = value
-  return clubs.every(club => {
+  const validSquads = clubs.every(club => {
     const entry = squads[club]
     return record(entry) && Object.keys(entry).length === sports.length && sports.every(sport => {
       const squad = entry[sport]
@@ -351,15 +364,23 @@ export function validRivalRosters(value: unknown, season: number): value is Riva
         })
     })
   })
+  if (!validSquads || value.branches === undefined) return validSquads
+  if (value.version !== 2 || !record(value.branches) || value.branches.version !== 1 || !record(value.branches.byId)) return false
+  const players = new Map(clubs.flatMap(club => sports.flatMap(sport =>
+    rivalLineup(value as RivalRosters, club, sport).map(player => [player.rivalId, player] as const))))
+  return Object.entries(value.branches.byId).every(([id, branch]) => {
+    const player = players.get(id)
+    return Boolean(player?.training && player.role !== 'GK' && canChooseBranch(player.specialty, branch as Technique))
+  })
 }
 
-function validRivalBuild(value: unknown, signature?: Signature): value is RivalBuild {
+function validRivalBuild(value: unknown, job: Specialty, signature?: Signature): value is RivalBuild {
   if (!record(value) || Object.keys(value).some(key => !['awareness', 'passing', 'finishing', 'defense', 'keeping',
     'athletics', 'technique', 'speedster', 'enforcer', 'contact', 'timing', 'footwork', 'signatureVariant'].includes(key))) return false
   return ['awareness', 'passing', 'finishing', 'defense', 'keeping'].every(key => count(value[key], 0, 12))
     && record(value.athletics) && Object.keys(value.athletics).length === 4
     && Object.keys(UNTRAINED).every(key => count((value.athletics as Record<string, unknown>)[key], 0, MAX_TRAIT))
-    && (value.technique === undefined || Object.values(techniqueByJob).includes(value.technique as Technique))
+    && (value.technique === undefined || canChooseBranch(job, value.technique as Technique))
     && ['speedster', 'enforcer'].every(key => value[key] === undefined || value[key] === true)
     && ['contact', 'timing', 'footwork'].every(key => value[key] === undefined || count(value[key], 1, 2))
     && (signature && ADVANCED_SIGNATURES[signature] ? ['primary', 'alternate', 'both'].includes(String(value.signatureVariant))
@@ -387,10 +408,13 @@ export function validFixtureRival(value: unknown, rival: Rival, sport: Sport): v
     const validSignature = typeof signature === 'string' && Object.hasOwn(SIGNATURES, signature)
       && signatureAvailable(signature as Signature, sport)
     const rookie = player.joined > 1
+    if (!original) return false
+    const job = validSignature ? SIGNATURES[signature as Signature].specialty
+      : rookie && (value.version === 1 || source === academySlot[sport]) ? academyJob[sport] : original[3]
     return original && (!rookie || (value.version === 1 ? source === academySlot[sport] : academyEligible(sport, source)))
-      && (value.version === 1 ? player.build === undefined : allowedExchange(sport, source, slot) && validRivalBuild(player.build, validSignature ? signature as Signature : undefined))
+      && (value.version === 1 ? player.build === undefined : allowedExchange(sport, source, slot) && validRivalBuild(player.build, job, validSignature ? signature as Signature : undefined))
       && player.rivalId === `${prefix}${source}-${player.joined}` && player.number === original[1]
       && (signature === undefined || validSignature)
-      && player.specialty === (validSignature ? SIGNATURES[signature as Signature].specialty : rookie && (value.version === 1 || source === academySlot[sport]) ? academyJob[sport] : original[3])
+      && player.specialty === job
   }) && new Set(value.lineup.map(player => player.number)).size === value.lineup.length
 }

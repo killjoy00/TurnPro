@@ -1,15 +1,21 @@
 import type { Club } from './club.ts'
 import { SPORTS, seasonSchedule, type Fixture, type Rival, type Score, type Sport } from './league.ts'
 import type { LoggedTurn } from './club-fixture.ts'
-import { rivalLineup, trainRival, type RivalPlayer, type RivalRosters } from './rival-rosters.ts'
-import { SPORT_STATS, type RivalDuel } from './match-stats.ts'
+import { changeRivalBranch, rivalLineup, trainRival, type RivalPlayer, type RivalRosters } from './rival-rosters.ts'
+import { SPORT_STATS, type RivalDuel, type Stat } from './match-stats.ts'
+import type { Technique } from './match.ts'
+import { canChooseBranch, SPECIALTY_NAMES, type Specialty } from './progression.ts'
 
 const LIMIT = 16
+const RECENT_MEETINGS = 6
+const DUEL_LINES = 4
 const reasons = ['go-ahead score', 'scoring run', 'denying chances', 'creating chances'] as const
 export type RivalReason = typeof reasons[number]
 const phases = ['returning', 'answered', 'settled', 'departed'] as const
 type Phase = typeof phases[number]
-interface Meeting { season: number; fixture: number; score: Score; duel?: Omit<RivalDuel, 'rival'> }
+interface MatchupLine { athlete: string; stat: Stat; home: number; away: number }
+interface Meeting { season: number; fixture: number; score: Score; duel?: Omit<RivalDuel, 'rival'>; matchups?: MatchupLine[] }
+interface BranchResponse { season: number; fixture: number; from: Technique; to: Technique; matchup: MatchupLine; job: Specialty }
 export interface AthleteRivalry {
   id: string
   name: string
@@ -23,8 +29,10 @@ export interface AthleteRivalry {
   draws: number
   phase: Phase
   camps: number
+  meetings?: Meeting[]
+  response?: BranchResponse
 }
-export interface AthleteRivalries { version: 1; athletes: AthleteRivalry[] }
+export interface AthleteRivalries { version: 1 | 2; athletes: AthleteRivalry[] }
 export interface RivalryFixture { version: 1; featured?: Pick<AthleteRivalry, 'id' | 'phase' | 'reason' | 'camps'> }
 
 export const rivalTitle: Record<RivalReason, string> = {
@@ -35,7 +43,18 @@ export const rivalPhase: Record<Phase, string> = {
   returning: 'Rivalry active', answered: 'First answer', settled: 'Rivalry settled', departed: 'Left the squad',
 }
 
-export function rivalCounter(sport: Sport, reason: RivalReason) {
+export function rivalCounter(sport: Sport, reason: RivalReason, branch?: Technique) {
+  const response = {
+    'tempo-control': 'Mark the nearest outlet. A guarded lane stops the short-pass stamina refund.',
+    'quick-step': 'Stay goal-side or inside the route. The extra burst needs at least 50 stamina.',
+    anchor: 'Spread the contest away from this athlete. Make them cover ground before attacking the protected space.',
+    'first-step': 'Keep support on the outside and force an early pass before the carrier accelerates.',
+    'close-down': 'Use a second outlet and release before the ordered challenge reaches you.',
+    'cover-press': 'Move the ball away from the covering teammate. The stronger challenge needs both defenders.',
+    'lane-runner': 'Track this athlete away from the ball and deny the early pass into their route.',
+    'combination-play': 'Disrupt the receiving athlete’s route to deny the coordinated pass.',
+  } as Partial<Record<Technique, string>>
+  if (branch && response[branch]) return response[branch]!
   return ({
     basketball: { attack: 'Deny the first pass and protect the paint. Check the kick-out before doubling.',
       defense: 'Pull the defender from the rim with a screen or a second scoring outlet.' },
@@ -47,6 +66,43 @@ export function rivalCounter(sport: Sport, reason: RivalReason) {
       defense: 'Vary the run and quick throw. Assign protection when you see a pressure mismatch.' },
   })[sport][reason === 'denying chances' ? 'defense' : 'attack']
 }
+
+function meetingOrder(a: Meeting, b: Meeting) {
+  return a.season - b.season || a.fixture - b.fixture
+}
+
+function rememberMeeting(entry: AthleteRivalry, last: Meeting) {
+  const history = entry.meetings ?? (meetingOrder(entry.first, entry.last) ? [entry.first, entry.last] : [entry.first])
+  return [...history, last].slice(-RECENT_MEETINGS)
+}
+
+function headToHead(history: readonly LoggedTurn[]) {
+  const rivals = new Map<string, { last: Omit<RivalDuel, 'rival'>; counts: Map<string, MatchupLine> }>()
+  for (const turn of history) for (const event of turn.events) {
+    for (const { rival, athlete, stat, winner } of event.rivalDuels ?? []) {
+      const last = { athlete, stat, winner }
+      const record = rivals.get(rival) ?? { last, counts: new Map<string, MatchupLine>() }
+      record.last = last
+      const key = `${athlete}/${stat}`
+      const line = record.counts.get(key) ?? { athlete, stat, home: 0, away: 0 }
+      line[winner === 0 ? 'home' : 'away']++
+      record.counts.set(key, line)
+      rivals.set(rival, record)
+    }
+  }
+  return rivals
+}
+
+const responseBranches: Record<Specialty, readonly [Technique, Technique]> = {
+  Playmaker: ['thread-pass', 'tempo-control'],
+  Finisher: ['clean-look', 'quick-step'],
+  Defender: ['read-play', 'anchor'],
+  Speedster: ['lane-runner', 'first-step'],
+  Enforcer: ['close-down', 'hold-ground'],
+  Tactician: ['cover-press', 'combination-play'],
+}
+
+const contactStats: readonly Stat[] = ['rebounds', 'screens', 'tackles', 'recoveries', 'sacks', 'stops', 'pickups']
 
 export function scheduledRivalries(club: Club, fixture: Fixture, lineup: readonly RivalPlayer[]) {
   return (club.athleteRivalries?.athletes ?? []).filter(entry => entry.club === fixture.rival && entry.sport === fixture.sport
@@ -101,11 +157,13 @@ export function settleAthleteRivalries(club: Club, settled: Club, fixture: Fixtu
   const meeting: Meeting = { season: club.season, fixture: club.results.length, score }
   const previous = club.athleteRivalries?.athletes ?? []
   const evidence = result < 0 ? impact(history).find(entry => lineup.some(player => player.rivalId === entry.id)) : undefined
-  const duels = new Map(history.flatMap(turn => turn.events.flatMap(event =>
-    (event.rivalDuels ?? []).map(({ rival, ...duel }) => [rival, duel] as const))))
+  const duels = headToHead(history)
   const meetingFor = (rival: string): Meeting => {
-    const duel = duels.get(rival)
-    return duel ? { ...meeting, duel } : meeting
+    const contest = duels.get(rival)
+    if (!contest) return meeting
+    const matchups = [...contest.counts.values()].sort((a, b) => b.home + b.away - a.home - a.away
+      || a.athlete.localeCompare(b.athlete, 'en') || a.stat.localeCompare(b.stat, 'en')).slice(0, DUEL_LINES)
+    return { ...meeting, duel: contest.last, matchups }
   }
   let rosters = settled.league?.rivals
   const develop = (entry: AthleteRivalry) => {
@@ -115,6 +173,22 @@ export function settleAthleteRivalries(club: Club, settled: Club, fixture: Fixtu
     rosters = upgraded
     return { ...entry, camps: entry.camps + 1 }
   }
+  const respondToDefeat = (entry: AthleteRivalry) => {
+    if (entry.camps >= 2 || !rosters) return entry
+    const player = lineup.find(candidate => candidate.rivalId === entry.id)
+    const from = player?.build?.technique
+    if (!player || !from) return entry
+    const lesson = [...(entry.last.matchups ?? [])]
+      .filter(line => line.home > line.away)
+      .sort((a, b) => (b.home - b.away) - (a.home - a.away))[0]
+    if (!lesson) return entry
+    const to = responseBranches[player.specialty][Number(contactStats.includes(lesson.stat))]
+    const changed = changeRivalBranch(rosters, entry.club, entry.sport, entry.id, to)
+    if (changed === rosters) return entry
+    rosters = changed
+    const { season, fixture } = entry.last
+    return { ...entry, camps: entry.camps + 1, response: { season, fixture, from, to, matchup: lesson, job: player.specialty } }
+  }
   let changed = false
   let athletes = previous.map(record => {
     if (record.club !== fixture.rival || record.sport !== fixture.sport || !played.has(record.id) || record.phase === 'departed') return record
@@ -123,8 +197,10 @@ export function settleAthleteRivalries(club: Club, settled: Club, fixture: Fixtu
     const phase: Phase = result === 0 ? record.phase
       : result > 0 ? record.phase === 'answered' || record.phase === 'settled' ? 'settled' : 'answered'
       : evidence?.id === record.id || record.phase !== 'settled' ? 'returning' : 'settled'
-    const updated = { ...record, last: meetingFor(record.id), phase,
+    const last = meetingFor(record.id)
+    const updated = { ...record, last, meetings: rememberMeeting(record, last), phase,
       wins, losses: record.losses + Number(result < 0), draws: record.draws + Number(result === 0) }
+    if (result > 0) return respondToDefeat(updated)
     return evidence?.id === record.id && phase === 'returning' ? develop(updated) : updated
   })
   if (evidence && !previous.some(record => record.id === evidence.id)) {
@@ -132,13 +208,13 @@ export function settleAthleteRivalries(club: Club, settled: Club, fixture: Fixtu
     changed = true
     const source = meetingFor(player.rivalId)
     athletes = [develop({ id: player.rivalId, name: player.name, club: fixture.rival, sport: fixture.sport, reason: evidence.reason,
-      first: source, last: source, losses: 1, wins: 0, draws: 0, phase: 'returning', camps: 0 }), ...athletes]
+      first: source, last: source, meetings: [source], losses: 1, wins: 0, draws: 0, phase: 'returning', camps: 0 }), ...athletes]
     if (athletes.length > LIMIT) athletes = athletes.sort((a, b) =>
       Number(a.phase === 'departed' || a.phase === 'settled') - Number(b.phase === 'departed' || b.phase === 'settled')
       || b.last.season - a.last.season || b.last.fixture - a.last.fixture).slice(0, LIMIT)
   }
   if (!changed) return settled
-  return { ...settled, athleteRivalries: { version: 1, athletes },
+  return { ...settled, athleteRivalries: { version: 2, athletes },
     ...(rosters && settled.league ? { league: { ...settled.league, rivals: rosters } } : {}) }
 }
 
@@ -164,7 +240,8 @@ export function validRivalryFixture(value: unknown, lineup: readonly RivalPlayer
 }
 
 export function validAthleteRivalries(value: unknown, club: Club): value is AthleteRivalries {
-  if (!object(value) || value.version !== 1 || !Array.isArray(value.athletes) || value.athletes.length > LIMIT) return false
+  if (!object(value) || (value.version !== 1 && value.version !== 2)
+    || !Array.isArray(value.athletes) || value.athletes.length > LIMIT) return false
   const ids = new Set<string>()
   return value.athletes.every(entry => {
     if (!object(entry) || typeof entry.id !== 'string' || typeof entry.name !== 'string' || !/^[\p{L}’'-]{1,25}$/u.test(entry.name)
@@ -172,20 +249,41 @@ export function validAthleteRivalries(value: unknown, club: Club): value is Athl
       || !reasons.includes(entry.reason as RivalReason) || !phases.includes(entry.phase as Phase) || !integer(entry.camps, 0, 2)
       || !integer(entry.wins) || !integer(entry.losses, 1) || !integer(entry.draws)
       || !entry.id.match(new RegExp('^' + String(entry.club).toLowerCase() + '-' + entry.sport + '-[0-9]{1,2}-[1-9][0-9]*$'))) return false
+    const stat = (key: unknown) => SPORT_STATS[entry.sport as Sport].some(stat => stat === key)
+    const athlete = (id: unknown) => club.roster.some(athlete => athlete.id === id)
+    const lineValid = (line: unknown): line is MatchupLine => object(line)
+      && athlete(line.athlete) && stat(line.stat) && integer(line.home, 0, 100) && integer(line.away, 0, 100) && line.home + line.away > 0
     const validMeeting = (value: unknown, opening: boolean): value is Meeting => {
       if (!object(value) || !integer(value.season, 1, club.season) || !integer(value.fixture)) return false
       const record = value.season === club.season ? club : club.history[value.season - 1]
       const score = record?.results[value.fixture]
       if (!score || !Array.isArray(value.score) || value.score.length !== 2
         || score[0] !== value.score[0] || score[1] !== value.score[1] || (opening && score[0] >= score[1])) return false
-      if (value.duel !== undefined && (!object(value.duel) || !club.roster.some(athlete => athlete.id === (value.duel as Record<string, unknown>).athlete)
-        || !SPORT_STATS[entry.sport as Sport].some(stat => stat === (value.duel as Record<string, unknown>).stat)
+      if (value.duel !== undefined && (!object(value.duel) || !athlete(value.duel.athlete) || !stat(value.duel.stat)
         || !integer(value.duel.winner, 0, 1))) return false
+      if (value.matchups !== undefined && (!Array.isArray(value.matchups) || !value.matchups.length || value.matchups.length > DUEL_LINES
+        || !value.matchups.every(lineValid) || new Set(value.matchups.map(line => `${line.athlete}/${line.stat}`)).size !== value.matchups.length)) return false
       const fixture = seasonSchedule(record, value.season)[value.fixture]
       return fixture?.rival === entry.club && fixture.sport === entry.sport
     }
-    if (!validMeeting(entry.first, true) || !validMeeting(entry.last, false) || entry.last.season < entry.first.season
-      || (entry.last.season === entry.first.season && entry.last.fixture < entry.first.fixture)) return false
+    if (!validMeeting(entry.first, true) || !validMeeting(entry.last, false) || meetingOrder(entry.first, entry.last) > 0) return false
+    const meetings = entry.meetings
+    if (meetings !== undefined && (value.version !== 2 || !Array.isArray(meetings) || !meetings.length
+      || meetings.length > RECENT_MEETINGS || !meetings.every(meeting => validMeeting(meeting, false))
+      || meetings.some((meeting, index) => index > 0 && meetingOrder(meetings[index - 1], meeting) >= 0)
+      || meetingOrder(meetings[0], entry.first) < 0 || meetingOrder(meetings[meetings.length - 1], entry.last) !== 0)) return false
+    const response = entry.response
+    if (response !== undefined) {
+      if (value.version !== 2 || !object(response) || !entry.camps || !integer(response.season, 1, club.season)
+        || !integer(response.fixture) || !SPECIALTY_NAMES.includes(response.job as Specialty) || response.from === response.to
+        || !canChooseBranch(response.job as Specialty, response.from as Technique) || !canChooseBranch(response.job as Specialty, response.to as Technique)
+        || !lineValid(response.matchup) || response.matchup.home <= response.matchup.away) return false
+      const prior = response.season === club.season ? club : club.history[response.season - 1]
+      const score = prior?.results[response.fixture]
+      if (!score || score[0] <= score[1] || !validMeeting({ season: response.season, fixture: response.fixture, score }, false)
+        || meetingOrder(entry.first, { season: response.season, fixture: response.fixture, score }) >= 0
+        || meetingOrder(entry.last, { season: response.season, fixture: response.fixture, score }) < 0) return false
+    }
     ids.add(entry.id)
     return true
   })
