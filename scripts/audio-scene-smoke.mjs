@@ -11,6 +11,12 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
+    globalThis.mixPulses = new Set()
+    const parameters = AudioParam.prototype.setValueAtTime
+    AudioParam.prototype.setValueAtTime = function (value, at) {
+      globalThis.mixPulses.add(value)
+      return parameters.call(this, value, at)
+    }
     const connect = AudioNode.prototype.connect
     AudioNode.prototype.connect = function (destination, ...ports) {
       if (this instanceof DynamicsCompressorNode && destination === this.context.destination) {
@@ -67,20 +73,35 @@ try {
   await page.getByLabel('Sound effects').selectOption('100')
   await close()
   await page.getByRole('button', { name: 'Quick match', exact: true }).click()
-  await page.locator('#sport').selectOption('hockey')
-  await page.locator('#match-tools > summary').click()
-  await page.getByRole('button', { name: 'Practice a bank breakout', exact: true }).click()
-  const steps = await page.locator('#practice-checklist li').count()
-  for (let index = 0; index < steps; index++) {
-    await page.getByRole('button', { name: 'Find next order' }).click()
-    await page.keyboard.press('Enter')
+  for (const { sport, practice, name, outcome, pulse, frames } of [
+    { sport: 'basketball', practice: 'Practice a kick-out', name: 'drive-and-kick-out',
+      outcome: /Vale catches and shoots/, pulse: 108, frames: 85 },
+    { sport: 'soccer', practice: 'Practice a byline cutback', name: 'byline-cutback',
+      outcome: /Adeyemi meets the cutback and shoots/, pulse: 112, frames: 60 },
+    { sport: 'hockey', practice: 'Practice a bank breakout', name: 'bank-breakout',
+      outcome: /banks the puck along the boards/, pulse: 390, frames: 60 },
+    { sport: 'football', name: 'inside-handoff', outcome: /on the inside handoff/, pulse: 118, frames: 55 },
+  ]) {
+    await page.locator('#sport').selectOption(sport)
+    if (practice) {
+      await page.locator('#match-tools > summary').click()
+      await page.getByRole('button', { name: practice, exact: true }).click()
+      const steps = await page.locator('#practice-checklist li').count()
+      for (let index = 0; index < steps; index++) {
+        await page.getByRole('button', { name: 'Find next order' }).click()
+        await page.keyboard.press('Enter')
+      }
+    } else await page.locator('#actions [data-kind="inside"]').click()
+    await page.evaluate(() => globalThis.mixPulses.clear())
+    assert.equal(await page.locator('#playback-speed').inputValue(), '1')
+    const recording = listen(name, frames)
+    await page.locator('#commit').click()
+    await page.locator('.timeline').first().getByText(outcome).first().waitFor()
+    const mixed = await recording
+    assert.ok(mixed.rms > .005 && mixed.rms < .17, `${sport} live mix RMS ${mixed.rms}`)
+    assert.ok(await page.evaluate(frequency => globalThis.mixPulses.has(frequency), pulse), `${sport} sports cue`)
+    if (mixed.bytes) await writeFile(join(evidence, `audio-${sport}-${name}.webm`), new Uint8Array(mixed.bytes))
   }
-  const recording = listen('bank-breakout', 45)
-  await page.locator('#commit').click()
-  await page.locator('.timeline').first().getByText(/banks the puck along the boards/).waitFor()
-  const mixed = await recording
-  assert.ok(mixed.rms > .006 && mixed.rms < .17)
-  if (mixed.bytes) await writeFile(join(evidence, 'audio-hockey-bank-breakout.webm'), new Uint8Array(mixed.bytes))
   await settings()
   await page.getByLabel('Sound effects').selectOption('0')
   await close()
@@ -93,7 +114,7 @@ try {
   await listen()
   assert.ok((await listen()).rms < .001, 'master mute should stop the arena bed')
   assert.deepEqual(errors, [])
-  console.log('Four arena beds, career music, independent levels, mute and reload passed with recorded browser audio.')
+  console.log('Four live sports sequences, four arena beds, career music, independent levels, mute and reload passed with recorded browser audio.')
 } finally {
   await browser.close()
 }
