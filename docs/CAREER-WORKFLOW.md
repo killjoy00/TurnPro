@@ -15,6 +15,8 @@ The baseline is the single offline build at `e848ded`. Review the four-sport car
 | Set an objective for a returning club | Club Overview before opening day | Choose a relevant academy, coaching or rematch objective. The season review records the outcome. Finishing it earns one visit to the next preseason's signature clinic in Training. |
 | Plan, commit, and review a turn | Match | The board remains visible with a few explicit orders. Late scores, a short basketball possession and football down-and-distance can surface a team plan with its tradeoff. Match Tools contains display and find-athlete controls. Shots, routes, queued costs and results share the same selected athlete. |
 
+In new career fixtures, rivals use the visible score, possession and remaining turns to protect a lead or press for a result. Basketball protects the arc or denies passing lanes, soccer trades pressing for a compact block, hockey protects the slot or sends more forecheckers, and football trades coverage for pressure as the downs and score warrant. Each read generates ordinary legal orders. Policy 10 is frozen at kickoff, including league simulation. Saved fixtures with the previous policy still use their original opponent planning.
+
 ## Presentation standards
 
 - Use the existing illustrated Modern Tactical Broadcast surfaces, kits and portraits. Reserve the strongest highlights for possession, the selected athlete, verified decisive events and the next actionable control.

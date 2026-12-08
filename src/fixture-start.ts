@@ -15,6 +15,7 @@ import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abili
 import type { Fixture, Sport } from './league.ts'
 import { validRivalPreparation, type RivalPreparation } from './rival-strategy.ts'
 import { PERSONNEL_POLICY } from './rival-policy.ts'
+import { ENDGAME_POLICY } from './rival-endgames.ts'
 import { validRivalryFixture, type RivalryFixture } from './athlete-rivalries.ts'
 
 export const FIXTURE_START_V1 = 1
@@ -41,7 +42,8 @@ export type FixtureStart = SportStart & {
   preparation?: RivalPreparation
   rivalry?: RivalryFixture
   opponentPolicy: typeof OPPONENT_POLICY_V1 | typeof OPPONENT_POLICY_V2 | typeof OPPONENT_POLICY_V3 | typeof OPPONENT_POLICY_V4
-    | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8 | typeof PERSONNEL_POLICY
+    | typeof OPPONENT_POLICY_V5 | typeof OPPONENT_POLICY_V6 | typeof OPPONENT_POLICY_V7 | typeof OPPONENT_POLICY_V8
+    | typeof PERSONNEL_POLICY | typeof ENDGAME_POLICY
   starters: string[]
 }
 
@@ -131,9 +133,10 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
       || lineup[1].length !== opponentLineup.length
       || lineup[1].some((player, index) => !sameRivalData(player, opponentLineup[index]))) return false
   } else if (lineup !== undefined) return false
-  if (value.opponentPolicy === PERSONNEL_POLICY && ((opponent as FixtureRival | undefined)?.version !== 2
+  const personnel = value.opponentPolicy === PERSONNEL_POLICY || value.opponentPolicy === ENDGAME_POLICY
+  if (personnel && ((opponent as FixtureRival | undefined)?.version !== 2
     || rules !== ({basketball:BASKETBALL_RULES,soccer:SOCCER_RULES,hockey:HOCKEY_RULES,football:FOOTBALL_RULES})[sport])) return false
-  if (value.opponentPolicy !== PERSONNEL_POLICY && value.opponentPolicy !== OPPONENT_POLICY_V1
+  if (!personnel && value.opponentPolicy !== OPPONENT_POLICY_V1
     && !(value.opponentPolicy === OPPONENT_POLICY_V2 && (sport === 'basketball' || sport === 'soccer'))
     && !(value.opponentPolicy === OPPONENT_POLICY_V3 && sport === 'basketball' && rules === FULL_COURT_RULES_VERSION)
     && !(value.opponentPolicy === OPPONENT_POLICY_V7 && sport === 'basketball' && rules === BASKETBALL_RULES)
@@ -181,7 +184,7 @@ export function validFixtureStart(value: unknown, fixture: Fixture, rules: numbe
     }) || typeof match.holder !== 'string' || !match.athletes.some(player => player.id === match.holder && player.team === 0)
     || (sport !== 'basketball' && match.openingTeam !== 0)) return false
 
-  if (match.awaySignature !== undefined && ((value.opponentPolicy !== PERSONNEL_POLICY && value.opponentPolicy !== OPPONENT_POLICY_V4 && value.opponentPolicy !== OPPONENT_POLICY_V6) || typeof match.awaySignature !== 'string'
+  if (match.awaySignature !== undefined && ((!personnel && value.opponentPolicy !== OPPONENT_POLICY_V4 && value.opponentPolicy !== OPPONENT_POLICY_V6) || typeof match.awaySignature !== 'string'
     || !(sport === 'hockey' ? Object.hasOwn(HOCKEY_SIGNATURES, match.awaySignature)
       : sport === 'football' && Object.hasOwn(FOOTBALL_SIGNATURES, match.awaySignature)))) return false
 

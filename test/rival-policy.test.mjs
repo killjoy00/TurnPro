@@ -9,6 +9,7 @@ import { createClub, nextFixture, readClub } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { initialRivalRosters } from '../src/rival-rosters.ts'
 import { PERSONNEL_POLICY, footballRivalPlan, hockeyRivalPlan } from '../src/rival-policy.ts'
+import { ENDGAME_POLICY } from '../src/rival-endgames.ts'
 import { scoutFixture } from '../src/rival-scouting.ts'
 
 const engines={basketball,soccer,hockey,football}
@@ -18,7 +19,7 @@ for(const sport of Object.keys(engines)){
     const engine=engines[sport],club=createClub(sport)
     const fixture=nextFixture(club)
     const active=readClub(JSON.stringify(beginClubFixture(club)))
-    assert.equal(active.pending.start.opponentPolicy,PERSONNEL_POLICY)
+    assert.equal(active.pending.start.opponentPolicy,ENDGAME_POLICY)
     assert.equal(scoutFixture(fixture,active,1,undefined,active.pending.start).personnel,true)
     let saved=active
     for(let turn=0;turn<3;turn++){
@@ -44,8 +45,10 @@ for(const sport of Object.keys(engines)){
     previous.pending.start.opponentPolicy=prior[sport]
     assert.equal(readClub(JSON.stringify(previous)).pending.start.opponentPolicy,prior[sport])
     const invalid=structuredClone(old)
-    invalid.pending.start.opponentPolicy=PERSONNEL_POLICY
-    assert.throws(()=>readClub(JSON.stringify(invalid)),/fixture/i)
+    for(const policy of [PERSONNEL_POLICY,ENDGAME_POLICY]){
+      invalid.pending.start.opponentPolicy=policy
+      assert.throws(()=>readClub(JSON.stringify(invalid)),/fixture/i)
+    }
   })
 }
 
