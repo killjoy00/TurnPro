@@ -13,6 +13,7 @@ interface Course {
   secondary?: Sport
   transfer?: TransferSyllabus
   weeks: number[]
+  autoBook?: true
 }
 
 export interface Coaching {
@@ -60,12 +61,25 @@ export function courseAvailability(club: Club, athlete: string, sport: Sport, sk
 }
 
 export function enrollCourse(club: Club, athlete: string, sport: Sport, skill: TechnicalSkill, secondary?: Sport, application = false): Club {
-  const unavailable = courseAvailability(club, athlete, sport, skill, secondary)
-  if (unavailable) throw new Error(unavailable)
+  const preview = previewCourse(club, athlete, sport, skill, secondary, application)
+  if (!preview.course) throw new Error(preview.reason)
+  return { ...club, coaching: { ...current(club), active: preview.course } }
+}
+
+export function previewCourse(club: Club, athlete: string, sport: Sport, skill: TechnicalSkill, secondary?: Sport, application = false) {
+  const reason = courseAvailability(club, athlete, sport, skill, secondary)
+  if (reason) return { reason }
   const applied = application ? transferSyllabus(club, activeClubAthlete(club, athlete), sport, secondary, skill) : undefined
-  if (applied?.reason) throw new Error(applied.reason)
-  const active: Course = { athlete, sport, skill, ...(secondary ? { secondary } : {}), ...(applied?.transfer ? { transfer: applied.transfer } : {}), weeks: [] }
-  return { ...club, coaching: { ...current(club), active } }
+  if (applied?.reason) return { reason: applied.reason }
+  const course: Course = { athlete, sport, skill, ...(secondary ? { secondary } : {}), ...(applied?.transfer ? { transfer: applied.transfer } : {}), weeks: [] }
+  return { course, schedule: courseSchedule(club, course, steps(course)) }
+}
+
+function courseSchedule(club: Club, course: Course, syllabus: ReturnType<typeof steps>) {
+  const done = course.weeks.length
+  const weeks = eligibleCourseWeeks(club).filter(week => week > (course.weeks.at(-1) ?? 0))
+  if (weeks.length && weeks[0] === nextFixture(club)?.week && (club.pending || !canBookCamp(club, syllabus[done]))) weeks.shift()
+  return syllabus.map((step, i) => ({ step, week: course.weeks[i] ?? weeks[i - done] }))
 }
 
 export function courseProgress(club: Club) {
@@ -83,7 +97,7 @@ export function courseProgress(club: Club) {
   } else if (next.kind === 'drill' && !course.transfer && !canTrainTechnical(clubAthlete(club, course.athlete), next.sport, next.skill)) {
     blocked = 'This athlete has reached the drill limit or needs more sport XP.'
   }
-  return { course, syllabus, next, week, blocked }
+  return { course, syllabus, schedule: courseSchedule(club, course, syllabus), next, week, blocked }
 }
 
 export function runCourseSession(club: Club): Club {
@@ -98,6 +112,19 @@ export function runCourseSession(club: Club): Club {
   }
   const path = course.secondary ? 'crossSport' : 'specialist'
   return { ...trained, coaching: { ...coaching, completed: { ...coaching.completed, [path]: coaching.completed[path] + 1 }, active: null } }
+}
+
+export function setCourseAutoBooking(club: Club, enabled: boolean): Club {
+  const coaching = current(club)
+  if (!coaching.active || club.pending || !nextFixture(club)) throw new Error('Finish the fixture before changing bookings.')
+  const { autoBook: _, ...course } = coaching.active
+  return { ...club, coaching: { ...coaching, active: enabled ? { ...course, autoBook: true } : course } }
+}
+
+export function bookNewWeekCourse(club: Club): Club {
+  if (!club.coaching?.active?.autoBook) return club
+  const progress = courseProgress(club)
+  return progress?.week && !progress.blocked ? runCourseSession(club) : club
 }
 
 export function cancelCourse(club: Club): Club {
@@ -200,7 +227,8 @@ export function validCoaching(input: unknown, club: Club, ids: ReadonlySet<strin
       || !fieldFixtures(assignment.fixtures, sport, seasonSchedule(club, club.season), club.results.length, FIELD_WEEKS - 1, assignment.from)) return false
   }
   if (active === null) return true
-  if (!active || !ids.has(active.athlete) || !TECHNICAL_SKILLS.includes(active.skill)) return false
+  if (!active || !ids.has(active.athlete) || !TECHNICAL_SKILLS.includes(active.skill)
+    || (active.autoBook !== undefined && active.autoBook !== true)) return false
   const sports = seasonSports(club.mode)
   const week = nextFixture(club)?.week ?? seasonSchedule(club, club.season).at(-1)?.week ?? 0
   return sports.includes(active.sport) && (active.secondary === undefined || completed.specialist > 0

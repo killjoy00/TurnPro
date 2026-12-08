@@ -68,6 +68,7 @@ try {
   await history.scrollIntoViewIfNeeded()
   await capture(page, 'phone-history')
   await page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Training' }).click()
+  await page.getByRole('button', { name: 'Coaching', exact: true }).click()
   const coach = page.getByRole('region', { name: 'Performance coaching' })
   await coach.getByRole('button', { name: 'Enroll Vale' }).click()
   await coach.getByRole('button', { name: 'Book next course session' }).click()

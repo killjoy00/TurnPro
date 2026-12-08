@@ -3,7 +3,7 @@ import test from 'node:test'
 import * as basketball from '../src/basketball.ts'
 import * as football from '../src/football.ts'
 import { initialIdentity } from '../src/athlete-profile.ts'
-import { courseProgress, enrollCourse, runCourseSession } from "../src/club-coaching.ts"
+import { courseProgress, enrollCourse, previewCourse, runCourseSession, setCourseAutoBooking } from '../src/club-coaching.ts'
 import { athleteIdentity, campSessions, clubAthlete, createClub, nextFixture, nextSeason, profile, ratings, readClub, recruit, setStarter, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { distance } from '../src/math.ts'
@@ -139,4 +139,41 @@ test('coaching uses separate weeks, keeps earned training on reload and unlocks 
   }
   assert.equal(clubAthlete(club, 'reed').technical.football.timing, 1)
   assert.equal(club.coaching.completed.crossSport, 1)
+})
+
+test('an opted-in coaching plan uses one booking at the start of each future week', () => {
+  const opening = createClub('all')
+  const initial = previewCourse(opening, 'reed', 'basketball', 'passing')
+  assert.deepEqual(initial.schedule.map(entry => entry.week), [1, 2, 3])
+  let club = runCourseSession(enrollCourse(opening, 'reed', 'basketball', 'passing'))
+  club = reload(setCourseAutoBooking(club, true))
+  const invalid = structuredClone(club)
+  invalid.coaching.active.autoBook = 'yes'
+  assert.throws(() => reload(invalid), /coaching plan/i)
+  const finishFixture = state => {
+    const active = beginClubFixture(state)
+    return reload(settleFixture(active, [0, 0], openClubFixture(active).match.athletes))
+  }
+  const advanceWeek = state => {
+    const week = nextFixture(state).week
+    while (nextFixture(state)?.week === week) state = finishFixture(state)
+    return state
+  }
+
+  const anotherFixture = finishFixture(club)
+  assert.equal(nextFixture(anotherFixture).week, 1)
+  assert.deepEqual(anotherFixture.coaching.active.weeks, [1])
+  assert.equal(campSessions(anotherFixture).length, 1)
+  club = advanceWeek(anotherFixture)
+  assert.deepEqual(club.coaching.active.weeks, [1, 2])
+  assert.deepEqual(campSessions(club), [{ kind: 'drill', athlete: 'reed', sport: 'basketball', skill: 'passing' }])
+  const manual = advanceWeek(setCourseAutoBooking(club, false))
+  assert.equal(campSessions(manual).length, 0)
+  assert.deepEqual(manual.coaching.active.weeks, [1, 2])
+  club = advanceWeek(club)
+  assert.equal(club.coaching.active, null)
+  assert.equal(club.coaching.completed.specialist, 1)
+  assert.equal(campSessions(club).length, 1)
+  assert.equal(clubAthlete(club, 'reed').technical.basketball.passing, 2)
+  assert.deepEqual(runCourseSession(manual).roster, club.roster)
 })

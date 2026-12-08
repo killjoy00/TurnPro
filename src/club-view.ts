@@ -1,10 +1,10 @@
 import { openingPlaybook, PLAYBOOK_OPTIONS, scoutPlaybook, setClubPlaybook } from './club-playbooks.ts'
-import { cancelCourse, cancelFieldwork, courseProgress, eligibleCourseWeeks, enrollCourse, fieldworkOptions, fieldworkProgress, runCourseSession, startFieldwork } from './club-coaching.ts'
+import { cancelCourse, cancelFieldwork, courseProgress, eligibleCourseWeeks, enrollCourse, fieldworkOptions, fieldworkProgress, previewCourse, runCourseSession, setCourseAutoBooking, startFieldwork } from './club-coaching.ts'
 import { rivalCounter, rivalPhase, rivalTitle, scheduledRivalries } from './athlete-rivalries.ts'
 import { academyMember, academyScouting } from './academy-scout.ts'
 import { renderAcademyScouting } from './academy-scout-view.ts'
 import { renderAthleteCareer, renderSeasonReview } from './career-records-view.ts'
-import { equippedTransfer, TRANSFER_LEVEL, TRANSFER_STATS, transferSkill, transferSyllabus } from './cross-sport-development.ts'
+import { equippedTransfer, TRANSFER_LEVEL, TRANSFER_STATS, transferSkill } from './cross-sport-development.ts'
 import { intrinsicRatings } from './athlete-profile.ts'
 import { parseStatGoal, roleStatGoal, statName } from './match-stats.ts'
 import { isContributionGoal } from './career-contributions.ts'
@@ -64,6 +64,8 @@ export interface ClubView {
 }
 
 const TRAITS = Object.keys(ATHLETIC_TRAITS) as AthleticTrait[]
+const TRAINING_AREAS = { camp: 'Camp and lessons', coaching: 'Coaching' }
+type TrainingArea = keyof typeof TRAINING_AREAS
 const competition = (game: Fixture) => game.stage === 'cup' ? 'Cup' : game.stage === 'final' ? 'Club final'
   : game.rival === 'Forge' ? 'League rivalry' : 'League'
 const location = (game: Fixture) => `${game.venueHost === 'Comets' ? 'Home' : 'Away'} · ${VENUES[game.venueHost].names[game.sport]}`
@@ -103,6 +105,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let openAlumnus: string | undefined
   let chosenFocus: FocusId | '' | undefined
   let lastDrillSport: Sport | undefined
+  let trainingArea: TrainingArea = 'camp'
   let branchDraft: { id: string; specialty: Specialty; key: Technique } | undefined
   let buildDraft = initialDraft
   let compareOpen = Boolean(initialDraft)
@@ -119,6 +122,45 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }
     paintClubHub(container)
     container.scrollIntoView({ block: 'start' })
+  }
+
+  function showTrainingArea(area: TrainingArea) {
+    trainingArea = area
+    for (const panel of container.querySelectorAll<HTMLElement>('[data-training-panel]')) {
+      panel.hidden = panel.dataset.trainingPanel !== area
+    }
+    for (const tab of container.querySelectorAll<HTMLButtonElement>('.training-navigation button')) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.trainingArea === area))
+    }
+  }
+
+  function courseStepName(step: NonNullable<ReturnType<typeof courseProgress>>['next'], transfer: boolean) {
+    return step.kind === 'training' ? `${SPORT[step.focus]} practice`
+      : `${SPORT[step.sport]} · ${DRILLS[step.sport][step.skill]} ${transfer ? 'application' : 'drill'}`
+  }
+
+  function refreshCoursePreview(form: HTMLFormElement) {
+    const club = controller.getClub()!
+    const data = new FormData(form)
+    const source = data.get('sport') as Sport
+    const destination = (data.get('secondary') || undefined) as Sport | undefined
+    const skill = data.get('skill') as TechnicalSkill
+    const transfer = data.get('courseOutcome') === 'transfer'
+    const result = previewCourse(club, athlete, source, skill, destination, transfer)
+    const status = form.querySelector<HTMLElement>('#course-transfer-info')!
+    const calendar = form.querySelector<HTMLOListElement>('.course-calendar')!
+    const player = clubAthlete(club, athlete)
+    const rank = player.technical[destination ?? source][skill]
+    const requirement = destination && source !== destination && transferSkill(skill) && transfer
+      ? ` Evidence requires ${statName(TRANSFER_STATS[skill][source])} in ${SPORT[source]} and ${statName(TRANSFER_STATS[skill][destination])} in ${SPORT[destination]}.` : ''
+    status.textContent = result.course
+      ? result.course.transfer
+        ? `Ready to enroll. The application grants rank ${TRANSFER_LEVEL} in ${SPORT[result.course.transfer.destination]} while equipped in the passive slot.`
+        : `Ready to enroll. Completing the course raises ${SPORT[destination ?? source]} ${DRILLS[destination ?? source][skill]} from rank ${rank} to ${rank + (destination ? 1 : 2)}.`
+      : result.reason + requirement
+    calendar.innerHTML = result.schedule?.map(({ step, week }) => `<li><small>Week ${week}</small><b>${courseStepName(step, transfer)}</b></li>`).join('') ?? ''
+    calendar.hidden = !result.schedule
+    form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled = !result.course
   }
 
   function render() {
@@ -254,7 +296,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <option value="">No signature equipped</option>${options}
         </select></label>${lesson}
         <div class="club-actions">${suggested ? `<button type="button" data-try-signature="${suggested}" data-sport="${sport}">Compare ${ability!.label}</button>` : ''}
-        ${!known.length ? '<button type="button" data-club-section="training">Open signature lessons</button>' : ''}</div>`)
+        ${!known.length ? '<button type="button" data-club-section="training" data-training-area="camp">Open signature lessons</button>' : ''}</div>`)
     }
     function signatureLessons(sport: Sport) {
       const courses = (Object.keys(SIGNATURES) as Signature[]).filter(key => signatureAvailable(key, sport) && !player.learned[sport].includes(key))
@@ -386,12 +428,15 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${coached?.specialist ? `<p>${coached.specialist} specialist ${coached.specialist === 1 ? 'course' : 'courses'} · ${coached.crossSport} cross-training ${coached.crossSport === 1 ? 'course' : 'courses'} completed</p>` : ''}
       ${program ? `<div class="coach-active"><b>${profile(program.course.athlete).name} · ${program.course.secondary
         ? `${SPORT[program.course.sport]} to ${SPORT[program.course.secondary]} cross-training` : `${SPORT[program.course.sport]} specialist`}</b>
-        <ol>${program.syllabus.map((step, index) => `<li ${index === program.course.weeks.length ? 'aria-current="step"' : ''}>
-          ${step.kind === 'training' ? `${SPORT[step.focus]} practice`
-            : program.course.transfer ? `${DRILLS[step.sport][step.skill]} application` : DRILLS[step.sport][step.skill] + ' drill'}
-          <small>${program.course.weeks[index] ? `Completed in week ${program.course.weeks[index]}` : index === program.course.weeks.length ? 'Up next' : 'Upcoming'}</small></li>`).join('')}</ol>
+        <ol class="course-calendar">${program.schedule.map(({ step, week }, index) => `<li ${index === program.course.weeks.length ? 'aria-current="step"' : ''}>
+          <b>${courseStepName(step, Boolean(program.course.transfer))}</b>
+          <small>${index < program.course.weeks.length ? `Completed in week ${week}` : week ? `Earliest week ${week}` : 'No training week available'}</small></li>`).join('')}</ol>
         ${program.blocked ? `<p>${program.blocked}</p>` : ''}
+        <p class="coach-booking">Use one camp booking for each course session.
+          ${program.course.autoBook ? 'Future weeks book the eligible session when the week begins.' : 'You can reserve one booking in each future week.'}</p>
         <div class="club-actions"><button type="button" data-course-action="train" ${program.blocked ? 'disabled' : ''}>Book next course session</button>
+        <button type="button" data-course-action="auto" aria-pressed="${Boolean(program.course.autoBook)}"
+          ${editable ? '' : 'disabled'}>Auto-book future weeks</button>
         <button type="button" data-course-action="cancel" ${club.pending ? 'disabled' : ''}>End course</button></div></div>`
         : editable && eligibleCourseWeeks(club).length >= 3 ? `<p>Plan three weekly sessions for ${info.name}. Each session uses one camp booking.${coached?.specialist ? '' : ' Complete a specialist course to unlock cross-training.'}</p>
         <form data-coach-enrollment><div class="coach-fields">
@@ -403,7 +448,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             `<option value="${skill}">${skill[0].toUpperCase() + skill.slice(1)}</option>`).join('')}</select></label>
           ${coached?.specialist && allowedSports.length > 1 ? `<label class="lineup-choice">Course outcome <select name="courseOutcome">
             <option value="">Sport drill</option><option value="transfer">Cross-sport application</option></select></label>` : ''}
-        </div><p id="course-transfer-info" role="status" hidden></p><button type="submit">Enroll ${info.name}</button></form>` : '<p>Enrollment opens when three training weeks are available.</p>'}
+        </div><ol class="course-calendar" aria-label="Earliest course weeks"></ol><p id="course-transfer-info" role="status"></p>
+        <button type="submit">Enroll ${info.name}</button></form>` : '<p>Enrollment opens when three training weeks are available.</p>'}
       </section>`
     const application = player.transfer
     const applicationCard = application?.destination === athleteSport ? `<section class="coach-program" aria-labelledby="athlete-application-heading">
@@ -699,7 +745,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <p class="season-record">${wins} wins · ${draws} draws · ${losses} losses${titles ? ` · ${titles} league ${titles === 1 ? 'title' : 'titles'}` : ''}${cupTitles ? ` · ${cupTitles} ${cupTitles === 1 ? 'cup' : 'cups'}` : ''}</p>
       ${readiness}${campBalance}
       <div class="club-actions"><button type="button" data-club-section="schedule">View schedule</button>
-        ${fixture ? '<button type="button" data-club-section="training">Open training</button>' : ''}
+        ${fixture && (program || fieldwork) ? '<button type="button" data-club-section="training" data-training-area="coaching">Review coaching plan</button>' : ''}
         ${inPreseason(club) ? '<button type="button" data-club-section="preseason">Plan preseason</button>' : ''}</div>
       </section>`
     const objectiveChoices = objectiveOptions(club)
@@ -715,7 +761,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         ? `Completed in fixture ${objective.completedAt + 1}` : progress
           ? `${progress.done} / ${progress.total} ${progress.metric}` : fixture ? 'Awaiting a rematch win' : 'Objective unfinished'}</b></p>` : ''}
       ${objectiveChoices.length || objective ? '<small>Complete the objective to unlock one preseason signature clinic next season.</small>' : ''}
-      ${availableClinic ? '<div class="club-actions"><button type="button" data-club-section="training">Use earned preseason clinic</button></div>' : ''}</section>` : ''
+      ${availableClinic ? '<div class="club-actions"><button type="button" data-club-section="training" data-training-area="camp">Use earned preseason clinic</button></div>' : ''}</section>` : ''
     const preseason = inPreseason(club)
     const starterSports = allowedSports.filter(sport => {
       const slot = club.lineups[sport].indexOf(athlete)
@@ -852,8 +898,14 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         </div>
       </section>`)}
       ${content('training', `<section class="club-panel training-page">
-        <header><div><h3>Training camp</h3>${fixture ? `<p>${campLeft} of ${CAMP_SESSIONS} sessions left this week · Shared by the club</p>`
-          : '<p>Training resumes next season.</p>'}</div>${athletePicker}</header>
+        <header><canvas width="128" height="128" data-club-portrait="${athlete}" aria-hidden="true"></canvas>
+          <div><h3>Training camp</h3>${fixture ? `<p>${campLeft} of ${CAMP_SESSIONS} sessions left this week · Shared by the club</p>`
+            : '<p>Training resumes next season.</p>'}</div>${athletePicker}</header>
+        <div class="career-sports training-navigation" data-controller-row role="group" aria-label="Training activities">
+          ${Object.entries(TRAINING_AREAS).map(([area, label]) => `<button type="button" data-training-area="${area}"
+            aria-controls="training-${area}" aria-pressed="${area === trainingArea}">${label}</button>`).join('')}
+        </div>
+        <div data-training-panel="camp" id="training-camp" ${trainingArea === 'camp' ? '' : 'hidden'}>
         ${availableClinic ? '<p>Preseason clinic available. Choose an eligible signature lesson for one athlete before the opening fixture. The clinic uses no camp booking.</p>' : ''}
         <div class="career-duo"><div class="camp">
           <h4 id="camp-heading" tabindex="-1">Practice and recovery</h4>
@@ -869,8 +921,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
             <p>${info.name} · ${player.xp[sport]} ${SPORT[sport]} XP</p>
             ${!allowedSports.includes(sport) ? '<p class="muted">This sport is outside the current season schedule.</p>' : ''}
             ${drillsFor(sport)}${signatureLessons(sport)}</div>`).join('')}
-        </div></div>
-        ${coachPanel}${coachFieldPanel}
+        </div></div></div>
+        <div class="career-duo training-coaches" data-training-panel="coaching" id="training-coaching" ${trainingArea === 'coaching' ? '' : 'hidden'}>
+          ${coachPanel}${coachFieldPanel}
+        </div>
       </section>`)}
       ${content('recruitment', recruitment)}
       ${content('schedule', `<div class="career-duo">
@@ -892,6 +946,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     </div>`
     paintClubHub(container)
     container.querySelector('.club-status')!.textContent = message
+    const form = container.querySelector<HTMLFormElement>('[data-coach-enrollment]')
+    if (form) refreshCoursePreview(form)
     for (const [selector, update] of [
       ['.academy-compare', (open: boolean) => academyCompareOpen = open],
       ['#club-season-review', (open: boolean) => reviewSeasonOpen = open],
@@ -936,11 +992,14 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const destination = target.closest<HTMLElement>('[data-club-section]')
     if (destination && Object.hasOwn(CLUB_SECTIONS, destination.dataset.clubSection!)) {
       event.preventDefault()
+      if (destination.dataset.trainingArea) showTrainingArea(destination.dataset.trainingArea as TrainingArea)
       showSection(destination.dataset.clubSection as ClubSection)
       if (destination.hasAttribute('data-open-builds')) {
         const study = container.querySelector<HTMLDetailsElement>('#club-builds')!
         study.open = true
         study.querySelector('summary')?.focus()
+      } else if (destination.dataset.trainingArea) {
+        container.querySelector<HTMLButtonElement>('.training-navigation button[aria-pressed="true"]')?.focus()
       } else if (section === 'preseason') {
         container.querySelector<HTMLElement>('#preseason-heading')?.focus()
       } else if (!destination.closest('.career-nav')) {
@@ -958,6 +1017,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority], [data-coach-enrollment], [data-fieldwork]')) return
     const data = button.dataset
+    if (data.trainingArea && Object.hasOwn(TRAINING_AREAS, data.trainingArea)) {
+      showTrainingArea(data.trainingArea as TrainingArea)
+      return
+    }
     if (data.chooseBranch || data.confirmBranch || 'cancelBranch' in data) {
       const club = controller.getClub()!
       const player = clubAthlete(club, athlete)
@@ -1049,18 +1112,21 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       try {
         const club = controller.getClub()!
         const trained = data.courseAction === 'train'
-        const updated = trained ? runCourseSession(club) : cancelCourse(club)
+        const auto = data.courseAction === 'auto'
+        const enabled = !club.coaching?.active?.autoBook
+        const updated = trained ? runCourseSession(club) : auto ? setCourseAutoBooking(club, enabled) : cancelCourse(club)
         controller.update(updated)
         message = trained
           ? club.coaching?.active?.transfer && !updated.coaching?.active
             ? 'Cross-sport application earned. Equip it in the athlete’s destination sport loadout.'
             : 'Coached session completed.'
-          : 'Course ended. Completed sessions still count.'
+          : auto ? enabled ? 'Future course weeks will book automatically.' : 'Future course weeks now require manual booking.'
+            : 'Course ended. Completed sessions still count.'
       } catch (error) {
         message = error instanceof Error ? error.message : 'Could not update course.'
       }
       render()
-      container.querySelector<HTMLElement>('#coach-heading')?.focus()
+      container.querySelector<HTMLElement>(data.courseAction === 'auto' ? '[data-course-action="auto"]' : '#coach-heading')?.focus()
       return
     }
     if ('cancelFieldwork' in data) {
@@ -1330,21 +1396,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     }
     const courseForm = input.closest<HTMLFormElement>('[data-coach-enrollment]')
     if (courseForm) {
-      const data = new FormData(courseForm)
-      const preview = courseForm.querySelector<HTMLElement>('#course-transfer-info')!
-      preview.hidden = data.get('courseOutcome') !== 'transfer'
-      if (!preview.hidden) {
-        const club = controller.getClub()!
-        const source = data.get('sport') as Sport
-        const destination = (data.get('secondary') || undefined) as Sport | undefined
-        const skill = data.get('skill') as TechnicalSkill
-        const result = transferSyllabus(club, clubAthlete(club, athlete), source, destination, skill)
-        const requirement = destination && source !== destination && transferSkill(skill)
-          ? ` Evidence requires ${statName(TRANSFER_STATS[skill][source])} in ${SPORT[source]} and ${statName(TRANSFER_STATS[skill][destination])} in ${SPORT[destination]}.` : ''
-        preview.textContent = result.transfer
-          ? `Ready to enroll. The application grants rank ${TRANSFER_LEVEL} in ${SPORT[result.transfer.destination]} while equipped in the passive slot.`
-          : result.reason + requirement
-      }
+      refreshCoursePreview(courseForm)
       return
     }
     if (input.id === 'review-season') {

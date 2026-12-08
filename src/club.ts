@@ -1,7 +1,7 @@
 import { validPlaybooks, type ClubPlaybooks } from './club-playbooks.ts'
 import { reviewRivalDepartures, validAthleteRivalries, type AthleteRivalries } from './athlete-rivalries.ts'
 import { equippedTransfer, TRANSFER_LEVEL, validAthleteTransfer, validTransferSyllabus, type AthleteTransfer } from './cross-sport-development.ts'
-import { validCoaching, type Coaching } from './club-coaching.ts'
+import { bookNewWeekCourse, validCoaching, type Coaching } from './club-coaching.ts'
 import { validRotationPlan, type RotationPlan } from './rotation-planning.ts'
 import { clinicAvailable, validObjective } from './season-objectives.ts'
 import { consistentStatTotals, goalFitsPosition, positionStatGoals, parseStatGoal, SPORT_STATS, type MatchStats, type Stat } from './match-stats.ts'
@@ -805,7 +805,7 @@ export function settleFixture(club: Club, score: Score, players: readonly { team
   const recovery = newWeek ? (club.mode === 'all' ? BETWEEN_WEEK_RECOVERY : 18) : club.calendar === 'cups' ? SAME_WEEK_RECOVERY : 0
   if (newWeek || next.priority?.fixture === club.results.length) next.priority = null
   if (recovery) next.roster = roster.map(player => ({ ...player, fatigue: Math.max(0, player.fatigue - recovery) }))
-  return next
+  return newWeek ? bookNewWeekCourse(next) : next
 }
 
 function record(input: unknown): input is Record<string, unknown> {
