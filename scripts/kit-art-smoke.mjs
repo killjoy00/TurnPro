@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { createClub, nextFixture, settleFixture } from '../src/club.ts'
-import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
+import { createClub, nextFixture, nextSeason, settleFixture } from '../src/club.ts'
+import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { RIVALS, SPORTS, SPORT_NAMES } from '../src/league.ts'
+import * as football from '../src/football.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const capture = process.env.TURN_PRO_VISUAL_DIR
@@ -18,6 +19,30 @@ function fixtureAgainst(sport, rival) {
     club = settleFixture(start, [0, 0], openClubFixture(start).match.athletes)
   }
   return beginClubFixture(club)
+}
+
+function awayFootball() {
+  let fixture = fixtureAgainst('football', 'Forge')
+  while (fixture.pending) {
+    const { match, opponent } = openClubFixture(fixture)
+    if (match.offense === 1) return fixture
+    const reply = opponent(match, 1)
+    const turn = football.resolveTurn(match, [[], reply])
+    fixture = saveClubTurn(fixture, [], turn.match, match.formation, reply, turn.events)
+  }
+  throw new Error('Expected the visiting offense to take the field.')
+}
+
+function laterClass() {
+  let club = createClub('basketball')
+  while (club.season < 3) {
+    while (nextFixture(club)) {
+      const fixture = beginClubFixture(club)
+      club = settleFixture(fixture, [2, 0], openClubFixture(fixture).match.athletes)
+    }
+    club = nextSeason(club, 'basketball')
+  }
+  return club
 }
 
 try {
@@ -36,6 +61,11 @@ try {
       assert.ok(await canvases.count() >= 10)
       assert.ok(await canvases.evaluateAll(nodes =>
         new Set(nodes.map(node => node.dataset.silhouette)).size >= 3), sport)
+      const namedRival = { basketball: ['1-0', 9], soccer: ['1-9', 11], hockey: ['1-0', 10] }[sport]
+      if (namedRival && rival === 'Forge') {
+        const [actor, portrait] = namedRival
+        await page.locator(`#markers [data-athlete="${actor}"] canvas[data-portrait="${portrait}"]`).waitFor()
+      }
       const images = await canvases.evaluateAll((nodes, makeGallery) => nodes.filter(node => node.dataset.art === 'illustrated').map(node => {
         let src = node.toDataURL()
         if (makeGallery) {
@@ -80,8 +110,25 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForFunction(() => document.querySelector('.court').clientWidth < 390)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  if (capture) await page.screenshot({ path: join(capture, 'kits-phone-football.png') })
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), awayFootball())
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue saved fixture' }).click()
+  await page.locator('#markers [data-athlete="1-o-1"] canvas[data-portrait="12"]').waitFor()
+  await page.locator('#match-tools summary').click()
+  await page.getByLabel('Find athlete').selectOption('1-o-1')
+  await page.locator('.hooper-portrait[data-portrait="12"]').waitFor()
+  if (capture) await page.screenshot({ path: join(capture, 'kits-named-football-rival.png') })
+  await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), laterClass())
+  await page.reload()
+  await page.getByRole('button', { name: 'Club season', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Recruitment' }).click()
+  await page.locator('.recruits .scout-card canvas[data-portrait]').first().waitFor()
+  const portraits = await page.locator('.recruits .scout-card canvas').evaluateAll(nodes => nodes.map(node => Number(node.dataset.portrait)))
+  assert.deepEqual([...portraits].sort(), [17, 18, 19, 20])
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   if (capture) {
-    await page.screenshot({ path: join(capture, 'kits-phone-football.png') })
+    await page.screenshot({ path: join(capture, 'kits-later-prospect-class.png') })
     const board = await browser.newPage({ viewport: { width: 1140, height: 974 } })
     await board.setContent(`<!doctype html><meta charset="utf-8"><style>
       * { box-sizing: border-box } body { margin: 20px; background: #111d2d; color: #e0ebf0; font: 15px system-ui }
@@ -115,7 +162,7 @@ try {
     await board.screenshot({ path: join(capture, 'kits-four-sport-gallery.png') })
   }
   assert.deepEqual(errors, [])
-  console.log('All 16 club uniforms, mixed silhouettes, overhead and focus views, and portrait phone layout passed.')
+  console.log('All 16 uniforms, named rivals, later prospect portraits, mixed silhouettes and phone layout passed.')
 } finally {
   await browser.close()
 }
