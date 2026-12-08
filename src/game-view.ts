@@ -17,6 +17,7 @@ import { CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { SIGNATURES } from './athlete-abilities.ts'
 import { situationCall } from './match-situations.ts'
+import { eventAthlete, openingCast } from './broadcast-cast.ts'
 import { TECHNIQUES } from './club.ts'
 import type { LoggedTurn } from './club-fixture.ts'
 import { trackMatch } from './playtest.ts'
@@ -151,13 +152,14 @@ export interface FixtureFeedback {
   reward?: string
   recap?: ReturnType<typeof fixtureRecap>
   fieldworkMet?: boolean
+  honor?: 'cup' | 'championship'
 }
 
 export interface SeasonMatch<S extends MatchSnapshot, C extends PlanCommand> {
   match: S
   history: LoggedTurn[]
   venueHost: VenueHost
-  entrance?: { stage:'regular'|'cup'|'final'; week:number; rival?:string }
+  entrance?: { stage:'regular'|'cup'|'final'; week:number; rival?:string; rivalId?:string }
   focus?: MatchFocus
   rehearsal?: { rewind(): void; canRewind(): boolean }
   fieldwork?: { athlete: string; met: boolean }
@@ -275,8 +277,11 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let impactTimer: number | undefined
   const atmosphere = mountVenueAtmosphere(arena,canvas,markers,motion,signal,()=>({sport:sport.id,host:venueHost,
     width:fullCourt()?FULL_COURT.width:sport.width,height:fullCourt()?FULL_COURT.length:sport.height,enabled:broadcastView()}))
-  matchLayout.addEventListener('pointerdown',atmosphere.clearCard,{signal,capture:true})
-  matchLayout.addEventListener('keydown',atmosphere.clearCard,{signal,capture:true})
+  function dismissOverlays(event: Event) {
+    if (!(event.target instanceof Element) || !event.target.closest('.venue-sequence-dismiss')) atmosphere.clearCard()
+  }
+  matchLayout.addEventListener('pointerdown', dismissOverlays, { signal, capture: true })
+  matchLayout.addEventListener('keydown', dismissOverlays, { signal, capture: true })
   function clearImpact() {
     window.clearTimeout(impactTimer)
     atmosphere.clearReaction()
@@ -314,7 +319,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     badge.textContent = kind === 'score' ? `+${points} · ${labels[sport.id]}`
       : kind === 'save' ? 'Big save' : event.cue?.type === 'ball' && event.cue.action === 'interception'
         ? 'Intercepted' : 'Turnover'
-    if (kind === 'score' && actor?.team === event.team) {
+    if (actor && (kind !== 'score' || actor.team === event.team)) {
       const name = document.createElement('small')
       name.textContent = `${actor.name} · ${actor.role}`
       badge.append(name)
@@ -325,7 +330,10 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       renderScore(score)
       scoreboard.dataset.scored = isHome ? 'home' : 'away'
     }
-    if(kind==='score'||kind==='save') atmosphere.react(kind,kind==='score'?teams[event.team]===venueHost:true,audioSignal)
+    if (kind === 'score' || kind === 'save' || kind === 'turnover') {
+      const team = kind === 'score' ? event.team : actor?.team
+      atmosphere.react(kind, team !== undefined && teams[team] === venueHost, audioSignal)
+    }
     playMatchSound(kind === 'score' ? 'score' : kind === 'save' ? 'save' : 'stop', sport.id, audioSignal, isHome)
     impactTimer = window.setTimeout(clearImpact, 950)
     return true
@@ -1484,19 +1492,22 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         ?? resolution.events.find(event => event.ability)
       if (outcome) {
         const id = outcome.ability?.athlete
-        let actor = starting.athletes.find(player => player.id === id)
-        if (id) for (const event of resolution.events) {
+        const present = new Map(starting.athletes.map(player => [player.id, player]))
+        for (const event of resolution.events) {
           if (event === outcome) break
           const cue = event.cue
           if (cue?.type === 'line-change' || cue?.type === 'substitution' || cue?.type === 'formation') {
-            actor = cue.athletes.find(player => player.id === id) ?? actor
+            for (const player of cue.athletes) present.set(player.id, player)
           }
         }
+        const holder = outcome.cue?.type === 'ball' ? outcome.cue.holder : undefined
+        const actor = eventAthlete(outcome, [...present.values()], holder ? present.get(holder) : id ? present.get(id) : undefined)
         showImpact(outcome, match.score, signal, actor)
       }
       else playMatchSound('commit', sport.id, signal)
     }
-    if (match.turn > endTurn() && !resolution.events.some(event => event.kind === 'score')) {
+    if (feedback.honor) playMatchSound('trophy', sport.id, signal)
+    else if (match.turn > endTurn() && !resolution.events.some(event => event.kind === 'score')) {
       playMatchSound('finish', sport.id, signal)
     }
     track(turn, match.score, Boolean(steps.length) || match.turn > endTurn())
@@ -1515,11 +1526,16 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const interval = resolution.events.find(event => event.cue?.type === 'reset' && (event.cue.reason === 'period' || event.cue.reason === 'halftime')
         || event.cue?.type === 'formation' && event.cue.reason === 'halftime' || event.text === 'End of the first period.')
       if (final || interval) {
-        const title = final ? match.score[0]===match.score[1] ? 'Draw' : `${teams[match.score[0]>match.score[1]?0:1]} win` : sport.id==='hockey'?'Intermission':'Interval'
+        const title = final ? feedback.honor === 'cup' ? `${teams[0]} lift the cup`
+          : feedback.honor === 'championship' ? `${teams[0]} are champions`
+            : match.score[0]===match.score[1] ? 'Draw' : `${teams[match.score[0]>match.score[1]?0:1]} win`
+          : sport.id==='hockey'?'Intermission':'Interval'
         atmosphere.sequence({kind:final?'final':'interval',tag:final?'Final score':'Match interval',title,
-          detail:VENUES[venueHost].names[sport.id],teams,score:match.score},1800)
-        const hostWon=final&&match.score[0]!==match.score[1]&&teams[match.score[0]>match.score[1]?0:1]===venueHost
-        atmosphere.react(final?'final':'interval',!final||hostWon,signal,1200)
+          detail: final ? (feedback.milestones.find(note => !note.startsWith('Cup won')) ?? VENUES[venueHost].names[sport.id])
+            : VENUES[venueHost].names[sport.id],teams,score:match.score},2100)
+        if (!final) playMatchSound('interval', sport.id, signal)
+        const winner = feedback.honor ? teams[0] : match.score[0] !== match.score[1] ? teams[match.score[0] > match.score[1] ? 0 : 1] : undefined
+        atmosphere.react(final ? 'final' : 'interval', !final || winner === venueHost, signal, 1200)
       }
     }
     if (projectedDrive) {
@@ -1631,11 +1647,13 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
   let previousSize = size()
   if (previousSize !== initialSize) renderBoard()
   if (season?.entrance && match.turn===1 && broadcastView() && !motion.matches) {
-    const {stage,week,rival}=season.entrance
+    const {stage,week,rival,rivalId}=season.entrance
     const competition=stage==='regular'?`Week ${week} · League fixture`:stage==='cup'?'Cup fixture':'Championship final'
     atmosphere.sequence({kind:'intro',tag:rival?`${competition} · Rival rematch`:competition,
-      title:VENUES[venueHost].names[sport.id],detail:rival??(venueHost===teams[0]?'Home fixture':'Road fixture'),teams})
+      title:VENUES[venueHost].names[sport.id],detail:rival??(venueHost===teams[0]?'Home fixture':'Road fixture'),
+      teams, cast: openingCast(match, rivalId)},2300)
     atmosphere.react('intro',true,signal,1200)
+    playMatchSound('intro', sport.id, signal)
   }
   const resize = new ResizeObserver(() => {
     fitArena()

@@ -259,7 +259,7 @@ export function endZoneWordmark(context: CanvasRenderingContext2D, centerX: numb
 }
 
 
-export type CrowdReaction = 'intro' | 'score' | 'save' | 'interval' | 'final'
+export type CrowdReaction = 'intro' | 'score' | 'save' | 'turnover' | 'interval' | 'final'
 export function paintCrowdReaction(context:CanvasRenderingContext2D,width:number,height:number,sport:Sport,host:Team,
   progress:number,reaction:CrowdReaction,hostFriendly:boolean) {
   const {sides,ends,setback}=VENUE_STANDS[sport]
