@@ -12,7 +12,7 @@ The baseline is the single offline build at `e848ded`. Review the four-sport car
 | Compare and sign a prospect | Recruitment | A replacement must be reviewed and confirmed. Alumni remain available in Squad. |
 | Review the season and rivalry | Schedule | Show the verified opponent and final score, then link back to the athlete or fixture context where available. |
 | Set an objective for a returning club | Club Overview before opening day | Choose a relevant academy, coaching or rematch objective. The season review records the outcome. Finishing it earns one visit to the next preseason's signature clinic in Training. |
-| Plan, commit, and review a turn | Match | The board remains visible with a few explicit orders. Match Tools contains display and find-athlete controls. Shots, routes, queued costs and results share the same selected athlete. |
+| Plan, commit, and review a turn | Match | The board remains visible with a few explicit orders. Late scores, a short basketball possession and football down-and-distance can surface a team plan with its tradeoff. Match Tools contains display and find-athlete controls. Shots, routes, queued costs and results share the same selected athlete. |
 
 ## Presentation standards
 
