@@ -269,6 +269,9 @@ h2 { font-size: 1rem; font-weight: 780; letter-spacing: .016em; }
 .club-hero { border-top: 2px solid var(--home); }
 .club-hero h2 { font-size: 1.45rem; margin-bottom: 8px; }
 .club-hero p + p { margin-top: 6px; }
+.cup-fortnight-choice { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cup-fortnight-choice h3 { font-size: 1rem; margin: 0 0 6px; }
+.calendar-track { color: #bdece3; }
 .fixture-rotation { margin: 12px 0; }
 .fixture-rotation label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 12px 0 0; }
 .fixture-rotation select { min-height: 36px; max-width: 100%; }
