@@ -14,17 +14,18 @@ if (!['linux', 'win32'].includes(platform) || process.arch !== 'x64') {
 
 const htmlPath = 'dist/turn-pro.html'
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
-const [html, main] = await Promise.all([readFile(htmlPath, 'utf8'), readFile('desktop/main.cjs', 'utf8')])
+const desktopFiles = ['main.cjs', 'preload.cjs', 'career-save.cjs']
+const [html, ...shell] = await Promise.all([htmlPath, ...desktopFiles.map(file => join('desktop', file))].map(path => readFile(path, 'utf8')))
 const selector = html.match(/<select id="sport"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? ''
 const sports = Array.from(selector.matchAll(/<option value="([^"]+)"/g), option => option[1])
 if (sports.join() !== SPORTS.join()) throw new Error('The packaged game must offer all four sports.')
 const gameSha256 = createHash('sha256')
-  .update(JSON.stringify([html.replaceAll('\r\n', '\n'), main.replaceAll('\r\n', '\n')]))
+  .update(JSON.stringify([html, ...shell].map(file => file.replaceAll('\r\n', '\n'))))
   .digest('hex')
 const staging = await mkdtemp(join(tmpdir(), 'turn-pro-desktop-'))
 try {
   await Promise.all([
-    copyFile('desktop/main.cjs', join(staging, 'main.cjs')),
+    ...desktopFiles.map(file => copyFile(join('desktop', file), join(staging, file))),
     copyFile(htmlPath, join(staging, 'index.html')),
     writeFile(join(staging, 'package.json'), JSON.stringify({ name: 'TurnPro', version, main: 'main.cjs' })),
   ])

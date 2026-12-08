@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright'
@@ -31,10 +31,13 @@ try {
   await page.getByRole('button', { name: 'Play fixture' }).click()
   await page.locator('#commit').click()
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 2/i)
+  const recorded = await readFile(join(profile, 'club-save.json'), 'utf8')
+  assert.equal(JSON.parse(recorded).pending.turns.length, 1)
   await app.close()
 
   app = await electron.launch({ executablePath, args })
   page = await app.firstWindow()
+  assert.equal(await page.evaluate(() => window.turnProCareerSave.read()), recorded)
   await page.getByRole('button', { name: 'Club season' }).click()
   await page.getByRole('button', { name: 'Resume fixture' }).click()
   assert.match(await page.locator('.turn-clock').innerText(), /Turn 2/i)

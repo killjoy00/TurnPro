@@ -1,6 +1,7 @@
-const { app, BrowserWindow, protocol, session } = require('electron')
+const { app, BrowserWindow, ipcMain, protocol, session } = require('electron')
 const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
+const { readCareerSave, writeCareerSave } = require('./career-save.cjs')
 
 const gameUrl = 'turnpro://game/index.html'
 app.setName('Turn Pro')
@@ -27,7 +28,16 @@ if (!app.requestSingleInstanceLock()) {
       width: 1280, height: 800, minWidth: 640, minHeight: 480,
       backgroundColor: '#10191e',
       autoHideMenuBar: true,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+    })
+    const savePath = join(app.getPath('userData'), 'club-save.json')
+    const fromGame = event => event.sender === window.webContents && event.senderFrame?.parent === null
+      && event.senderFrame.url === gameUrl
+    ipcMain.on('career-save:read', event => {
+      event.returnValue = fromGame(event) ? readCareerSave(savePath) : undefined
+    })
+    ipcMain.on('career-save:write', (event, json) => {
+      event.returnValue = fromGame(event) && writeCareerSave(savePath, json)
     })
     window.on('close', () => session.defaultSession.flushStorageData())
     window.removeMenu()

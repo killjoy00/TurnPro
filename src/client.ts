@@ -597,6 +597,9 @@ let returningBuild: BuildDraft | undefined
 let route = new AbortController()
 let club: Club | null = null
 let lastSaved: string | null = null
+const desktopSave = (window as Window & {
+  turnProCareerSave?: { read(): string | null | undefined; write(json: string): boolean }
+}).turnProCareerSave
 
 function warn(message: string) {
   warning.hidden = !message
@@ -610,12 +613,14 @@ function verifyClub(state: Club) {
 }
 
 try {
-  lastSaved = localStorage.getItem(key)
-  const saved = lastSaved ?? localStorage.getItem(previousKey)
+  const nativeSave = desktopSave ? desktopSave.read() : null
+  if (nativeSave === undefined) throw new Error('Desktop save unavailable')
+  if (nativeSave === null) lastSaved = localStorage.getItem(key)
+  const saved = nativeSave ?? lastSaved ?? localStorage.getItem(previousKey)
   if (saved !== null) {
     const state = readClub(saved)
     const verified = verifyClub(state)
-    if (verified !== state) updateClub(verified)
+    if (verified !== state || desktopSave && nativeSave === null) updateClub(verified)
     else club = verified
   }
 } catch {
@@ -625,16 +630,18 @@ try {
 function updateClub(next: Club) {
   club = next
   try {
-    if (localStorage.getItem(key) !== lastSaved) {
+    if (!desktopSave && localStorage.getItem(key) !== lastSaved) {
       warn('The local save changed in another tab. Export this club to keep your current progress.')
       return
     }
     const json = JSON.stringify(next)
-    localStorage.setItem(key, json)
+    if (desktopSave) {
+      if (!desktopSave.write(json)) throw new Error('Desktop save unavailable')
+    } else localStorage.setItem(key, json)
     lastSaved = json
     warn('')
   } catch {
-    warn('This browser could not save the club. Export the save from the club screen to keep your progress.')
+    warn('Turn Pro could not save the club. Export the save from the club screen to keep your progress.')
   }
 }
 
