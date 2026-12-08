@@ -61,7 +61,7 @@ function makeFrame(sport: FieldSport, athlete: AthleteSnapshot, facing: number, 
   const across = -forward.y
   const profile = forward.x < -.35 ? -1 : 1
   const moving = pose === 'run' || pose === 'dribble'
-  const bracing = pose === 'brace' || pose === 'guard' || pose === 'recoil'
+  const bracing = pose === 'brace' || pose === 'guard' || pose === 'recoil' || pose === 'protect' || pose === 'puck-stop' || pose === 'tackle'
   const release = pose === 'pass' || pose === 'shoot'
   const kick = sport === 'soccer' && release || pads && pose === 'kick'
   const stickSwing = skate && release

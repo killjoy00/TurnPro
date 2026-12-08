@@ -210,7 +210,7 @@ try {
   await page.locator('#skip-playback').waitFor({ state: 'hidden' })
   assert.ok(await page.evaluate(() => globalThis.flightShadows > 0))
   assert.match(await page.locator('.timeline').first().innerText(), /Reed finds Vale for 13 yards/)
-  assert.deepEqual(await page.evaluate(() => ['throw-release/2', 'secure-catch/2', 'football/4'].filter(action =>
+  assert.deepEqual(await page.evaluate(() => ['throw-release/2', 'secure-catch/2', 'pass-protection/2'].filter(action =>
     !globalThis.authoredActions.has(action))), [])
   assert.ok(await page.evaluate(() => globalThis.footballStrides.size >= 3))
   assert.deepEqual(await page.evaluate(() => [...globalThis.snapMarks]), [35, 48])
