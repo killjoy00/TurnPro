@@ -639,7 +639,14 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .camp ul { margin-block: .35rem; padding-left: 1.2rem; font-size: .81rem; }
 .camp-balance { color: var(--lime); font-size: .85rem; }
 .branch-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .55rem; }
-.branch-options div { background: #10242a; border-radius: 5px; padding: .55rem; font-size: .85rem; }
+.branch-card { background: #12253a; border: 1px solid #4d6481; border-top: 3px solid #8ba8cf; border-radius: 6px; padding: .65rem; font-size: .85rem; min-width: 0; }
+.branch-card + .branch-card { border-top-color: #c6a4d9; }
+.branch-card[data-chosen="true"] { background: #1c3d47; border-color: #95ddd2; }
+.branch-card header { display: flex; align-items: center; gap: 8px; }
+.branch-card header canvas { width: 30px; height: 30px; flex-shrink: 0; }
+.branch-card h5 { margin: 3px 0 0; }
+.branch-card small { display: block; color: var(--hub-muted); }
+.branch-card button { min-height: 36px; }
 .branch-options button, .fixture-priority button {
   color: inherit; background: #233c3c; border: 1px solid var(--line); border-radius: 5px;
   padding: .4rem .6rem; margin-block: .2rem; font-size: .82rem;
