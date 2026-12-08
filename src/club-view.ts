@@ -637,6 +637,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const featuredId = club.pending?.start?.rivalry?.featured?.id ?? (!club.pending ? rivalsForFixture[0]?.id : undefined)
     const featured = rivalsForFixture.find(entry => entry.id === featuredId)
     const featuredPlayer = scout?.lineup?.find(entry => entry.rivalId === featuredId)
+    const response = featured?.response && featured.response.to === featuredPlayer?.build?.technique ? featured.response : undefined
     const rivalBrief = featured && featuredPlayer ? `<article class="career-rival-card" aria-label="Returning athlete rival">
       <canvas data-rival-portrait="${featured.id}" data-name="${featured.name}" data-rival="${featured.club}" aria-hidden="true"></canvas>
       <div><small>${rivalPhase[featured.phase]} · ${rivalTitle[featured.reason]}</small>
@@ -645,7 +646,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           ${featuredPlayer.build?.technique ? ` · ${TECHNIQUES[featuredPlayer.build.technique].label}` : ''}
           ${featuredPlayer.signature ? ` · ${SIGNATURES[featuredPlayer.signature].label}` : ''}</p>
         <p>Training rank ${featuredPlayer.training}${featured.camps ? ` · ${featured.camps} rivalry ${featured.camps === 1 ? 'session' : 'sessions'} earned` : ''}</p>
-        <p>${rivalCounter(featured.sport, featured.reason)}</p>
+        ${response ? `<p class="rival-response"><b>Learned ${TECHNIQUES[response.to].label}</b> after ${profile(response.matchup.athlete).name}
+          won the ${statName(response.matchup.stat).toLowerCase()} matchup in season ${response.season}, fixture ${response.fixture + 1}.</p>` : ''}
+        <p>${rivalCounter(featured.sport, featured.reason, response?.to)}</p>
       </div></article>` : ''
     const personalRecords = club.athleteRivalries?.athletes.length ? `<details class="club-panel career-rival-history">
       <summary>Athlete rivalries</summary>
@@ -655,7 +658,12 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <p>${entry.club} · ${SPORT[entry.sport]} · ${rivalPhase[entry.phase]}</p>
           <p>Rivalry began in season ${entry.first.season}, fixture ${entry.first.fixture + 1} · Comets ${entry.first.score.join('–')} ${entry.club}</p>
           <p>Comets record · ${entry.wins}W ${entry.draws}D ${entry.losses}L · Latest ${entry.last.score.join('–')} in season ${entry.last.season}, fixture ${entry.last.fixture + 1}</p>
-          ${entry.last.duel ? `<p>${statName(entry.last.duel.stat)} · ${profile(entry.last.duel.athlete).name} vs ${entry.name} · Won by ${entry.last.duel.winner === 0 ? profile(entry.last.duel.athlete).name : entry.name}</p>` : ''}</div>
+          ${entry.response ? `<p><b>${TECHNIQUES[entry.response.from].label} → ${TECHNIQUES[entry.response.to].label}</b>
+            after season ${entry.response.season}, fixture ${entry.response.fixture + 1}</p>` : ''}
+          ${entry.meetings ? `<ol class="rival-meetings">${entry.meetings.slice(-3).reverse().map(meeting => `<li>
+            <b>Season ${meeting.season} · Fixture ${meeting.fixture + 1} · ${meeting.score.join('–')}</b>
+            ${meeting.matchups?.map(line => `<small>${profile(line.athlete).name} vs ${entry.name} · ${statName(line.stat)} · ${line.home}–${line.away}</small>`).join('') ?? ''}</li>`).join('')}</ol>`
+            : entry.last.duel ? `<p>${statName(entry.last.duel.stat)} · ${profile(entry.last.duel.athlete).name} vs ${entry.name} · Won by ${entry.last.duel.winner === 0 ? profile(entry.last.duel.athlete).name : entry.name}</p>` : ''}</div>
       </li>`).join('')}</ul></details>` : ''
     const opposition = (players: RivalPlayer[]) => players.map(player => `<li><b>#${player.number} ${player.name}</b>
       <span>${scoutRole(player)} · ${player.specialty}${player.signature ? ` · ${SIGNATURES[player.signature].label}` : ''}</span></li>`).join('')
