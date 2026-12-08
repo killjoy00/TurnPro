@@ -8,7 +8,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
-type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences'
+type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences' | 'defense-sequences'
 type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
   | `${Sport | 'keepers'}-motion`
 
@@ -38,6 +38,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     'action-sequences': newAtlas(sources['action-sequences']),
     'reception-sequences': newAtlas(sources['reception-sequences']),
     'contact-sequences': newAtlas(sources['contact-sequences']),
+    'defense-sequences': newAtlas(sources['defense-sequences']),
     'basketball-motion': newAtlas(sources['basketball-motion']),
     'soccer-motion': newAtlas(sources['soccer-motion']),
     'hockey-motion': newAtlas(sources['hockey-motion']),
@@ -150,6 +151,13 @@ function contactArt(sport: Sport, pose: AthletePose, keeper: boolean) {
   if (sport === 'football' && pose === 'take-handoff') return 'handoff-tuck'
 }
 
+function defenseArt(sport: Sport, pose: AthletePose) {
+  if (sport === 'basketball' && pose === 'recoil') return 'contact-recoil'
+  if (sport === 'soccer' && pose === 'tackle') return 'standing-tackle'
+  if (sport === 'hockey' && pose === 'puck-stop') return 'puck-stop'
+  if (sport === 'football' && pose === 'protect') return 'pass-protection'
+}
+
 function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
   if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
     ? { sheet: 'hockey', col: 3, row, width: 240 }
@@ -166,8 +174,10 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
       width: sport === 'hockey' ? 180 : MOTION_CELL, height: MOTION_CELL }
   }
   const reception = receptionArt(sport, pose, keeper)
-  if (phase < 10 && (reception || contactArt(sport, pose, keeper))) {
-    return { sheet: reception ? 'reception-sequences' : 'contact-sequences', row: sportColumn[sport], col: phase < 2 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3,
+  const defense = defenseArt(sport, pose)
+  if (phase < 10 && (reception || defense || contactArt(sport, pose, keeper))) {
+    return { sheet: reception ? 'reception-sequences' : defense ? 'defense-sequences' : 'contact-sequences',
+      row: sportColumn[sport], col: phase < 2 ? 0 : phase < 4 ? 1 : phase < 6 ? 2 : 3,
       width: 192, ...(keeper && (sport === 'soccer' || sport === 'hockey') ? { keeper: sport } : {}) }
   }
   if (!keeper && phase > 0 && phase < 10 && (
@@ -233,7 +243,8 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
     delete canvas.dataset.actionArt
   } else if (sequence) {
     ctx.drawImage(source.image, source.left, source.top, sourceWidth, cellHeight, -cellWidth / 2, -FEET, cellWidth, CELL)
-    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? contactArt(sport, pose, Boolean(sprite.keeper)) ?? style!
+    canvas.dataset.actionArt = receptionArt(sport, pose, Boolean(sprite.keeper)) ?? defenseArt(sport, pose)
+      ?? contactArt(sport, pose, Boolean(sprite.keeper)) ?? style!
     canvas.dataset.actionKeyframe = String(sprite.col)
   } else if (style && phase > 0 && phase < 10) {
     paintSportAction(ctx, source.image, [source.left, source.top, sourceWidth, cellHeight],

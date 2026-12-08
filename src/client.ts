@@ -12,6 +12,7 @@ import keeperArt from './art/keepers.webp'
 import actionSequences from './art/action-sequences.webp'
 import receptionSequences from './art/reception-sequences.webp'
 import contactSequences from './art/contact-sequences.webp'
+import defenseSequences from './art/defense-sequences.webp'
 import footballContactArt from './art/football-contact.webp'
 import basketballMotion from './art/basketball-motion.webp'
 import soccerMotion from './art/soccer-motion.webp'
@@ -890,6 +891,7 @@ installAuthoredAthletes({
   'action-sequences': actionSequences,
   'reception-sequences': receptionSequences,
   'contact-sequences': contactSequences,
+  'defense-sequences': defenseSequences,
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
   'football-motion': footballMotion, 'keepers-motion': keeperMotion,
   ready: readyArt, portraits: athletePortraits, 'roster-portraits': rosterPortraits, backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,

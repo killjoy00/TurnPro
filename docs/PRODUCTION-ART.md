@@ -93,6 +93,21 @@ Match cues, arena ambience and career music have separate controls. The ambience
 | Hockey | Glide, present the blade, draw it back to cushion the puck, recover the stick |
 | Football | Approach, open the handoff pocket, secure the ball, accelerate |
 
-The ball arrives on the third drawing. A blocked basketball drive starts the defender's brace before the ball handler recoils. The receiving foot, blade or running back's arm position offsets only the drawn ball.
+The ball arrives on the third drawing. The receiving foot, blade or running back's arm position offsets only the drawn ball.
 
 Rebuild with `python scripts/pack-athlete-art.py contact-sequences source.png src/art/contact-sequences.webp`. The source was generated for Turn Pro using the reception atlas as a style reference with transparent gutters, consistent fictional uniforms and independent full-body poses. The same color, equipment and silhouette passes apply to both teams. Review the kick-out, cross, bank breakout and away handoff in the 1× browser clips after changing registrations.
+
+## Illustrated defensive actions
+
+`src/art/defense-sequences.webp` contains independent full-body drawings around four defensive or contact beats.
+
+| Sport | Drawings in playback order |
+| --- | --- |
+| Basketball | Approach, shift weight back, absorb contact with bent knees, regain balance |
+| Soccer | Close down, plant the support foot, poke the ball away, recover into a run |
+| Hockey | Narrow the skating stance, lower the hips, reach through the puck with the blade, recover the edge |
+| Football | Set the feet, load the hips, extend both hands, anchor under the rush |
+
+Basketball runs both athletes off the same contact beat. Soccer and hockey take the ball or puck on the third drawing from a resolved turnover cue. Football uses the hand strike for pass protection orders and keeps the brace for other assignments. Turn endpoints and credited players follow the match resolver.
+
+Pack the original generated Turn Pro sheet with `python scripts/pack-athlete-art.py defense-sequences source.png src/art/defense-sequences.webp`. The sheet uses the contact atlas as its art reference and is packed at 192 × 144 per pose. Review the kick-out, standing tackle, puck recovery and third-and-five clips at 1× when changing registration.
