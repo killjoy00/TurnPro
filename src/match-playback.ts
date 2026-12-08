@@ -6,6 +6,7 @@ import { athleteDirection, type AthletePose } from './basketball-art.ts'
 import { actionTiming, flightFrames, strideCycle, strideFrame, timedPath } from './replay-motion.ts'
 import { celebrationDurations } from './celebration-art.ts'
 import { paintScoringContact } from './scoring-art.ts'
+import { eventAthlete } from './broadcast-cast.ts'
 
 interface PlaybackFeedback {
   impact(event: TurnEvent, actor?: AthleteSnapshot): boolean
@@ -666,7 +667,7 @@ export async function playResolution(
               else await Promise.all([receiveBall(landing, reach), touch(cue.to, 'glove')])
             }, incoming, undefined, false, contactAt)
           } else if (cue.holder && ['rebound', 'strip', 'interception'].includes(cue.action)) {
-            if (event.kind === 'turnover') impactShown = feedback.impact(event)
+            if (event.kind === 'turnover') impactShown = feedback.impact(event, eventAthlete(event, [...players.values()], players.get(cue.holder)))
             const title = cue.action === 'rebound'
               ? basketball ? event.kind === 'rebound' && event.offensive ? 'Offensive board' : 'Defensive board' : 'Rebound'
               : cue.action === 'strip' ? hockey ? 'Puck won' : 'Ball won' : 'Intercepted'
@@ -732,7 +733,8 @@ export async function playResolution(
           await playerTravel
           if (signal.aborted) return
           if (broadcast && hard && (event.kind === 'score' || event.kind === 'save')) {
-            impactShown = feedback.impact(event, event.kind === 'score' && sender ? players.get(sender) : undefined)
+            const actor = event.kind === 'save' ? keeper : sender
+            impactShown = feedback.impact(event, eventAthlete(event, [...players.values()], actor ? players.get(actor) : undefined))
             status.textContent = event.text
             if (event.kind === 'score') arrival = football ? pause(395)
               : Promise.all([courtSignal(cue.to, basketball ? 'rim' : 'goal'), scoringContact(cue.to)])
@@ -779,8 +781,8 @@ export async function playResolution(
         } else await pause(420)
       }
 
-      const actor = event.ability ? players.get(event.ability.athlete)
-        : football && event.kind === 'score' && event.points === 7 && footballScorer ? players.get(footballScorer) : undefined
+      const actorId = event.ability?.athlete ?? (football && event.kind === 'score' && event.points === 7 ? footballScorer : undefined)
+      const actor = eventAthlete(event, [...players.values()], actorId ? players.get(actorId) : undefined)
       if (!signal.aborted && !impactShown && feedback.impact(event, actor)) {
         status.textContent = event.text
         if (broadcast && event.kind === 'score' && cue?.type === 'ball') {

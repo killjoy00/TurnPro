@@ -56,6 +56,12 @@ The build embeds the art as data URLs to preserve offline play in the single HTM
 
 A focused turn can use a close-up for its replay. The camera frames the recorded play from the earlier pass or drive through the decisive action, including bank points and receiver route starts. It widens for long plays. Athletes, field markings, route previews, and hit targets share one projection. The next turn starts in full view after a replay, a skip, or an instant resolve with reduced motion.
 
+## Match broadcasts
+
+Fixture introductions use the frozen opening unit and actual opponent roster. A named rival receives the featured portrait when their recorded role puts them on the opening surface. Match impacts use the event-time athlete after substitutions and line changes. A cup or championship callout requires an earned result in the season ledger.
+
+Introductions and intervals are brief. The dismiss button and normal planning interactions clear the card. Reduced motion skips the entrance animation. The venue smoke captures the four introductions and the earned cup screen from a resolved match.
+
 ## Illustrated release sequences
 
 The four rows in `src/art/action-sequences.webp` contain independently illustrated load, preparation, contact and follow-through drawings for a basketball jump shot, soccer strike, hockey stick release and quarterback throw. Every pose is registered to the floor. The basketball jump keeps the same floor origin while the athlete clears it. Gear tint and team colors are applied per frame. The third drawing appears at the beginning of the ball flight. The ball still follows the recorded event path. Existing catch, save, block and handoff sprites run at their own timing.

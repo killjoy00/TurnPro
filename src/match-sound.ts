@@ -2,6 +2,7 @@ import type { Sport } from './league.ts'
 import { soundBed, type SoundScene } from './sound-beds.ts'
 
 export type SoundCue = 'order' | 'commit' | 'pass' | 'shot' | 'contact' | 'receive' | 'exchange' | 'footwork' | 'board' | 'save' | 'stop' | 'score' | 'finish'
+  | 'intro' | 'interval' | 'trophy'
 
 const KEY = 'turn-pro-match-sound'
 const MIX_KEY = 'turn-pro-audio-mix'
@@ -178,6 +179,20 @@ export function playMatchSound(cue: SoundCue, sport: Sport, signal?: AbortSignal
   }
 
   switch (cue) {
+    case 'intro':
+      tone(WINNING_NOTES[sport][0] / 2, .26, .18)
+      tone(WINNING_NOTES[sport][1], .28, .14, 1, .18)
+      break
+    case 'interval':
+      tone(WINNING_NOTES[sport][1], .17, .15)
+      tone(WINNING_NOTES[sport][0], .29, .17, 1, .16)
+      break
+    case 'trophy':
+      for (const [index, frequency] of WINNING_NOTES[sport].entries()) {
+        tone(frequency, .37, .25, 1, index * .112)
+      }
+      texture(870, 1.0, .30, .12, 1.1, 'ambience')
+      break
     case 'order':
       tone(460, .063, .22, 1.35)
       break

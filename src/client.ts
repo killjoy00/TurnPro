@@ -47,6 +47,7 @@ import { installMatchSound, soundScene } from './match-sound.ts'
 import { installPlaytest } from './playtest.ts'
 import { distance, distanceToSegment } from './math.ts'
 import { drawFootballMarks } from './surfaces.ts'
+import { broadcastHonor } from './broadcast-cast.ts'
 
 function combinationDetail(passer: AthleteSnapshot, matched: boolean): string {
   if (canCallPlay(passer, matched)) return ` · matched play · +${CALL_PLAY_REFUND} STA to receiver on completion`
@@ -704,7 +705,7 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   const rivalry = active.pending?.start?.rivalry?.featured
   const featured = active.pending?.start?.rival?.lineup.find(player => player.rivalId === rivalry?.id)
   const entrance = opening ? { stage: opening.stage, week: opening.week,
-    rival: featured && rivalry ? `${featured.name} · ${rivalTitle[rivalry.reason]}` : undefined } : undefined
+    rival: featured && rivalry ? `${featured.name} · ${rivalTitle[rivalry.reason]}` : undefined, rivalId: featured?.rivalId } : undefined
   const session = openClubFixture(active)
   if (active !== club) updateClub(active)
   changeScreen('fixture')
@@ -744,7 +745,11 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
       }
       return milestones
     })
-    if (nextFixture(previous)?.stage === 'cup' && match.score[0] > match.score[1]) milestones.unshift('Cup won · Trophy added to this season')
+    const honor = broadcastHonor(nextFixture(previous), next, next.season)
+    if (honor === 'cup') milestones.unshift('Cup won · Trophy added to this season')
+    if (next.objective?.completedAt !== undefined && previous.objective?.completedAt === undefined) {
+      milestones.unshift('Season objective completed · Next preseason clinic earned')
+    }
     for (const rival of next.athleteRivalries?.athletes ?? []) {
       const prior = previous.athleteRivalries?.athletes.find(entry => entry.id === rival.id)
       if (rival.last.season !== next.season || rival.last.fixture !== next.results.length - 1) continue
@@ -758,7 +763,7 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
     } else if (progress && (next.coaching?.assignment?.fixtures.length ?? 0) > progress.fixtures.length) {
       milestones.unshift('Coaching assignment · First fixture credited')
     }
-    return { milestones, focus: earned, reward, fieldworkMet: fieldwork?.met, recap: fixtureRecap(previous, next, next.season, session.sport) }
+    return { milestones, honor, focus: earned, reward, fieldworkMet: fieldwork?.met, recap: fixtureRecap(previous, next, next.season, session.sport) }
   }
   const savedFocus = active.pending?.focus
   const reviewAthlete = (id: string) => showClub({ id, sport: session.sport })
@@ -767,7 +772,8 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, ...options })
   else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, ...options })
   else mountFootball(route.signal, { ...session, ...options })
-  document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
+  document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus({ preventScroll: Boolean(entrance) })
+  if (entrance) window.scrollTo(0, 0)
 }
 
 function rehearseFixture(focus?: FocusId, bench?: BasketballBenchChoice) {

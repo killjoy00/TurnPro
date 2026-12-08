@@ -1,10 +1,20 @@
 import { drawClubCrest } from './club-crests.ts'
+import { drawAuthoredPortrait } from './authored-athletes.ts'
 import { paintCrowdReaction, type CrowdReaction } from './venue-art.ts'
 import { VENUES } from './venue-profiles.ts'
 import type { Sport, Team } from './league.ts'
+import type { AthleteSnapshot } from './match.ts'
 
 type View = { sport:Sport;host:Team;width:number;height:number;enabled:boolean }
-type Sequence = { kind:'intro'|'interval'|'final';tag:string;title:string;detail:string;teams:readonly [string,string];score?:readonly [number,number] }
+type Sequence = {
+  kind: 'intro' | 'interval' | 'final'
+  tag: string
+  title: string
+  detail: string
+  teams: readonly [string, string]
+  score?: readonly [number, number]
+  cast?: readonly [AthleteSnapshot, AthleteSnapshot]
+}
 
 // Pure presentation. No timers advance play, no input is disabled, and no
 // additional state is persisted. Any interaction dismisses the sequence card.
@@ -17,7 +27,6 @@ export function mountVenueAtmosphere(arena:HTMLElement,surface:HTMLCanvasElement
   const context=canvas.getContext('2d')!
   const card=document.createElement('div')
   card.className='venue-sequence';card.hidden=true
-  card.setAttribute('aria-hidden','true')
   arena.append(card)
   let frame=0,timer:number|undefined,removeAbort:(()=>void)|undefined
   function clearReaction(){
@@ -29,6 +38,11 @@ export function mountVenueAtmosphere(arena:HTMLElement,surface:HTMLCanvasElement
   }
   function clearCard(){
     window.clearTimeout(timer);timer=undefined
+    if (card.contains(document.activeElement)) {
+      const target = document.querySelector<HTMLButtonElement>('#lineup [aria-pressed="true"]')
+        ?? document.querySelector<HTMLButtonElement>('#club-nav')
+      target?.focus({ preventScroll: true })
+    }
     card.hidden=true;card.replaceChildren();delete card.dataset.sequence
   }
   function clear(){clearReaction();clearCard()}
@@ -77,10 +91,31 @@ export function mountVenueAtmosphere(arena:HTMLElement,surface:HTMLCanvasElement
       const crest=document.createElement('canvas');crest.width=44;crest.height=44
       drawClubCrest(crest,data.teams[index])
       const name=document.createElement('span');name.textContent=data.teams[index]
-      team.append(crest,name);matchup.append(team)
+      team.append(crest,name)
+      const athlete=data.cast?.[index]
+      if (athlete) {
+        const portrait = document.createElement('canvas')
+        portrait.className = 'venue-sequence-portrait'
+        portrait.width = 128
+        portrait.height = 128
+        portrait.setAttribute('aria-hidden', 'true')
+        team.insertBefore(portrait, crest)
+        drawAuthoredPortrait(portrait, athlete.name, index === 1, athlete.clubId ?? athlete.rivalId, data.teams[index])
+        const role = document.createElement('small')
+        role.className = 'venue-sequence-starter'
+        role.textContent = `#${athlete.number} ${athlete.name} · ${athlete.role}`
+        team.append(role)
+      }
+      matchup.append(team)
     }
     const detail=document.createElement('small');detail.textContent=data.detail
-    card.append(tag,title,matchup,detail)
+    const dismiss = document.createElement('button')
+    dismiss.type = 'button'
+    dismiss.className = 'venue-sequence-dismiss'
+    dismiss.setAttribute('aria-label', 'Dismiss broadcast')
+    dismiss.textContent = '×'
+    dismiss.addEventListener('click', clear, { once: true })
+    card.append(tag,title,matchup,detail,dismiss)
     card.hidden=false
     timer=window.setTimeout(clearCard,duration)
   }
