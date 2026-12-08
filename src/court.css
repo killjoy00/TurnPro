@@ -1328,16 +1328,20 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .situation-call p { margin: 2px 0 0; font-size: .79rem; }
 .bench-lines strong { color: #bfeaf6; white-space: nowrap; }
 
-.tactical-broadcast .court-choice.field-receiver {
-  transform: translate(30%, -108%);
-  border-radius: 6px;
+.tactical-broadcast .markers:not(.playing) .surface-jersey.receiver-tag {
+  min-width: 26px;
+  min-height: 25px;
+  border-color: #c2f5ff;
+  background: #235777;
+  border-radius: 4px;
   font-size: .7rem;
 }
-.tactical-broadcast .court-choice.field-receiver[aria-pressed="true"] {
+.tactical-broadcast .markers:not(.playing) .receiver-tag[aria-pressed="true"] {
   border-color: #ffe4a0;
   background: #ffe4a0;
   color: #152a37;
 }
+.tactical-broadcast .receiver-tag:focus-visible { outline: 2px solid #fff4cd; outline-offset: 2px; }
 
 @media (max-width: 530px) {
   .tactical-broadcast:not(.basketball) .actions { grid-template-columns: minmax(0, 1fr); }

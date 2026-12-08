@@ -31,3 +31,5 @@ In new career fixtures, rivals use the visible score, possession and remaining t
 - The Athlete and Training views both expose skills and signatures. Keep their shared rules in one implementation and distinguish inspection and practice from camp booking.
 - Preseason is a contextual planning step. Keep its goals and ability decisions tied to the same athlete rather than creating another independent loadout.
 - The match screen mixes tactical selectors and display tools. Preserve the existing direct-order budget while making the purpose of each control visible.
+
+On the football board, jersey tags select athletes during general planning. Opening **Pass plays** turns eligible receivers' tags into pass previews. The same jersey remains visible, and the player silhouette, lineup and Find athlete still select the athlete. Label placement reserves room for the selected athlete, ball carrier and eligible pass targets before positioning ordinary jersey numbers.

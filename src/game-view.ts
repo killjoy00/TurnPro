@@ -865,6 +865,9 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         <span class="ground-marker" aria-hidden="true"></span><canvas class="${hoops ? 'hooper' : 'field-athlete'}" aria-hidden="true"></canvas>${broadcast ? '' : `<span class="jersey-tag" aria-hidden="true">${athlete.number}</span>`}${ownsBall ? '<i class="ball" aria-hidden="true"></i>' : ''}
       </button>`
     }).join('')
+    const receivers = broadcast && sport.id === 'football' && category === 'Pass' && !steps.length
+      ? [...new Set(availableCommands().flatMap(order => typeof order.target === 'string' ? [order.target] : []))]
+      : []
     const marks = match.athletes.map(athlete => {
       const marker = markers.querySelector<HTMLButtonElement>(`[data-athlete="${athlete.id}"]`)!
       if (marker.hidden) return undefined
@@ -873,30 +876,30 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
       const position = project(athlete.position)
       if (!broadcast) return undefined
       setMarkerDepth(marker, position)
-      const named = athlete.id === selected || athlete.id === holder.id
-      const tag = document.createElement('span')
-      tag.className = `surface-jersey ${athlete.team ? 'away' : 'home'}${named ? ' named' : ''}`
+      const passTarget = receivers.includes(athlete.id)
+      const named = athlete.id === selected || athlete.id === holder.id || passTarget && athlete.id === receiver
+      const tag = passTarget ? document.createElement('button') : document.createElement('span')
+      tag.className = `surface-jersey ${athlete.team ? 'away' : 'home'}${named ? ' named' : ''}${passTarget ? ' receiver-tag' : ''}`
       tag.dataset.tagFor = athlete.id
-      tag.setAttribute('aria-hidden', 'true')
-      tag.title = marker.title
+      if (tag instanceof HTMLButtonElement) {
+        tag.type = 'button'
+        tag.dataset.passTarget = athlete.id
+        tag.setAttribute('aria-pressed', String(receiver === athlete.id))
+        tag.setAttribute('aria-label', `View passes to ${athlete.name}`)
+        tag.title = `View passes to ${athlete.name}`
+      } else {
+        tag.setAttribute('aria-hidden', 'true')
+        tag.title = marker.title
+      }
       tag.textContent = named ? `${athlete.number} ${athlete.name}` : athlete.number
       tag.style.left = `${position.x * 100}%`
       tag.style.top = `${position.y * 100}%`
       markers.append(tag)
-      return { tag, position, named }
+      const priority = athlete.id === selected ? 4 : athlete.id === holder.id ? 3
+        : passTarget ? 2 : plan.some(order => order.athlete === athlete.id) ? 1 : 0
+      return { tag, position, priority }
     }).filter(mark => mark !== undefined)
     if (broadcast) placeJerseyTags(marks, arena.clientWidth, arena.clientHeight)
-    const receivers = sport.id === 'football' && !steps.length
-      ? [...new Set(availableCommands().flatMap(order => typeof order.target === 'string' ? [order.target] : []))]
-      : []
-    for (const id of receivers) {
-      const player = findAthlete(match.athletes, id)
-      const position = project(player.position)
-      if (!visibleInView(position)) continue
-      markers.insertAdjacentHTML('beforeend', `<button class="court-choice field-receiver" type="button"
-        data-pass-target="${id}" aria-pressed="${receiver === id}" aria-label="View passes to ${player.name}"
-        title="View passes to ${player.name}" style="left:${position.x * 100}%;top:${position.y * 100}%">${player.number}</button>`)
-    }
     if (!steps.length && match.turn <= endTurn() && (hoops || category && category !== 'All')) {
       const options = visibleCommands()
       const used: Point[] = []

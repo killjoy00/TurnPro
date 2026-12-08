@@ -443,7 +443,7 @@ export async function playResolution(
     Object.assign(ball.style, location(ballAt))
     ball.style.removeProperty('translate')
     if (broadcast) placeJerseyTags([...tags].map(([id, tag]) => ({
-      tag, position: project(positions.get(id)!), named: tag.classList.contains('named'),
+      tag, position: project(positions.get(id)!), priority: id === holder ? 3 : Number(tag.classList.contains('named')),
     })), board.clientWidth, board.clientHeight)
   }
 
