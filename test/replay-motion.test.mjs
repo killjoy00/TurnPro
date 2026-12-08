@@ -2,7 +2,7 @@ import { actionArtAt, sportActionArt } from '../src/sport-action-art.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { replaySubjects } from '../src/match-camera.ts'
-import { actionPose, actionTiming, flightFrames, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
+import { actionPose, actionTiming, flightFrames, movementTransition, STRIDE_FRAMES, strideCycle, strideFrame, timedPath } from '../src/replay-motion.ts'
 
 test('a drive reuses the exact waypoint order and distributes time by path distance', () => {
   const path = [{ x: 3, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 11 }]
@@ -35,6 +35,14 @@ test('stride sampling spans all authored frames and keeps stationary ball carrie
   assert.equal(actionPose('shoot', 4).drawing, 'shoot')
   assert.equal(actionPose('shoot', 9).drawing, 'ready')
   assert.ok(actionPose('recoil', 4).lean > actionPose('recoil', 9).lean)
+})
+
+test('long travel makes room for an illustrated push and brake without changing its duration', () => {
+  const duration = 420
+  const samples = [0, 65, 210, 350, 410].map(elapsed => movementTransition(elapsed, duration))
+  assert.deepEqual(samples, [{ pose: 'push-off', frame: 0 }, { pose: 'push-off', frame: 1 }, undefined,
+    { pose: 'brake', frame: 0 }, { pose: 'brake', frame: 1 }])
+  assert.equal(movementTransition(20, 190), undefined)
 })
 
 test('focus replay follows the resolved defender and the rebound beyond the shot', () => {

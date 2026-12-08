@@ -61,6 +61,14 @@ export function strideFrame(elapsed: number, cycle: number, carrying = false) {
   return Math.floor(elapsed * STRIDE_FRAMES / cycle) % STRIDE_FRAMES + Number(carrying)
 }
 
+export function movementTransition(elapsed: number, duration: number): { pose: 'push-off' | 'brake'; frame: number } | undefined {
+  if (duration < 220) return
+  const push = Math.min(102, duration * .24)
+  const stop = Math.min(116, duration * .24)
+  if (elapsed < push) return { pose: 'push-off', frame: Number(elapsed >= push / 2) }
+  if (elapsed >= duration - stop) return { pose: 'brake', frame: Number(elapsed >= duration - stop * .42) }
+}
+
 export function timedPath(points: readonly Point[]) {
   let traveled = 0
   const path = points.map((point, index) => {
