@@ -2,7 +2,7 @@ import { RINK } from './hockey.ts'
 import { COURT, FULL_COURT, fullCourt, type Match as BasketballMatch } from './basketball.ts'
 import { PITCH } from './soccer.ts'
 import { FIELD, fieldLines, type Match as FootballMatch } from './football.ts'
-import { endZoneWordmark, footballApron, hockeyApron, surfaceCrest, venueSidelines, venueStands } from './venue-art.ts'
+import { endZoneWordmark, footballApron, hockeyApron, paintSurfaceLighting, surfaceCrest, venueSidelines, venueStands } from './venue-art.ts'
 import { VENUES, VENUE_STANDS } from './venue-profiles.ts'
 import type { Team } from './league.ts'
 
@@ -215,6 +215,7 @@ function drawFullBasketball(context: CanvasRenderingContext2D, host: Team) {
   context.fillStyle = venue.shell
   context.fillRect(-3.08, -3.08, width + 6.16, length + 6.16)
   mapleCourt(context, width, length)
+  paintSurfaceLighting(context, width, length, 'basketball', host)
   venueSidelines(context, width, length, 'basketball', host)
   context.strokeStyle = '#3c455a'
   context.lineWidth = .26
@@ -364,6 +365,7 @@ export function drawSoccer(context: CanvasRenderingContext2D, _match?: unknown, 
   context.fillStyle = '#d6e3aa'
   for (const x of [width * .33, width * .61]) context.fillRect(x, length + .8, width * .075, .18)
 
+  paintSurfaceLighting(context, width, length, 'soccer', host)
   surfaceCrest(context, host, width / 2, mid, 15.8, .35)
   context.strokeStyle = '#ecf6d6'
   context.lineWidth = .29
@@ -408,13 +410,7 @@ export function drawHockey(context: CanvasRenderingContext2D, _match?: unknown, 
   context.roundRect(.35, .35, width - .7, height - .7, 5)
   context.clip()
   floor(context, width, height, ['#edf5f7', '#fcfcf7', '#e6f1f4'])
-  const rinkLights = context.createLinearGradient(0, 0, 0, height)
-  rinkLights.addColorStop(0, '#8caec13b')
-  rinkLights.addColorStop(.26, '#f1fbff00')
-  rinkLights.addColorStop(.71, '#ffffff00')
-  rinkLights.addColorStop(1, '#729cad43')
-  context.fillStyle = rinkLights
-  context.fillRect(0, 0, width, height)
+  paintSurfaceLighting(context, width, height, 'hockey', host)
   context.strokeStyle = '#6593a52b'
   context.lineWidth = .1
   for (let cut = 0; cut < 160; cut++) {
@@ -500,6 +496,7 @@ export function drawFootball(context: CanvasRenderingContext2D, _match?: unknown
     context.restore()
   }
   turfDetail(context, width, height, ['#182e1736', '#c5d68b40', '#294e233c'])
+  paintSurfaceLighting(context, width, height, 'football', host)
   surfaceCrest(context, host, width / 2, height / 2, 13.5, .42)
   endZoneWordmark(context, goal / 2, height, true, host)
   endZoneWordmark(context, width - goal / 2, height, false, host)

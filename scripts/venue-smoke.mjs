@@ -5,7 +5,10 @@ import { chromium } from 'playwright'
 import { createClub, nextFixture, settleFixture } from '../src/club.ts'
 import { beginClubFixture, openClubFixture, saveClubTurn } from '../src/club-fixture.ts'
 import { openingCast } from '../src/broadcast-cast.ts'
+import { FULL_COURT } from '../src/basketball.ts'
 import * as soccer from '../src/soccer.ts'
+import { RINK } from '../src/hockey.ts'
+import { FIELD } from '../src/football.ts'
 import { VENUES } from '../src/venue-profiles.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
@@ -31,6 +34,20 @@ const choose = async (page, host) => {
 const positions = page => page.locator('#markers .marker[data-athlete]').evaluateAll(markers =>
   markers.map(marker => [marker.dataset.athlete, marker.style.left, marker.style.top]))
 const frame = page => page.locator('#court-lines').evaluate(canvas => canvas.toDataURL())
+const surfaces = {
+  basketball: [FULL_COURT.width, FULL_COURT.length],
+  soccer: [soccer.PITCH.width, soccer.PITCH.length],
+  hockey: [RINK.width, RINK.height],
+  football: [FIELD.width, FIELD.height],
+}
+const sampleSurface = (page, sport) => page.locator('#court-lines').evaluate((canvas, [width, height]) => {
+  const context = canvas.getContext('2d')
+  const projection = context.getTransform()
+  return [[.24, .14], [.24, .29], [.73, .83]].map(([x, y]) => {
+    const sample = new DOMPoint(x * width, y * height).matrixTransform(projection)
+    return Array.from(context.getImageData(Math.round(sample.x), Math.round(sample.y), 1, 1).data)
+  })
+}, surfaces[sport])
 
 function cupClosingTurn() {
   let club = createClub('all')
@@ -66,6 +83,7 @@ try {
     const orders = await page.locator('#orders').innerText()
     if (sport === 'basketball') assert.match(orders, /drive/i)
     const frames = new Set()
+    const surfaceSamples = new Set()
     for (const host of Object.keys(VENUES)) {
       await choose(page, host)
       await venue(page, sport, host)
@@ -73,10 +91,17 @@ try {
       assert.equal(await page.locator('.turn-clock').innerText(), clock)
       assert.equal(await page.locator('#orders').innerText(), orders)
       frames.add(await frame(page))
+      surfaceSamples.add(JSON.stringify(await sampleSurface(page, sport)))
     }
     assert.equal(frames.size, 4, sport)
+    assert.equal(surfaceSamples.size, 4, `${sport} light colors must change on the actual playing surface`)
     await choose(page, showcase)
     await screenshot(page, `${sport}-${showcase.toLowerCase()}`)
+    if (capture && sport !== 'basketball') {
+      await page.getByRole('button', { name: 'Focus view' }).click()
+      await screenshot(page, `${sport}-${showcase.toLowerCase()}-surface-focus`)
+      await page.getByRole('button', { name: 'Focus view' }).click()
+    }
 
     if (sport === 'basketball') {
       await page.getByRole('button', { name: 'Focus view' }).click()

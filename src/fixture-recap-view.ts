@@ -22,7 +22,7 @@ export function renderFixtureRecap(sport: Sport, recap: readonly RecapAppearance
         ${plays.length ? `<p class="fixture-recap-plays">${plays.map(play => `${play.label} ${play.count}`).join(' · ')}${bonus ? ' · +1 contribution XP' : ''}</p>` : ''}
         ${goal ? `<p class="fixture-recap-goal"><b>${developmentGoalLabel(goal.focus, SPORT_NAMES, true)}</b>
           <span>${complete ? 'Development goal complete' : `${goal.count} of ${goal.target} fixtures · +1 this match`}</span></p>` : ''}
-        <button type="button" data-review-athlete="${id}" aria-label="Open ${name}’s season history">Season history</button>
+        <button type="button" class="top-action" data-review-athlete="${id}" aria-label="Open ${name}’s season history">Season history</button>
       </article>`
     }).join('')}</div>`
   const other = recap.slice(featuredCount)
