@@ -7,6 +7,36 @@ function rect(context: CanvasRenderingContext2D, color: string, x: number, y: nu
   context.fillRect(x, y, width, height)
 }
 
+const surfaceFinish = {
+  basketball: { edge: '28', reflection: '31', reach: .19 },
+  soccer: { edge: '3e', reflection: '14', reach: .24 },
+  hockey: { edge: '25', reflection: '42', reach: .13 },
+  football: { edge: '38', reflection: '1b', reach: .22 },
+} as const satisfies Record<Sport, { edge: string; reflection: string; reach: number }>
+
+export function paintSurfaceLighting(context: CanvasRenderingContext2D, width: number, height: number, sport: Sport, host: Team) {
+  const { shell, light } = VENUES[host]
+  const finish = surfaceFinish[sport]
+  const basketball = sport === 'basketball'
+  const shade = context.createLinearGradient(0, 0, basketball ? width : 0, basketball ? 0 : height)
+  shade.addColorStop(0, shell + finish.edge)
+  shade.addColorStop(finish.reach, shell + '00')
+  shade.addColorStop(1 - finish.reach, shell + '00')
+  shade.addColorStop(1, shell + finish.edge)
+  context.fillStyle = shade
+  context.fillRect(0, 0, width, height)
+
+  // The lamps pick up on the floor under the markings, with a broader reflection on ice and hardwood.
+  const lightAlong = context.createLinearGradient(0, 0, basketball ? 0 : width, basketball ? height : 0)
+  lightAlong.addColorStop(0, light + '00')
+  lightAlong.addColorStop(.24, light + finish.reflection)
+  lightAlong.addColorStop(.5, light + '08')
+  lightAlong.addColorStop(.76, light + finish.reflection)
+  lightAlong.addColorStop(1, light + '00')
+  context.fillStyle = lightAlong
+  context.fillRect(0, 0, width, height)
+}
+
 function concourse(context: CanvasRenderingContext2D, length: number, depth: number, host: Team) {
   const { shell, terrace, rail, light, paint } = VENUES[host]
   const top = -depth - 9

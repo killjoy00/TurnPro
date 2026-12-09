@@ -74,6 +74,8 @@ Introductions and intervals are brief. The dismiss button and normal planning in
 
 The outer surfaces use a basketball scorer's table, soccer dugouts and technical areas, hockey bench equipment, and football staff and equipment bays. They draw from each club's palette and clip to the sideline apron. Small seat motions use the same projection as the stands, tick at 5 Hz, and pause during the play animation and when the page is hidden. Reduced motion leaves the illustrated sidelines and crowd still.
 
+The four venues share a lighting direction. Their lamps tint the court or pitch in two broad bands and the sideline structures shade the outer edge. Maple and ice pick up more reflected light than grass and football turf. Paint the lighting below field markings, jerseys and play forecasts. Keep it in the cached venue art so it stays still in reduced motion and when planning. The venue check samples lit and shaded parts of the playing surface across all sixteen host and sport combinations and verifies that athlete positions, orders and the clock stay fixed when the venue selection changes.
+
 ## Illustrated release sequences
 
 The four rows in `src/art/action-sequences.webp` contain independently illustrated load, preparation, contact and follow-through drawings for a basketball jump shot, soccer strike, hockey stick release and quarterback throw. Every pose is registered to the floor. The basketball jump keeps the same floor origin while the athlete clears it. Gear tint and team colors are applied per frame. The third drawing appears at the beginning of the ball flight. The ball still follows the recorded event path. Existing catch, save, block and handoff sprites run at their own timing.
