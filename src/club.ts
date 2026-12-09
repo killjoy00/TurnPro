@@ -16,7 +16,7 @@ import { FOCUS_XP, focusMatchesAthlete, isFocusForSport, MATCH_FOCUSES, type Mat
 import { fixtureAthleteName, validFixtureStart, type FixtureStart } from './fixture-start.ts'
 import { PROSPECTS, prospectClass, prospectProfile, prospectSeason, technicalCeiling, type Profile } from './prospects.ts'
 import { clamp } from './math.ts'
-import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature, type SignatureVariant } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_FOCUS_DRILLS, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature, type SignatureVariant } from './athlete-abilities.ts'
 import type { Appearance, AthleteBuild, PlanCommand, Technique } from './match.ts'
 import { isSoccerTactics, PREVIOUS_RULES_VERSION as ORIGINAL_SOCCER_RULES, type SoccerTactics } from './soccer.ts'
 import { isHockeyTactics, type HockeyTactics } from './hockey.ts'
@@ -146,6 +146,7 @@ export interface ClubAthlete {
   equipped: Record<Sport, Technique | null>
   learned: Record<Sport, Signature[]>
   signature: Record<Sport, Signature | null>
+  expertFocus?: Partial<Record<Sport, Signature>>
   mastery: Mastery
   branches: MasteryBranches
   technical: TechnicalTraining
@@ -492,9 +493,12 @@ export function respecializeBranch(club: Club, id: string, branch: Technique): C
   const role = player.specialty
   if (!player.branches[role] || !canChooseBranch(role, branch)) throw new Error('Choose an available branch for this specialty.')
   if (player.branches[role] === branch) return club
-  const updated = { ...player, branches: { ...player.branches, [role]: branch }, equipped: { ...player.equipped } }
+  const updated = { ...player, branches: { ...player.branches, [role]: branch }, equipped: { ...player.equipped },
+    ...(player.expertFocus ? { expertFocus: { ...player.expertFocus } } : {}) }
   for (const sport of SPORTS) {
     if (!unlocked(updated, sport, updated.equipped[sport])) updated.equipped[sport] = null
+    const signature = updated.expertFocus?.[sport]
+    if (signature && !expertSignatureFocus(updated, sport, signature)?.available) delete updated.expertFocus![sport]
   }
   return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
 }
@@ -604,12 +608,31 @@ function qualifiesForSignature(player: ClubAthlete, sport: Sport, signature: Sig
     && (!ADVANCED_SIGNATURES[signature] || Boolean(player.branches[role]))
 }
 
-export function signatureVariant(player: ClubAthlete, signature: Signature, preview = false): SignatureVariant | undefined {
+export function expertSignatureFocus(player: ClubAthlete, sport: Sport, signature: Signature) {
+  const path = ADVANCED_SIGNATURES[signature]
+  if (!path || !signatureAvailable(signature, sport)) return
+  const role = SIGNATURES[signature].specialty
+  const branch = player.branches[role]
+  if (branch !== path.primary && branch !== path.alternate) return
+  const primary = branch === path.primary
+  const skill = SIGNATURE_FOCUS_DRILLS[branch as keyof typeof SIGNATURE_FOCUS_DRILLS]
+  return { skill, move: path.moves[primary ? 0 : 1], other: path.moves[primary ? 1 : 0],
+    available: player.mastery[role] >= COMPLETE_MASTERY && player.learned[sport].includes(signature)
+      && player.technical[sport][skill] >= 1 }
+}
+
+export function signatureVariant(player: ClubAthlete, sport: Sport, signature: Signature, preview = false,
+  focused = player.expertFocus?.[sport] === signature): SignatureVariant | undefined {
   const path = ADVANCED_SIGNATURES[signature]
   if (!path) return
   const role = SIGNATURES[signature].specialty
-  if (player.mastery[role] >= COMPLETE_MASTERY && (preview || player.branches[role])) return 'both'
   const branch = player.branches[role]
+  if (player.mastery[role] >= COMPLETE_MASTERY && (preview || branch)) {
+    if (focused && expertSignatureFocus(player, sport, signature)?.available) {
+      return branch === path.primary ? 'focused-primary' : 'focused-alternate'
+    }
+    return 'both'
+  }
   if (branch === path.primary || preview && !branch) return 'primary'
   if (branch === path.alternate) return 'alternate'
 }
@@ -637,6 +660,20 @@ export function equipSignature(club: Club, id: string, sport: Sport, signature: 
     throw new Error('Learn this signature play before equipping it.')
   }
   const updated = { ...player, signature: { ...player.signature, [sport]: signature } }
+  return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
+}
+
+export function setExpertFocus(club: Club, id: string, sport: Sport, focused: boolean): Club {
+  openWeek(club)
+  const player = activeClubAthlete(club, id)
+  const signature = player.signature[sport]
+  if (focused && (!signature || !expertSignatureFocus(player, sport, signature)?.available)) {
+    throw new Error('Learn the advanced signature and train its focus drill before selecting this style.')
+  }
+  const expertFocus = { ...player.expertFocus }
+  if (focused && signature) expertFocus[sport] = signature
+  else delete expertFocus[sport]
+  const updated = { ...player, expertFocus }
   return { ...club, roster: club.roster.map(entry => entry.id === id ? updated : entry) }
 }
 
@@ -696,7 +733,7 @@ export function ratings(player: ClubAthlete, sport: Sport, slot?: number, athlet
   const signature = player.signature[sport]
   if (signature) {
     result.signature = signature
-    const variant = signatureVariant(player, signature)
+    const variant = signatureVariant(player, sport, signature)
     if (variant) result.signatureVariant = variant
   }
   if (Object.values(athletics).some(Boolean)) result.athletics = { ...athletics }
@@ -1111,6 +1148,8 @@ export function readClub(raw: string): Club {
       || !record(player.branches) || Object.entries(player.branches).some(([role, branch]) =>
         !SPECIALTY_NAMES.includes(role as Specialty) || player.mastery[role as Specialty] < BRANCH_MASTERY
         || !canChooseBranch(role as Specialty, branch as Technique))
+      || (player.expertFocus !== undefined && (!record(player.expertFocus) ||
+        Object.keys(player.expertFocus).some(sport => !SPORTS.includes(sport as Sport))))
       || !record(player.technical) || !record(player.roleStarts) || !record(player.learned) || !record(player.signature)
       || SPORTS.some(sport => {
         const roles = player.roleStarts[sport]
@@ -1128,6 +1167,8 @@ export function readClub(raw: string): Club {
           || learned.some(key => typeof key !== 'string' || !Object.hasOwn(SIGNATURES, key)
             || !signatureAvailable(key as Signature, sport) || !qualifiesForSignature(player, sport, key as Signature))
           || (signature !== null && !learned.includes(signature))) return true
+        const focus = player.expertFocus?.[sport]
+        if (focus !== undefined && (!learned.includes(focus) || !expertSignatureFocus(player, sport, focus)?.available)) return true
         const selected = player.equipped[sport]
         return selected !== null && (typeof selected !== 'string' || !Object.hasOwn(TECHNIQUES, selected)
           || !unlocked(player, sport, selected))

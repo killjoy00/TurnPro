@@ -1,4 +1,4 @@
-import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { logMasteryOrder, masteryLabel, masteryOrder, signatureOrderCost } from './athlete-abilities.ts'
 import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
 import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
@@ -344,7 +344,7 @@ export function legalCommands(match: Match, id: string): Command[] {
   } else {
     options = [{ athlete: id, kind: 'cover-short' }, { athlete: id, kind: 'cover-deep' }]
   }
-  return options.filter(order => ACTIONS[order.kind].stamina <= player.stamina)
+  return options.filter(order => signatureOrderCost(player, order, ACTIONS[order.kind].stamina) <= player.stamina)
 }
 
 export function commandLabel(match: Match, order: Command): string {
@@ -678,7 +678,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const unit = player.team === attack ? 'o' : 'd'
     const carryCost = unit === 'o' && player.slot === 1 && ['inside', 'sweep-left', 'sweep-right'].includes(play.kind) ? 8 : 0
     const recovery = (player.technique === 'second-wind' ? 7 : 4) + recoveryBonus(player)
-    const cost = (order ? ACTIONS[order.kind].stamina : -recovery) + carryCost
+    const cost = (order ? signatureOrderCost(player, order, ACTIONS[order.kind].stamina) : -recovery) + carryCost
     const stamina = clamp(player.stamina - cost, 0, 100)
     if (player.team === 0 && next.club) {
       const slot = clubPosition(match, player)

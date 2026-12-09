@@ -24,9 +24,10 @@ import { FOCUS_XP, isFocusForSport, MATCH_FOCUSES, type FocusId } from './match-
 import {
   ACADEMY_PLACES, academyRoster, activeRoster, athleteCanKeep, athleteIdentity, athleteSportSkill, availableAthleteGoals, developmentPositionAdvice, availableProspects, awarenessProfile, baseSkill, CAMP_SESSIONS, campSessions, canBookCamp, canLearnSignature, canPlanCupFortnight, canSpecialize, canTrainTechnical, clubAthlete, createClub, development, equip, equipSignature, fixtureLineup, keeperSlot, learnSignature, MAX_FILM_BONUS, nextFixture, nextSeason, planSigning, profile, ratings, RECOVERY_SESSION, RESTED_FIXTURE_RECOVERY, ROLES,
   roleName, roleProgress, setDevelopmentGoal, setTransferEquipped, inPreseason, respecializeBranch, SPECIALTIES, specialtyAttribute, specialtyRequirement, TECHNIQUES, unlocked, unlockRequirement,
+  expertSignatureFocus, setExpertFocus,
   type Club, type SeasonMode, type Specialty, type Sport, type TrainingFocus,
 } from './club.ts'
-import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_FOCUS_SAVING, SIGNATURE_XP, signatureAvailable, signatureMastery, type Signature } from './athlete-abilities.ts'
 import { ATHLETIC_TRAITS, isAthleticTrait, MAX_TRAIT, type AthleticTrait } from './athletics.ts'
 import {
   ADVANCED_MASTERY, BRANCH_MASTERY, COMPLETE_MASTERY, DRILLS, DRILL_DETAILS, SITUATIONAL_DRILLS, MASTERY_BRANCHES, masteryCap, PROSPECT_TECHNICAL_RANK, SIGNATURE_MASTERY, SPECIALTY_NAMES, specialtyRank, TECHNICAL_PREREQUISITE,
@@ -294,7 +295,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const move = equipped && ADVANCED_SIGNATURES[equipped]
       const selectedBranch = move && player.branches[ability!.specialty]
       const next = move && selectedBranch ? player.mastery[ability!.specialty] >= COMPLETE_MASTERY
-        ? move.moves.join(' · ') : move.moves[selectedBranch === move.primary ? 0 : 1] : ''
+        && player.expertFocus?.[sport] !== equipped ? move.moves.join(' · ') : move.moves[selectedBranch === move.primary ? 0 : 1] : ''
       return loadoutCard('signature', ability?.specialty ?? player.specialty, ability?.label ?? 'Choose a signature',
         next ? `${next}. ${ability!.detail}` : ability?.detail ?? '', Boolean(equipped),
         `<label class="lineup-choice">Signature <select data-signature="${sport}" aria-label="${SPORT[sport]} signature for ${info.name}" ${editable && known.length ? '' : 'disabled'}>
@@ -559,6 +560,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const pendingBranch = branchDraft?.id === athlete && branchDraft.specialty === player.specialty ? branchDraft.key : undefined
     const learnedAdvanced = player.learned[athleteSport].includes(sportSignature)
     const advancedEquipped = player.signature[athleteSport] === sportSignature
+    const expert = expertSignatureFocus(player, athleteSport, sportSignature)
+    const focused = player.expertFocus?.[athleteSport] === sportSignature
     const inSchedule = allowedSports.includes(athleteSport)
     const canStudyAdvanced = inSchedule && canLearnSignature(player, athleteSport, sportSignature)
     const canBookAdvanced = canStudyAdvanced && canTrain && canBookCamp(club, { kind: 'lesson', athlete, sport: athleteSport, signature: sportSignature })
@@ -623,7 +626,14 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <small>1 camp session. Uses the same slot as any other signature.</small>` : ''}
         ${canStudyAdvanced && availableClinic ? `<button type="button" data-clinic="${sportSignature}" data-sport="${athleteSport}">Use clinic for ${advancedAbility.label.toLowerCase()}</button>` : ''}
         </div>` },
-      { level: COMPLETE_MASTERY, label: 'Expert', reward: 'Both advanced moves in one learned signature' },
+      { level: COMPLETE_MASTERY, label: 'Expert', reward: 'Flexible or focused signature', detail: `<div class="mastery-lesson">
+        <p><b>Flexible</b> · Both advanced moves at their standard cost.</p>
+        ${expert ? `<p><b>Focused</b> · ${expert.move} costs ${SIGNATURE_FOCUS_SAVING} less stamina. Gives up ${expert.other}.
+          Requires rank 1 ${DRILLS[athleteSport][expert.skill].toLowerCase()} and the learned signature.</p>
+          ${expert.available ? `<p><b>${focused ? 'Focused' : 'Flexible'}</b> ${advancedEquipped ? 'equipped' : 'when this signature is equipped'}.</p>
+            <button type="button" data-compare-expert="${sportSignature}">Compare ${focused ? 'flexible' : 'focused'} signature</button>` : ''}
+          ` : '<p>Choose a branch to see its focus drill and tradeoff.</p>'}
+        </div>` },
     ]
     const upcoming = steps.find(step => (!branch && step.level === BRANCH_MASTERY) || mastery < step.level)
     const nextUnlock = upcoming && (mastery >= upcoming.level ? upcoming.reward : `Next at ${upcoming.level} · ${upcoming.reward}`)
@@ -1075,6 +1085,19 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       container.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
       return
     }
+    if (data.compareExpert) {
+      const club = controller.getClub()!
+      const signature = data.compareExpert as Signature
+      buildDraft = startBuildDraft(club, athlete, athleteSport)
+      const matching = buildDraft.loadout.signature === signature
+      buildDraft.loadout = { ...buildDraft.loadout, signature, focus: !matching || !buildDraft.loadout.focus }
+      const examples = compareBuilds(club, athlete, athleteSport, buildDraft.slot, buildDraft.loadout).examples
+      buildDraft.situation = Math.max(0, examples.findIndex(example => example.costs.length || example.added.length || example.removed.length))
+      compareOpen = true
+      render()
+      container.querySelector<HTMLElement>('#club-builds summary')?.focus()
+      return
+    }
     if (data.tryBranch && data.branchSignature && data.sport) {
       buildDraft = branchBuildDraft(controller.getClub()!, athlete, data.sport as Sport, data.tryBranch as Technique, data.branchSignature as Signature)
       branchDraft = undefined
@@ -1223,7 +1246,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       buildDraft = startBuildDraft(club, athlete, data.sport as Sport)
       const signature = data.trySignature as Signature
       const current = buildDraft.loadout.signature
-      buildDraft.loadout = { ...buildDraft.loadout, signature: current === signature ? null : signature }
+      buildDraft.loadout = { ...buildDraft.loadout, signature: current === signature ? null : signature, focus: undefined }
       if (signature === 'edge-work') buildDraft.slot = 2
       if (signature === 'front-control') buildDraft.slot = 2
       if (ADVANCED_SIGNATURES[signature]) {
@@ -1269,7 +1292,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           const passive = loadout.transfer ? clubAthlete(prepared, id).equipped[sport] : loadout.passive
           const configured = equip(prepared, id, sport, passive)
           const applied = setTransferEquipped(configured, id, sport, Boolean(loadout.transfer))
-          controller.update(equipSignature(applied, id, sport, loadout.signature))
+          const equipped = equipSignature(applied, id, sport, loadout.signature)
+          const previousFocus = clubAthlete(club, id).expertFocus?.[sport]
+          controller.update(loadout.focus || previousFocus && previousFocus === loadout.signature
+            ? setExpertFocus(equipped, id, sport, Boolean(loadout.focus)) : equipped)
           message = learning ? `${profile(id).name} learned and equipped ${SIGNATURES[learning].label} for ${SPORT[sport]}.`
             : `${profile(id).name} equipped the trial build for ${SPORT[sport]}.`
           render()

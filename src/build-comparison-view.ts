@@ -2,8 +2,8 @@ import { BRANCH_MASTERY, DRILLS, MASTERY_BRANCHES, SPECIALTY_NAMES, TECHNICAL_SK
 import {
   compareBuilds, comparisonPassives, comparisonSignatures, equippedLoadout, previewPositions, type Loadout,
 } from './build-comparison.ts'
-import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
-import { clubAthlete, profile, ROLES, TECHNIQUES, unlocked, type Club, type Sport } from './club.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, SIGNATURE_FOCUS_SAVING, type Signature } from './athlete-abilities.ts'
+import { clubAthlete, expertSignatureFocus, profile, ROLES, TECHNIQUES, unlocked, type Club, type Sport } from './club.ts'
 import { SPORTS } from './league.ts'
 import type { Technique } from './match.ts'
 
@@ -46,7 +46,7 @@ function buildCard(title: string, loadout: Loadout, state: ReturnType<typeof com
     <dl>
       <dt>Passive slot</dt><dd><b>${loadout.transfer ? `Cross-sport application · Rank ${state.transferLevel}` : passive?.label ?? 'Empty'}</b>
         ${loadout.transfer ? '<p>Uses the passive slot and replaces lower local ranks in the same skill.</p>' : passive ? `<p>${passive.detail}</p>` : ''}</dd>
-      <dt>Signature slot</dt><dd><b>${signature?.label ?? 'Empty'}</b>${signature ? `<p>${signature.detail}</p>` : ''}</dd>
+      <dt>Signature slot</dt><dd><b>${signature?.label ?? 'Empty'}${loadout.focus ? ' · Focused' : ''}</b>${signature ? `<p>${signature.detail}</p>` : ''}</dd>
     </dl>
     ${trial ? `<div class="build-requirements">
       <b>Prerequisites</b>
@@ -71,6 +71,7 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
   const signatures = comparisonSignatures(sport)
   const trialJob = loadout.specialty ?? player.specialty
   const branchChoices = MASTERY_BRANCHES[trialJob]
+  const focus = loadout.signature && expertSignatureFocus(player, sport, loadout.signature)
   const coreRatings = [['Passing', 'passing'], ['Finishing', 'finishing'], ['Defense', 'defense']] as const
   const option = (key: string, label: string, selected: string | null) =>
     `<option value="${key}" ${key === selected ? 'selected' : ''}>${label}</option>`
@@ -94,6 +95,10 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
       <option value="">Empty slot</option>${signatures.map(key =>
         option(key, SIGNATURES[key].label + (player.learned[sport].includes(key) ? '' : ' · Lesson needed'), loadout.signature)).join('')}
     </select></label>
+    ${focus?.available ? `<label>Expert style <select id="build-expert-style">
+      ${option('flexible', 'Flexible · Both moves', loadout.focus ? 'focused' : 'flexible')}
+      ${option('focused', `Focused · ${focus.move} costs ${SIGNATURE_FOCUS_SAVING} less stamina`, loadout.focus ? 'focused' : 'flexible')}
+      </select></label>` : ''}
   </div>
   <div class="build-controls projected-controls">
     <label>Trial job <select id="build-job"><option value="">Keep ${player.specialty}</option>
@@ -116,7 +121,9 @@ export function renderBuildComparison(club: Club, draft: BuildDraft, sportLabel:
       <p>${example.currentCount} equipped · ${example.candidateCount} trial</p>
       ${example.comparison ? `<p>${example.comparison.label} · ${example.comparison.before} equipped · ${example.comparison.after} trial</p>` : ''}
       ${changeList('Gains', example.added)}${changeList('Gives up', example.removed)}
-      ${!example.added.length && !example.removed.length ? '<p>Same direct orders in this situation.</p>' : ''}
+      ${example.costs.length ? `<div><b>Stamina cost</b><ul>${example.costs.map(order =>
+        `<li>${order.label} · ${order.before} → ${order.after} STA</li>`).join('')}</ul></div>` : ''}
+      ${!example.added.length && !example.removed.length && !example.costs.length ? '<p>Same direct orders in this situation.</p>' : ''}
     </section>`).join('')}
     <p>Each listed action costs one direct order. Examples use this athlete’s stamina and position. Conditional passives and reactions use the triggers on the build cards.</p>
   </div>
@@ -148,7 +155,8 @@ export function updateBuildDraft(club: Club, draft: BuildDraft, input: HTMLSelec
     case 'build-situation': return { ...draft, situation: Number(input.value) }
     case 'build-passive': return { ...draft, loadout: { ...draft.loadout, transfer: input.value === 'transfer',
       passive: input.value === 'transfer' ? null : input.value as Technique || null } }
-    case 'build-signature': return { ...draft, loadout: { ...draft.loadout, signature: input.value as Signature || null } }
+    case 'build-signature': return { ...draft, loadout: { ...draft.loadout, signature: input.value as Signature || null, focus: undefined } }
+    case 'build-expert-style': return { ...draft, loadout: { ...draft.loadout, focus: input.value === 'focused' } }
     default: return draft
   }
 }

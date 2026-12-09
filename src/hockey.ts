@@ -1,4 +1,4 @@
-import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { logMasteryOrder, masteryLabel, masteryOrder, signatureOrderCost } from './athlete-abilities.ts'
 import { rivalAttributes, type RivalMatchLineups } from './rival-rosters.ts'
 import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
@@ -284,7 +284,7 @@ export function weakSideWinger(match: Match, burst = false): Skater | undefined 
   const spot = orient(match, puck.team, puck.position)
   if (puck.slot === 5 || spot.x < 65 || Math.abs(spot.y - MID) < 6) return
   const winger = bySlot(match, puck.team, spot.y < MID ? 2 : 1)
-  if (winger.id === puck.id || burst && (winger.stamina < ACTIONS['edge-burst'].stamina
+  if (winger.id === puck.id || burst && (winger.stamina < signatureOrderCost(winger, { athlete: winger.id, kind: 'edge-burst' }, ACTIONS['edge-burst'].stamina)
     || !hasSignatureMove(winger, 'edge-work', 'primary'))) return
   const wingSpot = orient(match, winger.team, winger.position)
   const post = backPost(match, puck)
@@ -345,7 +345,7 @@ export function legalCommands(match: Match, id: string): Command[] {
       options.push({ athlete: id, kind: 'cover-back-post' })
     }
   }
-  return options.filter(order => ACTIONS[order.kind].stamina <= player.stamina)
+  return options.filter(order => signatureOrderCost(player, order, ACTIONS[order.kind].stamina) <= player.stamina)
 }
 
 export function commandLabel(match: Match, order: Command): string {
@@ -871,7 +871,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const tempo = efficientPasser === athlete.id ? TEMPO_CONTROL_REFUND : 0
     const refund = (contactReward?.id === athlete.id ? contactReward.stamina : 0)
       + (playReward?.id === athlete.id ? playReward.stamina : 0)
-    athlete.stamina = clamp(athlete.stamina + (order ? tempo + refund - ACTIONS[order.kind].stamina
+    athlete.stamina = clamp(athlete.stamina + (order ? tempo + refund - signatureOrderCost(athlete, order, ACTIONS[order.kind].stamina)
       : reactingSkater === athlete.id ? -LANE_REACTION_COST : recovery), 0, 100)
     if (next.club && athlete.team === 0) {
       const slot = athlete.slot === 5 ? 10 : next.lines[0] * 5 + athlete.slot
