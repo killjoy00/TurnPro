@@ -26,17 +26,23 @@ export function athleteSeasonLog(record: SeasonRecord): AthleteSeasonLog {
   return record.athleteLog ?? { from: record.results.length, games: [] }
 }
 
+export function recordedFixtureRecap(record: SeasonRecord, sport: Sport, fixture: number) {
+  const log = record.athleteLog
+  return (log?.games[fixture - log.from] ?? []).map(([id, slot, , xp, , counts, stats]) =>
+    ({ id, slot, xp, counts, stats: stats === undefined ? undefined : statRows(sport, stats, false) }))
+}
+
 export function fixtureRecap(before: SeasonRecord, after: SeasonRecord, season: number, sport: Sport) {
-  const log = after.athleteLog
   const fixture = after.results.length - 1
-  if (!log || fixture !== before.results.length || fixture < log.from) return []
-  return (log.games[fixture - log.from] ?? []).map(([id, slot, , xp, , counts, stats]) => {
-    const record = log.goals?.[id] ? athleteSeason(after, season, id) : undefined
+  if (fixture !== before.results.length) return []
+  return recordedFixtureRecap(after, sport, fixture).map(appearance => {
+    const { id } = appearance
+    const record = after.athleteLog?.goals?.[id] ? athleteSeason(after, season, id) : undefined
     const previous = record?.progress && athleteSeason(before, season, id).progress
     const progress = record?.progress
     const goal = record?.goal && progress && progress.count > (previous?.count ?? 0)
       ? { focus: record.goal.focus, ...progress } : undefined
-    return { id, slot, xp, counts, goal, stats: stats === undefined ? undefined : statRows(sport, stats, false) }
+    return { ...appearance, goal }
   }).sort((a, b) => Number(Boolean(b.goal)) - Number(Boolean(a.goal)) || b.xp - a.xp)
 }
 

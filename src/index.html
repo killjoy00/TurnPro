@@ -115,35 +115,38 @@
         <p id="match-focus" class="match-focus" role="status" hidden></p>
         <p id="match-fieldwork" class="match-focus" role="status" hidden></p>
         <div id="practice-checklist" class="practice-checklist" hidden aria-live="polite"></div>
-        <div id="formation-panel" class="formation-panel" hidden>
-          <label for="formation-select">Offensive formation</label>
-          <select id="formation-select" aria-describedby="formation-detail"></select>
-          <p id="formation-detail" aria-live="polite"></p>
-        </div>
-        <div id="football-defense-panel" class="formation-panel" hidden>
-          <label for="football-defense">Defensive scheme</label>
-          <select id="football-defense" aria-describedby="football-defense-detail"></select>
-          <p id="football-defense-detail" aria-live="polite"></p>
-          <details id="football-defense-forecast" hidden>
-            <summary>Compare defensive reads</summary>
-            <p>Estimates for sample calls from the current rival lineup.</p>
-            <table><thead><tr><th scope="col">Sample call</th><th scope="col">Scheme only</th><th scope="col">With orders</th></tr></thead>
-              <tbody id="football-defense-reads"></tbody></table>
-          </details>
-        </div>
-        <div id="team-tactics" class="formation-panel team-tactics" role="group" hidden>
-          <div id="team-tactics-controls">
-            <div class="team-tactic-choice">
-              <label for="team-attack">In possession</label>
-              <select id="team-attack" aria-describedby="team-tactics-detail"></select>
-            </div>
-            <div class="team-tactic-choice">
-              <label for="team-defense">Without possession</label>
-              <select id="team-defense" aria-describedby="team-tactics-detail"></select>
-            </div>
+        <details id="team-plan" class="match-team-plan" hidden>
+          <summary><b>Team plan</b><span id="team-plan-current"></span></summary>
+          <div id="formation-panel" class="formation-panel" hidden>
+            <label for="formation-select">Offensive formation</label>
+            <select id="formation-select" aria-describedby="formation-detail"></select>
+            <p id="formation-detail" aria-live="polite"></p>
           </div>
-          <p id="team-tactics-detail" aria-live="polite"></p>
-        </div>
+          <div id="football-defense-panel" class="formation-panel" hidden>
+            <label for="football-defense">Defensive scheme</label>
+            <select id="football-defense" aria-describedby="football-defense-detail"></select>
+            <p id="football-defense-detail" aria-live="polite"></p>
+            <details id="football-defense-forecast" hidden>
+              <summary>Compare defensive reads</summary>
+              <p>Estimates for sample calls from the current rival lineup.</p>
+              <table><thead><tr><th scope="col">Sample call</th><th scope="col">Scheme only</th><th scope="col">With orders</th></tr></thead>
+                <tbody id="football-defense-reads"></tbody></table>
+            </details>
+          </div>
+          <div id="team-tactics" class="formation-panel team-tactics" role="group" hidden>
+            <div id="team-tactics-controls">
+              <div class="team-tactic-choice">
+                <label for="team-attack">In possession</label>
+                <select id="team-attack" aria-describedby="team-tactics-detail"></select>
+              </div>
+              <div class="team-tactic-choice">
+                <label for="team-defense">Without possession</label>
+                <select id="team-defense" aria-describedby="team-tactics-detail"></select>
+              </div>
+            </div>
+            <p id="team-tactics-detail" aria-live="polite"></p>
+          </div>
+        </details>
         <div id="situation-call" class="situation-call" hidden>
           <div><b id="situation-title"></b><p id="situation-tradeoff"></p></div>
           <button type="button" id="apply-situation" aria-describedby="situation-tradeoff">Use this plan</button>

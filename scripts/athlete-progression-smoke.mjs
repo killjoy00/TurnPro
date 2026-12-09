@@ -78,6 +78,7 @@ try {
   await capture(page, 'phone-expert-cost')
   await athlete.getByRole('button', { name: 'Equip trial build' }).click()
   assert.equal(JSON.parse(await save(page)).roster.find(member => member.id === 'vale').expertFocus.basketball, 'burst-cut')
+  await athlete.getByLabel('Basketball signature for Vale').selectOption('')
   await athlete.getByRole('button', { name: 'Compare flexible signature' }).click()
   assert.equal(await athlete.getByLabel('Expert style').inputValue(), 'flexible')
   await athlete.getByRole('button', { name: 'Equip trial build' }).click()

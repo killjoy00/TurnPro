@@ -11,7 +11,8 @@ import { isContributionGoal } from './career-contributions.ts'
 import { VENUES } from './venue-profiles.ts'
 import { applyDevelopmentRole, displacedDevelopmentGoals } from './development-planning.ts'
 import { developmentGoalLabel, renderAthleteSeason, renderDevelopmentPlan } from './athlete-season-view.ts'
-import { athleteSeason, type GoalFocus } from './athlete-season.ts'
+import { athleteSeason, recordedFixtureRecap, type GoalFocus } from './athlete-season.ts'
+import { paintFixtureRecap, renderFixtureRecap } from './fixture-recap-view.ts'
 import { branchBuildDraft, renderBuildComparison, startBuildDraft, updateBuildDraft, type BuildDraft } from './build-comparison-view.ts'
 import { compareBuilds, equippedLoadout } from './build-comparison.ts'
 import type { BasketballBenchChoice } from './club-fixture.ts'
@@ -84,12 +85,12 @@ function seriesReport(series: NonNullable<ReturnType<typeof finalSeries>>) {
 }
 
 export function mountClub(container: HTMLElement, controller: ClubView, signal: AbortSignal, initialDraft?: BuildDraft,
-  initialHistory?: { id: string; sport: Sport },
+  initialHistory?: { id: string; sport: Sport }, initialFixtureReport = false,
 ) {
   const startingTab = (club: Club | null) => club ? (nextFixture(club)?.sport ?? seasonSports(club.mode)[0]) : 'basketball'
   let lineupSport: Sport = startingTab(controller.getClub())
   let athleteSport: Sport = initialDraft?.sport ?? initialHistory?.sport ?? lineupSport
-  let section: ClubSection = initialDraft || initialHistory ? 'athlete' : 'overview'
+  let section: ClubSection = initialDraft || initialHistory ? 'athlete' : initialFixtureReport ? 'schedule' : 'overview'
   let athlete = initialDraft?.id ?? initialHistory?.id ?? 'reed'
   let message = ''
   let choosingSeason = false
@@ -100,6 +101,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
   let academyCompareOpen = false
   let academyCompare: [string, string] | undefined
   let reviewSeasonOpen = false
+  let fixtureReportOpen = initialFixtureReport
+  let reportHistory: { athlete: string; season: number } | undefined
+  const backToReport = '<a href="#fixture-report-heading" data-club-section="schedule" data-open-fixture-report>Back to fixture report</a>'
   let reviewingSeason: number | undefined
   let careerBookOpen = false
   let signingDraft: { incoming: string; departure?: string } | undefined
@@ -122,6 +126,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       else link.removeAttribute('aria-current')
     }
     paintClubHub(container)
+    if (section === 'schedule') paintFixtureRecap(container)
     container.scrollIntoView({ block: 'start' })
   }
 
@@ -405,7 +410,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       <summary>Alumni · ${alumni.length}</summary><label for="alumni-picker">Former athlete</label>
       <select id="alumni-picker"><option value="">Choose an athlete</option>${alumni.map(id =>
         `<option value="${id}" ${openAlumnus === id ? 'selected' : ''}>${profile(id).name} · Left in season ${club.alumni![id]}</option>`).join('')}</select>
-      ${openAlumnus && alumni.includes(openAlumnus) ? renderAthleteSeason(club, openAlumnus, SPORT, false, true, 'alumni-season-history')
+      ${openAlumnus && alumni.includes(openAlumnus) ? (reportHistory?.athlete === openAlumnus ? backToReport : '')
+        + renderAthleteSeason(club, openAlumnus, SPORT, false, true, 'alumni-season-history',
+          reportHistory?.athlete === openAlumnus ? reportHistory.season : undefined)
         + renderAthleteCareer(club, openAlumnus, false) : ''}
     </details>` : ''
     const comparisonPair = prospects.length > 1 ? [
@@ -773,12 +780,29 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${fixture && editable && certified.includes(fixture.sport) ? '<div class="club-actions"><button type="button" data-action="rehearse">Rehearse upcoming fixture</button></div>' : ''}
       ${scouting ? `<details class="opponent-report" ${opponentReportOpen ? 'open' : ''}><summary>Scouting and lineup advice</summary>${scouting}</details>` : ''}
       </section>`
+    const reportSeason = club.results.length ? club.season : club.season - 1
+    const reportRecord = club.results.length ? club : club.history.at(-1)
+    const reportIndex = (reportRecord?.results.length ?? 0) - 1
+    const lastFixture = reportRecord && reportIndex >= 0 ? seasonSchedule(reportRecord, reportSeason)[reportIndex] : undefined
+    const lastScore = reportRecord?.results[reportIndex]
+    const recap = lastFixture && reportRecord ? recordedFixtureRecap(reportRecord, lastFixture.sport, reportIndex)
+      .sort((a, b) => b.xp - a.xp || (b.stats?.length ?? 0) - (a.stats?.length ?? 0)) : []
+    const fixtureReport = lastFixture && lastScore ? `<section class="club-panel latest-fixture" aria-labelledby="fixture-report-heading" data-sport="${lastFixture.sport}" data-report-season="${reportSeason}">
+      <header><div><h3 id="fixture-report-heading" tabindex="-1">Latest fixture</h3>
+        <p>Season ${reportSeason} · ${SPORT[lastFixture.sport]} · ${lastFixture.stage === 'regular' ? `Week ${lastFixture.week}` : lastFixture.stage === 'cup' ? 'Cup fixture' : 'Championship final'}</p></div>
+        <strong>${lastScore[0] > lastScore[1] ? 'Won' : lastScore[0] === lastScore[1] ? 'Drew' : 'Lost'}</strong></header>
+      <div class="fixture-report-score"><span><canvas data-club-crest="Comets" width="60" height="60" aria-hidden="true"></canvas>Comets</span>
+        <b aria-label="${lastScore[0]} to ${lastScore[1]}">${lastScore.join('–')}</b>
+        <span><canvas data-club-crest="${lastFixture.rival}" width="60" height="60" aria-hidden="true"></canvas>${lastFixture.rival}</span></div>
+      ${recap.length ? renderFixtureRecap(lastFixture.sport, recap, fixtureReportOpen, 3) : '<p class="muted">Athlete detail is unavailable for this fixture.</p>'}
+      </section>` : ''
     const seasonStats = `<section class="club-panel career-summary"><h3>Season form</h3>
       <dl class="season-scorecard"><div><dt>League rank</dt><dd>${rank || '—'}</dd></div><div><dt>League points</dt><dd>${wins * 3 + draws}</dd></div>
       <div><dt>Played</dt><dd>${club.results.length}</dd></div></dl>
       <p class="season-record">${wins} wins · ${draws} draws · ${losses} losses${titles ? ` · ${titles} league ${titles === 1 ? 'title' : 'titles'}` : ''}${cupTitles ? ` · ${cupTitles} ${cupTitles === 1 ? 'cup' : 'cups'}` : ''}</p>
       ${readiness}${campBalance}
       <div class="club-actions"><button type="button" data-club-section="schedule">View schedule</button>
+        ${fixtureReport ? '<a href="#fixture-report-heading" data-club-section="schedule" data-open-fixture-report>Review latest fixture</a>' : ''}
         ${fixture && (program || fieldwork) ? '<button type="button" data-club-section="training" data-training-area="coaching">Review coaching plan</button>' : ''}
         ${inPreseason(club) ? '<button type="button" data-club-section="preseason">Plan preseason</button>' : ''}</div>
       </section>`
@@ -922,7 +946,9 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
               <summary>Compare athlete builds</summary>
               <div class="build-comparison-body">${compareOpen && buildDraft ? renderBuildComparison(club, buildDraft, SPORT, Boolean(editable)) : ''}</div>
             </details>
-            ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen)}
+            ${reportHistory?.athlete === athlete ? backToReport : ''}
+            ${renderAthleteSeason(club, athlete, SPORT, Boolean(editable), seasonLogOpen, 'club-athlete-season',
+              reportHistory?.athlete === athlete ? reportHistory.season : undefined)}
             ${renderAthleteCareer(club, athlete, careerBookOpen)}
             ${honors.length ? `<details class="athlete-honors"><summary>Career honors (${honors.length})</summary>
               <ul>${honors.map(entry => `<li>Season ${entry.season} · ${SPORT[entry.sport]} · ${entry.honor} vs ${entry.rival}</li>`).join('')}</ul></details>` : ''}
@@ -969,7 +995,7 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
           <table class="schedule fixture-schedule"><thead><tr><th scope="col">When</th><th scope="col">Sport</th><th scope="col">Rival</th><th scope="col">Result</th></tr></thead><tbody>${scheduleRows}</tbody></table>
           </div></details>
         </section>
-        <div>${renderSeasonReview(club, reviewingSeason ?? club.season, reviewSeasonOpen)}${personalRecords}${leaguePanel}<details class="club-panel rival-records"><summary>Club rival records</summary>
+        <div>${fixtureReport}${renderSeasonReview(club, reviewingSeason ?? club.season, reviewSeasonOpen)}${personalRecords}${leaguePanel}<details class="club-panel rival-records"><summary>Club rival records</summary>
           <div class="schedule-scroll"><table class="schedule"><thead><tr><th scope="col">Club</th>
             <th scope="col">Basketball defense</th><th scope="col">Soccer defense</th><th scope="col">Hockey defense</th><th scope="col">Football defense</th><th scope="col">W–D–L</th>
           </tr></thead><tbody>${rivalRows}</tbody></table></div></details>
@@ -978,11 +1004,13 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       ${saveControls(true)}
     </div>`
     paintClubHub(container)
+    if (section === 'schedule') paintFixtureRecap(container)
     container.querySelector('.club-status')!.textContent = message
     const form = container.querySelector<HTMLFormElement>('[data-coach-enrollment]')
     if (form) refreshCoursePreview(form)
     for (const [selector, update] of [
       ['.academy-compare', (open: boolean) => academyCompareOpen = open],
+      ['.latest-fixture .fixture-recap', (open: boolean) => fixtureReportOpen = open],
       ['#club-season-review', (open: boolean) => reviewSeasonOpen = open],
       ['#club-view-athlete .career-record-book', (open: boolean) => careerBookOpen = open],
     ] as const) {
@@ -1031,6 +1059,10 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
         const study = container.querySelector<HTMLDetailsElement>('#club-builds')!
         study.open = true
         study.querySelector('summary')?.focus()
+      } else if (destination.hasAttribute('data-open-fixture-report')) {
+        const report = container.querySelector<HTMLDetailsElement>('.latest-fixture .fixture-recap')
+        if (report) report.open = true
+        container.querySelector<HTMLElement>('#fixture-report-heading')?.focus()
       } else if (destination.getAttribute('href') === '#specialization-branches') {
         container.querySelector<HTMLElement>('#specialization-branches')?.focus()
       } else if (destination.dataset.trainingArea) {
@@ -1052,6 +1084,26 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
     const button = target.closest<HTMLButtonElement>('button')
     if (!button || button.type === 'submit' && button.form?.matches('[data-priority], [data-coach-enrollment], [data-fieldwork]')) return
     const data = button.dataset
+    if (data.reviewAthlete) {
+      const club = controller.getClub()!
+      const source = button.closest<HTMLElement>('.latest-fixture')
+      if (!source) return
+      reportHistory = { athlete: data.reviewAthlete, season: Number(source.dataset.reportSeason) }
+      if (Object.hasOwn(club.alumni ?? {}, data.reviewAthlete)) {
+        openAlumnus = data.reviewAthlete
+        section = 'squad'
+        render()
+        container.querySelector<HTMLElement>('#alumni-season-history > summary')?.focus()
+        return
+      }
+      athlete = data.reviewAthlete
+      athleteSport = source.dataset.sport as Sport
+      seasonLogOpen = true
+      section = 'athlete'
+      render()
+      container.querySelector<HTMLElement>('#club-athlete-season > summary')?.focus()
+      return
+    }
     if (data.trainingArea && Object.hasOwn(TRAINING_AREAS, data.trainingArea)) {
       showTrainingArea(data.trainingArea as TrainingArea)
       return
@@ -1089,8 +1141,8 @@ export function mountClub(container: HTMLElement, controller: ClubView, signal: 
       const club = controller.getClub()!
       const signature = data.compareExpert as Signature
       buildDraft = startBuildDraft(club, athlete, athleteSport)
-      const matching = buildDraft.loadout.signature === signature
-      buildDraft.loadout = { ...buildDraft.loadout, signature, focus: !matching || !buildDraft.loadout.focus }
+      const focus = clubAthlete(club, athlete).expertFocus?.[athleteSport] !== signature
+      buildDraft.loadout = { ...buildDraft.loadout, signature, focus }
       const examples = compareBuilds(club, athlete, athleteSport, buildDraft.slot, buildDraft.loadout).examples
       buildDraft.situation = Math.max(0, examples.findIndex(example => example.costs.length || example.added.length || example.removed.length))
       compareOpen = true

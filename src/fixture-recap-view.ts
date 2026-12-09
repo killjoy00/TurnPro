@@ -1,14 +1,14 @@
 import { drawAthletePortrait } from './athlete-identity.ts'
 import { developmentGoalLabel } from './athlete-season-view.ts'
-import type { fixtureRecap } from './athlete-season.ts'
+import type { fixtureRecap, recordedFixtureRecap } from './athlete-season.ts'
 import { contributionExperience, recordedContributions } from './career-contributions.ts'
 import { profile, ROLES } from './club.ts'
 import { SPORT_NAMES, type Sport } from './league.ts'
 
-export function renderFixtureRecap(sport: Sport, recap: ReturnType<typeof fixtureRecap>) {
-  return `<details class="match-contributions fixture-recap" open>
-    <summary>On-field development <small>${recap.length} played</small></summary>
-    <div class="fixture-recap-grid">${recap.map(({ id, slot, xp, counts, stats, goal }) => {
+type RecapAppearance = ReturnType<typeof recordedFixtureRecap>[number] & Partial<Pick<ReturnType<typeof fixtureRecap>[number], 'goal'>>
+
+export function renderFixtureRecap(sport: Sport, recap: readonly RecapAppearance[], expanded = true, featuredCount = recap.length) {
+  const grid = (appearances: readonly RecapAppearance[]) => `<div class="fixture-recap-grid">${appearances.map(({ id, slot, xp, counts, stats, goal }) => {
       const { name } = profile(id)
       const plays = recordedContributions(counts ?? {})
       const bonus = contributionExperience(counts ?? {}) > 1
@@ -24,7 +24,13 @@ export function renderFixtureRecap(sport: Sport, recap: ReturnType<typeof fixtur
           <span>${complete ? 'Development goal complete' : `${goal.count} of ${goal.target} fixtures · +1 this match`}</span></p>` : ''}
         <button type="button" data-review-athlete="${id}" aria-label="Open ${name}’s season history">Season history</button>
       </article>`
-    }).join('')}</div></details>`
+    }).join('')}</div>`
+  const other = recap.slice(featuredCount)
+  return `<details class="match-contributions fixture-recap" ${expanded ? 'open' : ''}>
+    <summary>On-field development <small>${recap.length} played</small></summary>
+    ${grid(recap.slice(0, featuredCount))}
+    ${other.length ? `<details class="fixture-report-roster"><summary>More athletes <small>${other.length}</small></summary>${grid(other)}</details>` : ''}
+    </details>`
 }
 
 export function paintFixtureRecap(container: HTMLElement) {

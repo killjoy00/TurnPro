@@ -15,7 +15,8 @@ export function developmentGoalLabel(focus: GoalFocus, sports: Record<Sport, str
   return short ? sports[focus as Sport] : `Play ${SPECIALIST_APPEARANCES} ${sports[focus as Sport].toLowerCase()} fixtures`
 }
 
-export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport, string>, editable: boolean, open: boolean, anchor = 'club-athlete-season') {
+export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport, string>, editable: boolean, open: boolean,
+  anchor = 'club-athlete-season', archivedSeason?: number) {
   const current = athleteSeason(club, club.season, id)
   const alumnus = isAlumnus(club, id)
   const goalLabel = (focus: GoalFocus) => developmentGoalLabel(focus, sports)
@@ -87,7 +88,8 @@ export function renderAthleteSeason(club: Club, id: string, sports: Record<Sport
     <summary>Season history and goals <small>Season ${club.season} · ${current.games.length} played</small></summary>
     <div class="athlete-season-body">
       ${renderRecord(club, current, true)}
-      ${past.map(({ record, season }) => `<details class="athlete-season-archive"><summary>Season ${season.season} <small>${season.champion ? 'Club champion' : `${season.games.length} recorded`}</small></summary>
+      ${past.map(({ record, season }) => `<details class="athlete-season-archive" ${archivedSeason === season.season ? 'open' : ''}>
+        <summary>Season ${season.season} <small>${season.champion ? 'Club champion' : `${season.games.length} recorded`}</small></summary>
         ${renderRecord(record, season, false)}</details>`).join('')}
     </div>
   </details>`

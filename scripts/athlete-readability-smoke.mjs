@@ -191,6 +191,23 @@ try {
         assert.match(await page.locator('#orders').innerText(), /Play-action to Ito/)
         await save(page, `${label}-football-receiver`)
       }
+      if (touch && (sport === 'soccer' || sport === 'hockey')) {
+        await page.getByRole('button', { name: 'Pass plays' }).tap()
+        const target = page.locator('[data-pass-target]').first()
+        const receiver = await target.getAttribute('data-pass-target')
+        assert.ok(receiver)
+        assert.equal(await page.locator('.surface-jersey').count(), match.athletes.length)
+        assert.equal(await page.locator('#markers .court-choice').count(), 0)
+        await target.tap()
+        const options = page.locator('#actions [data-command]')
+        assert.ok(await options.count())
+        assert.ok(await options.evaluateAll((buttons, id) => buttons.every(button => button.dataset.target === id), receiver))
+        assert.match(await page.locator('#budget').innerText(), /0 \/ 3/)
+        await options.first().tap()
+        assert.match(await page.locator('#budget').innerText(), /1 \/ 3/)
+        assert.match(await page.locator('#orders').innerText(), /STA/)
+        await save(page, `touch-${sport}-receiver`)
+      }
       if (label === 'deck') {
         await page.locator('#lineup').getByRole('button', { name: /Blake/ }).click()
         const dock = page.locator(`.hooper-portrait[data-portrait="${blakeLook}"]`)
@@ -251,7 +268,8 @@ try {
   await phone.getByRole('combobox', { name: /orders per side/i }).selectOption('4')
   await phone.getByRole('button', { name: 'New match' }).tap()
   await phone.getByRole('button', { name: 'Pass plays' }).tap()
-  await phone.locator('#markers .court-choice').first().tap()
+  await phone.locator('[data-pass-target]').first().tap()
+  await phone.locator('#actions .option').first().tap()
   for (const role of ['Adeyemi', 'Vale', 'Ito']) {
     await phone.locator('#lineup').getByRole('button', { name: new RegExp(role) }).tap()
     await phone.locator('#actions .option').first().tap()
