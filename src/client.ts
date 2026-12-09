@@ -787,7 +787,7 @@ function enterFixture(focus?: FocusId, bench?: BasketballBenchChoice) {
   }
   const savedFocus = active.pending?.focus
   const reviewAthlete = (id: string) => showClub({ id, sport: session.sport })
-  const options = { saveTurn, focus: savedFocus, fieldwork, reviewAthlete, entrance }
+  const options = { saveTurn, focus: savedFocus, fieldwork, reviewAthlete, entrance, reviewFixture: () => showClub(undefined, true) }
   if (session.sport === 'basketball') mountGame(basketballDefense(session.defense), route.signal, { ...session, ...options })
   else if (session.sport === 'soccer') mountGame(soccerView, route.signal, { ...session, ...options })
   else if (session.sport === 'hockey') mountHockey(route.signal, { ...session, ...options })
@@ -852,7 +852,7 @@ function practiceBuild(draft: BuildDraft, equipped: boolean) {
   document.querySelector<HTMLButtonElement>('#lineup button[aria-pressed="true"]')?.focus()
 }
 
-function showClub(history?: { id: string; sport: Sport }) {
+function showClub(history?: { id: string; sport: Sport }, fixtureReport = false) {
   const initialDraft = screen === 'trial' ? returningBuild : undefined
   returningBuild = undefined
   changeScreen('club')
@@ -888,9 +888,10 @@ function showClub(history?: { id: string; sport: Sport }) {
       const raw = await file.text()
       if (!signal.aborted) updateClub(verifyClub(readClub(raw)))
     },
-  }, signal, initialDraft, history)
+  }, signal, initialDraft, history, fixtureReport)
   if (history) clubScreen.querySelector<HTMLElement>('#club-athlete-season > summary')?.focus()
   else if (initialDraft) clubScreen.querySelector<HTMLElement>('#club-builds summary')?.focus()
+  else if (fixtureReport) clubScreen.querySelector<HTMLElement>('#fixture-report-heading')?.focus()
   else clubScreen.querySelector<HTMLButtonElement>('[data-action="play"], [data-season]')?.focus()
 }
 
