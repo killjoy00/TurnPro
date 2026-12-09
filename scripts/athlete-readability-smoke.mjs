@@ -79,7 +79,7 @@ try {
       const illustrated = page.locator('#markers .marker canvas[data-art="illustrated"]')
       assert.equal(await illustrated.count(), match.athletes.length)
       if (sport === 'hockey' || sport === 'soccer') {
-        assert.equal(await illustrated.and(page.locator('[data-sprite="keepers"]')).count(), 2)
+        assert.equal(await illustrated.and(page.locator('[data-sprite="keeper-stance"]')).count(), 2)
       }
       const jersey = (id) => page.locator(`[data-tag-for="${id}"]`)
       assert.equal(await page.locator('.surface-jersey').count(), match.athletes.length)

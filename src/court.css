@@ -1230,7 +1230,7 @@ html[data-contrast="high"] .marker { border-width: 2px; }
 .tactical-broadcast.hockey .court { --sprite-aspect: 1.61; }
 .tactical-broadcast.basketball .marker:has(canvas[data-action-keyframe]) { --sprite-aspect: .92; }
 .tactical-broadcast:is(.soccer, .football) .marker:has(canvas[data-action-keyframe]) { --sprite-aspect: 1.18; }
-.tactical-broadcast.soccer .marker:has(canvas[data-sprite="keepers"]),
+.tactical-broadcast.soccer .marker:has(canvas:is([data-sprite="keepers"], [data-sprite="keeper-stance"])),
 .tactical-broadcast.football .marker:has(canvas[data-sprite="football-contact"]) { --sprite-aspect: 1.33; }
 .tactical-broadcast .court .marker canvas {
   inset: auto; left: 50%; bottom: 50%; width: calc(var(--sprite-height) * var(--sprite-aspect, 1)); height: var(--sprite-height);

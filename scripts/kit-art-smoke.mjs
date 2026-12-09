@@ -51,6 +51,7 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(game)
   const gallery = []
+  const keeperBodies = { soccer: new Set(), hockey: new Set() }
   for (const sport of SPORTS) {
     for (const { rival } of RIVALS) {
       await page.evaluate(state => localStorage.setItem('turn-pro-club-v1', JSON.stringify(state)), fixtureAgainst(sport, rival))
@@ -65,6 +66,26 @@ try {
       if (namedRival && rival === 'Forge') {
         const [actor, portrait] = namedRival
         await page.locator(`#markers [data-athlete="${actor}"] canvas[data-portrait="${portrait}"]`).waitFor()
+      }
+      if (sport === 'soccer' || sport === 'hockey') {
+        const slot = sport === 'soccer' ? 0 : 5
+        const homeKeeper = page.locator(`#markers [data-athlete="0-${slot}"] canvas[data-sprite="keeper-stance"]`)
+        const visitingKeeper = page.locator(`#markers [data-athlete="1-${slot}"] canvas[data-sprite="keeper-stance"]`)
+        await homeKeeper.waitFor()
+        await visitingKeeper.waitFor()
+        assert.equal(await homeKeeper.getAttribute('data-keeper-body'), 'long')
+        const body = await visitingKeeper.getAttribute('data-keeper-body')
+        keeperBodies[sport].add('long').add(body)
+        const photo = await visitingKeeper.getAttribute('data-portrait')
+        if (capture && rival === 'Forge') {
+          await page.locator('#match-tools summary').click()
+          await page.getByLabel('Find athlete').selectOption(`1-${slot}`)
+          await page.getByRole('button', { name: 'Focus view' }).click()
+          assert.equal(await visitingKeeper.getAttribute('data-keeper-body'), body)
+          await page.locator(`.hooper-portrait[data-portrait="${photo}"]`).waitFor()
+          await page.screenshot({ path: join(capture, `kits-${sport}-keeper-focus.png`) })
+          await page.locator('#camera-focus').click()
+        }
       }
       const images = await canvases.evaluateAll((nodes, makeGallery) => nodes.filter(node => node.dataset.art === 'illustrated').map(node => {
         let src = node.toDataURL()
@@ -107,6 +128,8 @@ try {
       }
     }
   }
+  assert.deepEqual([...keeperBodies.soccer].sort(), ['long', 'wide'])
+  assert.deepEqual([...keeperBodies.hockey].sort(), ['long', 'wide'])
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForFunction(() => document.querySelector('.court').clientWidth < 390)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
@@ -162,7 +185,7 @@ try {
     await board.screenshot({ path: join(capture, 'kits-four-sport-gallery.png') })
   }
   assert.deepEqual(errors, [])
-  console.log('All 16 uniforms, named rivals, later prospect portraits, mixed silhouettes and phone layout passed.')
+  console.log('All 16 uniforms, keeper body and equipment families, named rivals, later prospect portraits and phone layout passed.')
 } finally {
   await browser.close()
 }
