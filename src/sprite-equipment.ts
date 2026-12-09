@@ -20,6 +20,7 @@ const receptionHead = [[108, 97, 96, 104], [109, 108, 135, 108], [106, 100, 105,
 const contactHead = [[108, 107, 104, 108], [113, 103, 106, 116], [115, 114, 108, 103], [111, 109, 108, 124]]
 const defenseHead = [[113, 77, 85, 101], [115, 108, 105, 113], [114, 109, 107, 111], [107, 107, 102, 111]]
 const movementHead = [[116, 120, 102, 101], [118, 116, 104, 104], [116, 116, 103, 109], [121, 120, 110, 109]]
+const keeperStanceHead = [[106, 98, 106, 101], [105, 95, 99, 95]]
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 const bandWhite = [237, 218, 175] as const
 const bandTeal = [63, 139, 145] as const
@@ -31,6 +32,7 @@ function headPlace(sport: Sport, sprite: Tile, width: number, height: number): {
   if (sheet === 'contact-sequences') return { x: contactHead[row][col], face: 'side' }
   if (sheet === 'defense-sequences') return { x: defenseHead[row][col], face: 'side' }
   if (sheet === 'movement-sequences') return { x: movementHead[row][col], face: 'side' }
+  if (sheet === 'keeper-stance') return { x: keeperStanceHead[row][col], face: col % 2 ? 'back' : 'side' }
   if (keeper) {
     const motion = sheet === 'keepers-motion'
     const back = motion ? row >= 2 : col === 3

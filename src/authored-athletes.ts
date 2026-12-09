@@ -9,7 +9,7 @@ import { actionPose, STRIDE_FRAMES } from './replay-motion.ts'
 const sportColumn = { basketball: 0, soccer: 1, hockey: 2, football: 3 }
 type Sport = keyof typeof sportColumn
 type ActionSequence = 'action-sequences' | 'reception-sequences' | 'contact-sequences' | 'defense-sequences' | 'movement-sequences'
-type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'career-portraits' | 'backs' | 'keepers' | 'football-contact' | ActionSequence
+type AtlasName = Sport | 'ready' | 'portraits' | 'roster-portraits' | 'career-portraits' | 'backs' | 'keepers' | 'keeper-stance' | 'football-contact' | ActionSequence
   | `${Sport | 'keepers'}-motion`
 
 const CELL = 144
@@ -35,6 +35,7 @@ export function installAuthoredAthletes(sources: Record<AtlasName, string>) {
     football: newAtlas(sources.football),
     backs: newAtlas(sources.backs),
     keepers: newAtlas(sources.keepers),
+    'keeper-stance': newAtlas(sources['keeper-stance']),
     'football-contact': newAtlas(sources['football-contact']),
     'action-sequences': newAtlas(sources['action-sequences']),
     'reception-sequences': newAtlas(sources['reception-sequences']),
@@ -89,11 +90,13 @@ function frame(sprite: Sprite, look: SpriteLook, sport?: Sport) {
     const context = surface.getContext('2d', { willReadFrequently: true })!
     context.drawImage(image, left, top, width, size, 0, 0, width, size)
     const bitmap = context.getImageData(0, 0, width, size)
+    const keeperStance = sprite.sheet === 'keeper-stance'
+    const sourceSkin = keeperStance ? sprite.col < 2 && sport === 'soccer' ? [151, 97, 63] as const : [177, 119, 83] as const : undefined
     paintSpriteColors(bitmap.data, look, sprite.keeper, Boolean(sport),
-      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet.endsWith('-sequences'))
+      { width, height: size, sport: sport ?? 'portrait' }, sprite.sheet.endsWith('-sequences'), sourceSkin)
     if (sport && equipment) paintSpriteEquipment(bitmap, sport, sprite, look)
     context.putImageData(bitmap, 0, 0)
-    if (sport && (look.cut !== 'balanced' || look.shoulders !== 1)) {
+    if (sport && !keeperStance && (look.cut !== 'balanced' || look.shoulders !== 1)) {
       const sculpt = document.createElement('canvas')
       sculpt.width = width
       sculpt.height = size
@@ -162,7 +165,8 @@ function defenseArt(sport: Sport, pose: AthletePose) {
   if (sport === 'football' && pose === 'protect') return 'pass-protection'
 }
 
-function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean): Sprite {
+function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose, phase: number, keeper: boolean,
+  keeperBody: SpriteLook['keeperBody']): Sprite {
   if (pose === 'celebrate' && !keeper) return sport === 'hockey' && phase > 0 && phase < 10
     ? { sheet: 'hockey', col: 3, row, width: 240 }
     : { sheet: 'ready', col: sportColumn[sport], row }
@@ -197,6 +201,10 @@ function poseFrame(sport: Sport, row: number, facing: number, pose: AthletePose,
   const drawing = actionPose(pose, phase).drawing
   if (keeper && (sport === 'hockey' || sport === 'soccer')) {
     const col = drawing === 'catch' || drawing === 'recoil' ? 1 : drawing === 'pass' || drawing === 'shoot' ? 2 : facing >= 5 ? 3 : 0
+    if (col === 0 || col === 3) {
+      return { sheet: 'keeper-stance', col: Number(keeperBody === 'wide') * 2 + Number(col === 3),
+        row: Number(sport === 'hockey'), width: 192, keeper: sport }
+    }
     return { sheet: 'keepers', col, row: sport === 'hockey' ? 1 : 0, width: 192, keeper: sport }
   }
   if (sport === 'football' && (drawing === 'kick' || drawing === 'handoff' || drawing === 'take-handoff')) {
@@ -216,7 +224,7 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   facing: number, pose: AthletePose, phase: number, rival?: string): boolean {
   if (!art) return false
   const look = spriteLook(athlete.name, athlete.clubId ?? athlete.rivalId, athlete.team === 1, rival)
-  const sprite = poseFrame(sport, look.row, facing, pose, phase, athlete.role === 'GK')
+  const sprite = poseFrame(sport, look.row, facing, pose, phase, athlete.role === 'GK', look.keeperBody)
   if (!available(canvas, art[sprite.sheet], () => drawAuthoredAthlete(canvas, sport, athlete, facing, pose, phase, rival))) return false
   const source = frame(sprite, look, sport)
   const cellHeight = sprite.height ?? CELL
@@ -268,6 +276,8 @@ export function drawAuthoredAthlete(canvas: HTMLCanvasElement, sport: Sport, ath
   canvas.dataset.portrait = portraitKey(look)
   canvas.dataset.uniform = look.uniform.name
   canvas.dataset.silhouette = look.cut
+  if (sprite.keeper) canvas.dataset.keeperBody = look.keeperBody
+  else delete canvas.dataset.keeperBody
   if (sprite.height) canvas.dataset.stride = String(sprite.col)
   else delete canvas.dataset.stride
   return true

@@ -11,6 +11,7 @@ from scipy.ndimage import binary_dilation, find_objects, label
 FORMATS = {
     "backs": (3, 4, 144, .37),
     "keepers": (2, 4, 192, .295),
+    "keeper-stance": (2, 4, 192, .402),
     "football-contact": (3, 2, 144, .32),
     "reception-sequences": (4, 4, 192, (.41, .51, .49, .47)),
     "contact-sequences": (4, 4, 192, (.41, .43, .43, .38)),

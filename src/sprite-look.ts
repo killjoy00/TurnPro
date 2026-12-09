@@ -84,6 +84,7 @@ export function spriteLook(name: string, id: string | undefined, away: boolean, 
     skin: traits?.skin,
     hair: traits?.hair,
     hairStyle: traits?.style,
+    keeperBody: key === 'shaw' || cut === 'balanced' || cut === 'rangy' ? 'long' as const : 'wide' as const,
     cut, fit: bodyCuts[cut], uniform,
     shoulders: traits?.shoulders ?? 1,
     helmet: uniform.helmet, kit: uniform.cloth,
@@ -129,9 +130,9 @@ function goldFabric(r: number, g: number, b: number) {
 }
 
 export function paintSpriteColors(pixels: Uint8ClampedArray, look: SpriteLook, keeper?: 'soccer' | 'hockey', shadeSkin = true,
-  tile?: { width: number; height: number; sport: Sport | 'portrait' }, sharedSource = false,
+  tile?: { width: number; height: number; sport: Sport | 'portrait' }, sharedSource = false, sourceSkin?: Color,
 ) {
-  const from = sourceComplexion[keeper || sharedSource ? 0 : look.row]
+  const from = sourceSkin ?? sourceComplexion[keeper || sharedSource ? 0 : look.row]
   const complexion = look.skin ?? (sharedSource ? sourceComplexion[look.row] : undefined)
   const fabric = tile ? clothBounds(pixels, tile.width, tile.height, tile.sport, keeper) : undefined
   for (let pixel = 0; pixel < pixels.length; pixel += 4) {

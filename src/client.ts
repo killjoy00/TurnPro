@@ -10,6 +10,7 @@ import rosterPortraits from './art/roster-portraits.webp'
 import careerPortraits from './art/career-portraits.webp'
 import backArt from './art/backs.webp'
 import keeperArt from './art/keepers.webp'
+import keeperStance from './art/keeper-stance.webp'
 import actionSequences from './art/action-sequences.webp'
 import receptionSequences from './art/reception-sequences.webp'
 import contactSequences from './art/contact-sequences.webp'
@@ -906,7 +907,7 @@ installAuthoredAthletes({
   'basketball-motion': basketballMotion, 'soccer-motion': soccerMotion, 'hockey-motion': hockeyMotion,
   'football-motion': footballMotion, 'keepers-motion': keeperMotion,
   ready: readyArt, portraits: athletePortraits, 'roster-portraits': rosterPortraits, 'career-portraits': careerPortraits,
-  backs: backArt, keepers: keeperArt, 'football-contact': footballContactArt,
+  backs: backArt, keepers: keeperArt, 'keeper-stance': keeperStance, 'football-contact': footballContactArt,
   basketball: basketballArt, soccer: soccerArt, hockey: hockeyArt, football: footballArt,
 })
 showQuick(true)

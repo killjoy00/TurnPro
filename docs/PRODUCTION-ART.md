@@ -14,6 +14,7 @@ The first asset pass uses the Modern Tactical Broadcast direction in issue #13. 
 | career-portraits.webp | Twelve additional portraits for named returning opponents and later prospect classes |
 | backs.webp | Rear stance across the four sports for each of the three silhouettes |
 | keepers.webp | Soccer and hockey ready, save, distribution, and rear poses |
+| keeper-stance.webp | Separate long-reach and compact keeper physiques, from the front and behind, for soccer and hockey |
 | football-contact.webp | Low handoff and kick follow-through for the three silhouettes |
 | basketball-motion.webp, soccer-motion.webp, hockey-motion.webp, football-motion.webp | Twelve stride phases for each identity in side, front and rear views |
 | keepers-motion.webp | Separate soccer and hockey goalkeeper shuffles in front and rear views |
@@ -27,6 +28,10 @@ The new portrait sheet follows the original sports illustration style. It adds n
 The [portrait source sheet](art/roster-portrait-source.webp) is the source for the runtime atlas. Rebuild it with `python scripts/pack-athlete-art.py portraits docs/art/roster-portrait-source.webp src/art/roster-portraits.webp`. The runtime portrait sheet is a 3 × 3 grid of 128 px cells. Keep the existing order when adding future faces so established prospect IDs retain their assignments. `sprite-equipment.ts` registers the head centers on the source frames. Update those registrations when editing the underlying poses. Gear and body details share the existing bounded frame cache and work offline.
 
 The separate [career portrait source](art/career-portrait-source.webp) adds twelve original illustrations. Eight named opponents have individual assignments, including the four Forge figures introduced in the rivalry scenarios. Later prospect classes use the other four designs with a stable ID rotation. Silhouette, skin, hair and kit settings use the same identity on the roster, in broadcast cards and on the playing surface. The runtime file adds about 62 KiB and can be rebuilt with `python scripts/pack-athlete-art.py career-portraits docs/art/career-portrait-source.webp src/art/career-portraits.webp`.
+
+The [keeper stance source](art/keeper-stance-source.webp) gives soccer and hockey separate long-reach and compact bodies, each drawn from the front and back. Soccer keepers have a deeper cleated crouch and articulated gloves. Hockey keepers use distinct pad profiles, cage masks, blocker and catch glove, with the stick blade resting on the ice. An athlete's stable appearance selects the same body on either team and after reload. Existing stride, save and distribution drawings use that athlete's colors and silhouette. Pack the 40 KiB atlas with `python scripts/pack-athlete-art.py keeper-stance docs/art/keeper-stance-source.webp src/art/keeper-stance.webp`.
+
+The source prompt used the original keeper grid as a style reference and requested a transparent 4 × 2 atlas. Each row is one sport, with a tall keeper front and rear followed by a compact keeper front and rear. The brief specified distinct anatomies, clean gutters, a common ground anchor, neutral fictional kit, sport-correct equipment and no logos or ball.
 
 <details>
 <summary>Original portrait generation prompt</summary>
