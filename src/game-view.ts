@@ -47,7 +47,7 @@ export interface SportView<S extends MatchSnapshot, C extends PlanCommand> {
   limit(match: S): number
   legalCommands(match: S, id: string): C[]
   label(match: S, command: C): string
-  stamina(command: C): number
+  stamina(match: S, command: C): number
   preview(match: S, command: C, plan: readonly C[]): string
   noOrders(athlete: AthleteSnapshot): string
   attackDirection?(match: S, team: Team): 1 | -1
@@ -1100,7 +1100,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
     orders.innerHTML = visibleOrders.length ? `<ul style="--slot-count:${sport.limit(match)}">${visibleOrders.map((command, index) => {
       if (!command) return `<li class="order-slot empty" aria-label="Order slot ${index + 1}, open">Open</li>`
       const athlete = findAthlete(match.athletes, command.athlete)
-      const cost = sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)
+      const cost = sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(match, command)
       const detail = `${sport.preview(match, command, plan)}−${cost} STA`
       return `<li${broadcastView() ? ' class="order-slot"' : ''}><span><strong><span class="order-number">${index + 1}</span> ${athlete.name}</strong> · ${sport.label(match, command)}${detail ? `<small>${detail}</small>` : ''}</span>
         <button type="button" class="remove" data-remove="${athlete.id}" aria-label="Remove ${athlete.name}'s command">×</button></li>`
@@ -1171,7 +1171,7 @@ export function mountGame<S extends MatchSnapshot, C extends PlanCommand>(
         const detail = sport.preview(match, command, plan)
         return `<li><button class="option" type="button" data-command="${index}" data-kind="${command.kind}" data-target="${command.target ?? ''}"
         aria-pressed="${Boolean(active && sport.label(match, active) === label)}">
-          <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(command)} STA</small>
+          <span>${label}</span><small>${detail}−${sport.previewRoute?.(match, command, plan)?.stamina ?? sport.stamina(match, command)} STA</small>
         </button></li>`
       }).join('')}</ul>`
     drawAthletePortrait(actions.querySelector<HTMLCanvasElement>('.hooper-portrait')!, athlete.name, athlete.team === 1, athlete.clubId ?? athlete.rivalId, teams[1])

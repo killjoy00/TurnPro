@@ -22,7 +22,7 @@ import hockeyMotion from './art/hockey-motion.webp'
 import footballMotion from './art/football-motion.webp'
 import keeperMotion from './art/keepers-motion.webp'
 import { CALL_PLAY_REFUND, canCallPlay, combinationBonus } from './team-play.ts'
-import { SIGNATURES } from './athlete-abilities.ts'
+import { SIGNATURES, signatureOrderCost } from './athlete-abilities.ts'
 import { fixtureAthleteName, type VersionedMatch } from './fixture-start.ts'
 import { creditFocus, focusMatchesAthlete, FOCUS_XP, MATCH_FOCUSES, type FocusId } from './match-focus.ts'
 import * as basketball from './basketball.ts'
@@ -112,7 +112,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
   limit: () => basketball.COMMAND_LIMIT,
   legalCommands: basketball.legalCommands,
   label: basketball.commandLabel,
-  stamina: command => basketball.ACTIONS[command.kind].stamina,
+  stamina: (match, command) => signatureOrderCost(basketball.athleteById(match, command.athlete), command, basketball.ACTIONS[command.kind].stamina),
   category(command) {
     if (command.kind === 'drive' || command.kind === 'finish') return 'Drive'
     if (command.kind === 'pass' || command.kind === 'lead' || command.kind === 'kickout' || command.kind === 'relay') return 'Pass'
@@ -166,7 +166,7 @@ const basketballView: SportView<basketball.Match, basketball.Command> = {
       const goal = basketball.screenCoverageTarget(match, command)
       const reach = basketball.projectAssignment(match, defender, command)
       return { intended: [defender.position, goal], path: [defender.position, reach], blocked: distance(reach, goal) > 3,
-        stamina: basketball.ACTIONS[command.kind].stamina }
+        stamina: signatureOrderCost(defender, command, basketball.ACTIONS[command.kind].stamina) }
     }
     const route = basketball.previewDrive(match, command, plan)
     return route && { intended: route.intended, path: route.path, blocked: route.cause !== 'clear', stamina: route.stamina }
@@ -292,7 +292,7 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
   limit: match => match.commandLimit,
   legalCommands: soccer.legalCommands,
   label: soccer.commandLabel,
-  stamina: command => soccer.ACTIONS[command.kind].stamina,
+  stamina: (match, command) => signatureOrderCost(soccer.athleteById(match, command.athlete), command, soccer.ACTIONS[command.kind].stamina),
   category(command) {
     if (soccer.isPass(command) || command.kind === 'relay') return 'Pass'
     if (command.kind === 'shoot') return 'Shoot'
@@ -339,11 +339,12 @@ const soccerView: SportView<soccer.Match, soccer.Command> = {
     : 'Recover stamina while your team keeps its shape.',
   previewRoute(match, command) {
     if (!['box-run', 'mark-runner', 'burst-behind', 'check-feet', 'rotate-box'].includes(command.kind)) return
-    const start = soccer.athleteById(match, command.athlete).position
+    const player = soccer.athleteById(match, command.athlete)
+    const start = player.position
     const target = soccer.commandTarget(match, command)!
     const to = soccer.previewMovement(match, command)!
     return { intended: [start, target], path: [start, to], blocked: distance(to, target) > 3,
-      stamina: soccer.ACTIONS[command.kind].stamina }
+      stamina: signatureOrderCost(player, command, soccer.ACTIONS[command.kind].stamina) }
   },
   previewTarget(match, command, plan) {
     return soccer.isPass(command)
@@ -407,7 +408,7 @@ function mountHockey(signal: AbortSignal, season?: SeasonMatch<hockey.Match, hoc
     }],
     legalCommands: hockey.legalCommands,
     label: hockey.commandLabel,
-    stamina: order => hockey.ACTIONS[order.kind].stamina,
+    stamina: (match, order) => signatureOrderCost(hockey.athleteById(match, order.athlete), order, hockey.ACTIONS[order.kind].stamina),
     category(order) {
       if (order.kind === 'pass' || order.kind === 'wall-outlet') return 'Pass'
       if (order.kind === 'shoot' || order.kind === 'one-timer' || hockey.postRun(order.kind) || order.kind === 'walk-point' || order.kind === 'backdoor-tip') return 'Shoot'
@@ -526,7 +527,7 @@ function mountFootball(signal: AbortSignal, season?: SeasonMatch<football.Match,
     limit: () => 3,
     legalCommands: football.legalCommands,
     label: football.commandLabel,
-    stamina: order => football.ACTIONS[order.kind].stamina,
+    stamina: (match, order) => signatureOrderCost(match.athletes.find(player => player.id === order.athlete)!, order, football.ACTIONS[order.kind].stamina),
     category(order) {
       if (['slant', 'shallow-cross', 'go', 'comeback', 'release-flat'].includes(order.kind)) return 'Routes'
       if (['protect', 'run-block', 'chip-release', 'pick-up-left', 'pick-up-right'].includes(order.kind)) return 'Protection'

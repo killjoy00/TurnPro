@@ -1,4 +1,4 @@
-import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { logMasteryOrder, masteryLabel, masteryOrder, signatureOrderCost } from './athlete-abilities.ts'
 import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
@@ -368,7 +368,7 @@ export function legalCommands(match: Match, id: string): Command[] {
   }
   const rotation = rotationOrder(match)
   if (rotation?.athlete === id) commands.push(rotation)
-  return commands.filter(command => ACTIONS[command.kind].stamina <= athlete.stamina)
+  return commands.filter(command => signatureOrderCost(athlete, command, ACTIONS[command.kind].stamina) <= athlete.stamina)
 }
 
 export function rotationOrder(match: Match): Extract<Command, { kind: 'substitute' | 'schedule-substitute' | 'cancel-substitute' }> | undefined {
@@ -878,7 +878,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
   if (plannedDrive) {
     const route = driveRoute(next, holder, plannedDrive.kind === 'drive' ? plannedDrive.target : undefined)
     holder.position = route.path.at(-1)!
-    const effort = ACTIONS[plannedDrive.kind].stamina
+    const effort = signatureOrderCost(holder, plannedDrive, ACTIONS[plannedDrive.kind].stamina)
     const stamina = route.distance < 1.5 ? 6 : route.distance < movementReach(next, holder, true, 'carry') * (full ? .44 : .55) ? Math.min(10, effort) : effort
     result = { athlete: holder.id, intended: route.intended, path: route.path,
       distance: route.distance, stamina, pressure: 0, risk: 0,
@@ -1190,7 +1190,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const command = commands.get(athlete.id)
     const recovery = (athlete.technique === 'second-wind' ? 10 : 6) + recoveryBonus(athlete)
     const tempo = efficientPassers.has(athlete.id) ? TEMPO_CONTROL_REFUND : 0
-    const delta = command ? tempo - (result?.athlete === athlete.id ? result.stamina : ACTIONS[command.kind].stamina)
+    const delta = command ? tempo - (result?.athlete === athlete.id ? result.stamina : signatureOrderCost(athlete, command, ACTIONS[command.kind].stamina))
       : athlete.id === reacted ? -LANE_REACTION_COST : recovery
     const refund = (contactReward?.id === athlete.id ? contactReward.stamina : 0) + (playRefunds.get(athlete.id) ?? 0)
     athlete.stamina = clamp(athlete.stamina + delta + refund, 0, 100)

@@ -2,8 +2,8 @@ import { CALL_PLAY_REFUND, CALL_PLAY_STAMINA } from './team-play.ts'
 import { ACCELERATION_STAMINA, SECOND_EFFORT_REFUND, SECOND_EFFORT_STAMINA } from './athletics.ts'
 import { closestPointOnSegment, distance, type Point } from './math.ts'
 import type { Sport } from './league.ts'
-import type { AthleteSnapshot, Technique, TurnEvent } from './match.ts'
-import { ADVANCED_MASTERY, SIGNATURE_MASTERY } from './progression.ts'
+import type { AthleteSnapshot, PlanCommand, Technique, TurnEvent } from './match.ts'
+import { ADVANCED_MASTERY, SIGNATURE_MASTERY, type TechnicalSkill } from './progression.ts'
 
 export const SIGNATURES = {
   'field-vision': { label: 'Field vision', sports: ['soccer'], specialty: 'Playmaker', slot: 'Active',
@@ -151,7 +151,17 @@ export const SIGNATURES = {
 } as const
 
 export type Signature = keyof typeof SIGNATURES
-export type SignatureVariant = 'primary' | 'alternate' | 'both'
+type BranchSide = 'primary' | 'alternate'
+export type SignatureVariant = BranchSide | 'both' | `focused-${BranchSide}`
+export const SIGNATURE_FOCUS_SAVING = 3
+export const SIGNATURE_FOCUS_DRILLS = {
+  'thread-pass': 'timing', 'tempo-control': 'passing',
+  'clean-look': 'finishing', 'quick-step': 'footwork',
+  'read-play': 'defense', anchor: 'contact',
+  'lane-runner': 'footwork', 'first-step': 'footwork',
+  'hold-ground': 'contact', 'close-down': 'defense',
+  'cover-press': 'defense', 'combination-play': 'timing',
+} as const satisfies Partial<Record<Technique, TechnicalSkill>>
 export const ADVANCED_SIGNATURES: Partial<Record<Signature, { primary: Technique; alternate: Technique; moves: readonly [string, string] }>> = {
   'field-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Thread the run', 'Switch the field'] },
   'breakout-vision': { primary: 'thread-pass', alternate: 'tempo-control', moves: ['Read the bank', 'Quick puck outlet'] },
@@ -228,8 +238,28 @@ export function signatureMastery(signature: Signature) {
   return ADVANCED_SIGNATURES[signature] ? ADVANCED_MASTERY : SIGNATURE_MASTERY
 }
 
-export function hasSignatureMove(athlete: AthleteSnapshot, signature: Signature, move: Exclude<SignatureVariant, 'both'>) {
-  return athlete.signature === signature && (athlete.signatureVariant === 'both' || athlete.signatureVariant === move)
+export function hasSignatureMove(athlete: AthleteSnapshot, signature: Signature, move: BranchSide) {
+  return athlete.signature === signature && (athlete.signatureVariant === 'both' || athlete.signatureVariant === move
+    || athlete.signatureVariant === `focused-${move}`)
+}
+
+const dedicatedOrders: Partial<Record<Signature, readonly [string, string]>> = {
+  'change-of-pace': ['burst-behind', 'check-feet'],
+  'paint-control': ['seal-post', 'wall-rim'],
+  'edge-work': ['edge-burst', 'wall-flash'],
+  'front-control': ['plug-middle', 'set-edge'],
+}
+
+export function signatureOrderCost(athlete: AthleteSnapshot, order: PlanCommand, base: number) {
+  const variant = athlete.signatureVariant
+  if (variant !== 'focused-primary' && variant !== 'focused-alternate') return base
+  const signature = athlete.signature
+  if (!signature) return base
+  const side = variant === 'focused-primary' ? 0 : 1
+  const matches = signature === 'box-rotation' && order.kind === 'rotate-box'
+    ? (order.target === 0 || order.target === 1 ? side === 0 : order.target === 2 && side === 1)
+    : masteryOrders[signature]?.[side].includes(order.kind) || dedicatedOrders[signature]?.[side] === order.kind
+  return matches ? Math.max(1, base - SIGNATURE_FOCUS_SAVING) : base
 }
 
 export function signatureAvailable(signature: Signature, sport: Sport): boolean {

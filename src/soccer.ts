@@ -1,4 +1,4 @@
-import { logMasteryOrder, masteryLabel, masteryOrder } from './athlete-abilities.ts'
+import { logMasteryOrder, masteryLabel, masteryOrder, signatureOrderCost } from './athlete-abilities.ts'
 import { creditStat, recordRivalStats } from './match-stats.ts'
 import { creditPlay } from './career-contributions.ts'
 import { callPlayRefund, combinationBonus, COVER_PRESS_BONUS } from './team-play.ts'
@@ -439,7 +439,7 @@ export function legalCommands(match: Match, id: string): Command[] {
       })
     }
   }
-  return commands.filter(command => ACTIONS[command.kind].stamina <= player.stamina)
+  return commands.filter(command => signatureOrderCost(player, command, ACTIONS[command.kind].stamina) <= player.stamina)
 }
 
 export function commandLabel(match: Match, command: Command): string {
@@ -1049,7 +1049,7 @@ export function resolveTurn(match: Match, plans: Plans<Command>) {
     const recovery = (player.technique === 'second-wind' ? 9 : 5) + recoveryBonus(player)
     const tempo = rewards.efficientPassers.has(player.id) ? TEMPO_CONTROL_REFUND : 0
     const refund = (contactReward?.id === player.id ? contactReward.stamina : 0) + (rewards.playRefunds.get(player.id) ?? 0)
-    player.stamina = clamp(player.stamina + (command ? tempo + refund - ACTIONS[command.kind].stamina
+    player.stamina = clamp(player.stamina + (command ? tempo + refund - signatureOrderCost(player, command, ACTIONS[command.kind].stamina)
       : player.id === reacted ? -LANE_REACTION_COST : recovery), 0, 100)
   }
   next.randomState = random.state

@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { beginClubFixture, openClubFixture } from '../src/club-fixture.ts'
-import { chooseMasteryBranch, clubAthlete, createClub, settleFixture } from '../src/club.ts'
+import { chooseMasteryBranch, clubAthlete, createClub, learnSignature, settleFixture, trainTechnical } from '../src/club.ts'
 
 const game = new URL('../dist/turn-pro.html', import.meta.url).href
 const visuals = process.env.TURN_PRO_VISUAL_DIR
@@ -21,6 +21,8 @@ try {
   vale.athletics.speed = 1
   vale.xp.basketball = 6
   club = chooseMasteryBranch(club, 'vale', 'lane-runner')
+  club = learnSignature(club, 'vale', 'basketball', 'burst-cut')
+  club = trainTechnical(club, 'vale', 'basketball', 'footwork')
   const played = beginClubFixture(club)
   club = settleFixture(played, [2, 0], openClubFixture(played).match.athletes, undefined, undefined,
     new Map([['vale', { shots: 2, makes: 1, rebounds: 1 }]]))
@@ -67,6 +69,19 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   await history.scrollIntoViewIfNeeded()
   await capture(page, 'phone-history')
+  const beforeFocus = await save(page)
+  await athlete.getByRole('button', { name: 'Compare focused signature' }).click()
+  assert.equal(await athlete.getByLabel('Expert style').inputValue(), 'focused')
+  assert.match(await athlete.locator('.build-orders').innerText(), /Burst cut.*10 → 7 STA/)
+  assert.equal(await save(page), beforeFocus)
+  await athlete.locator('.build-orders').scrollIntoViewIfNeeded()
+  await capture(page, 'phone-expert-cost')
+  await athlete.getByRole('button', { name: 'Equip trial build' }).click()
+  assert.equal(JSON.parse(await save(page)).roster.find(member => member.id === 'vale').expertFocus.basketball, 'burst-cut')
+  await athlete.getByRole('button', { name: 'Compare flexible signature' }).click()
+  assert.equal(await athlete.getByLabel('Expert style').inputValue(), 'flexible')
+  await athlete.getByRole('button', { name: 'Equip trial build' }).click()
+  assert.deepEqual(JSON.parse(await save(page)).roster.find(member => member.id === 'vale').expertFocus, {})
   await page.getByRole('navigation', { name: 'Club sections' }).getByRole('button', { name: 'Training' }).click()
   await page.getByRole('button', { name: 'Coaching', exact: true }).click()
   const coach = page.getByRole('region', { name: 'Performance coaching' })

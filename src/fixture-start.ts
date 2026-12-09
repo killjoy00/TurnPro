@@ -11,7 +11,7 @@ import { prospectProfile, prospectSeason, technicalCeiling } from './prospects.t
 import type { AthleteBuild, MatchSnapshot } from './match.ts'
 import { ATHLETIC_TRAITS, MAX_TRAIT } from './athletics.ts'
 import { SITUATIONAL_DRILLS } from './progression.ts'
-import { ADVANCED_SIGNATURES, SIGNATURES, type Signature } from './athlete-abilities.ts'
+import { ADVANCED_SIGNATURES, SIGNATURES, signatureAvailable, type Signature } from './athlete-abilities.ts'
 import type { Fixture, Sport } from './league.ts'
 import { validRivalPreparation, type RivalPreparation } from './rival-strategy.ts'
 import { PERSONNEL_POLICY } from './rival-policy.ts'
@@ -78,6 +78,7 @@ function loadout(value: Record<string, unknown>, sport: Sport, rosterId?: string
     && (signature === undefined || (typeof signature === 'string' && Object.hasOwn(SIGNATURES, signature)))
     && (Object.hasOwn(ADVANCED_SIGNATURES, signature as Signature)
       ? signatureVariant === 'primary' || signatureVariant === 'alternate' || signatureVariant === 'both'
+        || (signatureVariant === 'focused-primary' || signatureVariant === 'focused-alternate') && signatureAvailable(signature as Signature, sport)
       : signatureVariant === undefined)
     && (athletics === undefined || (record(athletics)
       && Object.keys(ATHLETIC_TRAITS).every(trait => Number.isInteger(athletics[trait]) && number(athletics[trait], 0, MAX_TRAIT + (identity ? 2 : 1)))))
