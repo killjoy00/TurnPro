@@ -22,12 +22,12 @@ Run the generated app script with the Steamworks SDK's SteamPipe builder. Previe
 ## Confirm release readiness
 
 - Configure the Windows and Linux launch options with their corresponding executables and install the build through a private Steam branch for testing.
-- Record the physical Steam Deck results below for the exact build. [Steam Deck compatibility](https://partner.steamgames.com/doc/steamhardware/compat)
-- Prepare the store materials and submit the store page and build for Steamworks review. Publish all four sports together once the reviews and hardware checks are complete. [Steamworks review process](https://partner.steamgames.com/doc/store/review_process)
+- Optionally record supplemental Steam Deck QA for the exact build; it does not gate release or establish Valve compatibility status. [Steam Deck compatibility](https://partner.steamgames.com/doc/steamhardware/compat)
+- Prepare the store materials and submit the store page and build for Steamworks review. Publish all four sports together once Steamworks review and applicable platform requirements are complete. [Steamworks review process](https://partner.steamgames.com/doc/store/review_process)
 
-## Physical Steam Deck test
+## Optional physical Steam Deck QA
 
-Record the package or Steam build ID, the SteamOS version, and whether the game ran as the Linux build or the Windows build through Proton. Start in Gaming Mode with the built-in controller. CI runs the [onboarding and save path](../scripts/controller-flow.mjs) with a simulated gamepad at 1280×800. The rows below require the physical device.
+Record the package or Steam build ID, the SteamOS version, and whether the game ran as the Linux build or the Windows build through Proton. Start in Gaming Mode with the built-in controller. CI runs the [onboarding and save path](../scripts/controller-flow.mjs) with a simulated gamepad at 1280×800. The rows below are for actual hardware only; record them as not performed if no Steam Deck was tested.
 
 | Case | Pass condition |
 | --- | --- |

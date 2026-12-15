@@ -156,7 +156,7 @@ Hockey starts five skaters and a goalie, with a named reserve line. Reserve skat
 
 The same solo build runs as offline HTML and as a packaged Windows or Linux desktop app. The desktop build uses a stable local origin for saves. Guided practice gives players a checklist for coordinated turns, and controller settings let players remap the game’s action buttons. The base assignment overlay explains what an uncommanded athlete will try to do and previews default movement where the engine models it.
 
-Before the paid release, play a full match in each sport and resume a club save on a physical Steam Deck in Gaming Mode. Check controller-only navigation, on-screen instructions, text readability, and suspend and resume there. Use the verified Windows and Linux executables as launch options when setting up the corresponding Steam depots. Steam’s store page and build review follow once the commercial build and store materials are ready. [Valve’s hardware review](https://partner.steamgames.com/doc/steamhardware/compat) · [SteamPipe upload](https://partner.steamgames.com/doc/sdk/uploading) · [Steam review process](https://partner.steamgames.com/doc/store/review_process)
+Optional Steam Deck QA: in Gaming Mode, play a full match in each sport and resume a club save. Check controller-only navigation, instructions, readability, and suspend and resume. This internal test does not gate release or establish Valve compatibility status. Use the verified Windows and Linux executables as launch options when setting up the corresponding Steam depots. Steam’s store page and build review follow once the commercial build and store materials are ready. [Valve’s hardware review](https://partner.steamgames.com/doc/steamhardware/compat) · [SteamPipe upload](https://partner.steamgames.com/doc/sdk/uploading) · [Steam review process](https://partner.steamgames.com/doc/store/review_process)
 
 ## Club league and final
 
@@ -189,7 +189,7 @@ Use the [Vale build and counterplay audit](VALE-BUILDS.md) to compare the first 
 | 7. Steam release | Ship full-sided basketball, soccer, ice hockey, and American football together, with a complete solo loop, readable onboarding, local saves, gamepad support, Steam Deck verification, and a release-quality build. |
 | 8. Continued development | Sequence deeper careers, online competitive play, and mobile delivery according to evidence and capacity. |
 
-Steam and Steam Deck remain the first commercial targets. The [Steam packaging preview](STEAM-PREVIEW.md) uses the same four-sport Windows and Linux packages as the playtest. Physical Steam Deck testing and Steamworks review belong to the commercial release stage.
+Steam and Steam Deck remain the first commercial targets. The [Steam packaging preview](STEAM-PREVIEW.md) uses the same four-sport Windows and Linux packages as the playtest. Steamworks review remains part of the commercial release stage. Physical Steam Deck testing is optional supplemental QA.
 
 Turn Pro is planned as a premium game. Additional sports, campaigns, and cosmetics are possible later. Commercial decisions should protect the core play loop and the fairness of competitive modes.
 
